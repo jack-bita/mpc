@@ -13,8 +13,9 @@ How: Python's own parser (the `ast` module, a tree of the code, as test_no_float
 file under apps/, but tests and migrations, and gathers each code written in the ways the server writes them today:
 - a text given as `code=`, `violation_error_code=` or any other `…_code=` (`started_code="closure.started"`);
 - such a parameter's default text (`def _check_reason(reason, *, code="staff.reason_required")`);
-- a name `code`, or `…_code`, set to a text, as an APIException's `default_code` is, or to one of two
-  (`code = "device.not_active" if … else "device.not_blocked"`);
+- a name `code`, or `…_code`, set to a text, with a type or without, as an APIException's `default_code` is, or to one
+  of two (`code = "device.not_active" if … else "device.not_blocked"`); but not a class's `code: ClassVar[str]`, how a
+  setting's kind names itself;
 - a code made from a parameter, given as a code or set to a name (`code=f"{what}.own"` in _check_may_act_as), filled in
   with each text the function's callers pass by name (`what="pin"` gives pin.own). One the scan can't fill in fails
   the test, naming its line.
@@ -54,6 +55,18 @@ NOT_A_REFUSAL = {"type_code", "status_code"}
 def names_a_code(name: str) -> bool:
     # code=, violation_error_code=, started_code=, default_code: each holds the code a refusal carries.
     return (name == "code" or name.endswith("_code")) and name not in NOT_A_REFUSAL
+
+
+def a_kinds_name(node: ast.AnnAssign) -> bool:
+    # `code: ClassVar[str] = "money"`: how a setting's kind names itself (apps/core/settings_registry.py), which the
+    # app reads to know a value's kind, never a refusal. Only `code` typed as a class's own, so a refusal's
+    # `default_code: str = "…"` still counts.
+    annotation = node.annotation
+    of_the_class = isinstance(annotation, ast.Subscript) and (
+        (isinstance(annotation.value, ast.Name) and annotation.value.id == "ClassVar")
+        or (isinstance(annotation.value, ast.Attribute) and annotation.value.attr == "ClassVar")
+    )
+    return isinstance(node.target, ast.Name) and node.target.id == "code" and of_the_class
 
 
 def texts(node: ast.expr | None) -> list[str]:
@@ -173,8 +186,16 @@ class CodeScan(ast.NodeVisitor):
             self._code_in(node.value)
         self.generic_visit(node)
 
-    # Not a name with a type (`code: ClassVar[str] = "money"`): that is how a setting's kind names itself
-    # (apps/core/settings_registry.py), which the app reads, and no refusal is written so today.
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        # The same with a type: default_code: str = "sale.locked"; code: str = "…".
+        if (
+            isinstance(node.target, ast.Name)
+            and names_a_code(node.target.id)
+            and node.value is not None
+            and not a_kinds_name(node)
+        ):
+            self._code_in(node.value)
+        self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         # What a call passes by name, to fill in a code made from a parameter: _check_may_act_as(…, what="pin"). The
@@ -260,6 +281,11 @@ WAYS = {
         'class LengthRequired(APIException):\n    default_code = "attachment.length_required"\n',
         {"attachment.length_required"},
     ),
+    "an_api_exception_typed": (
+        'class Locked(APIException):\n    default_code: str = "sale.locked"\n',
+        {"sale.locked"},
+    ),
+    "a_typed_name": ('code: str = "pay_run.nobody"\n', {"pay_run.nobody"}),
     "made_from_a_parameter": (
         "def _check_may_act_as(staff, *, what):\n"
         '    raise ValidationError("Not themselves.", code=f"{what}.own")\n'
