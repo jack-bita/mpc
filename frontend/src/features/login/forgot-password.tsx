@@ -31,7 +31,7 @@ import { PageHeader } from "@/components/design/page-header";
 import { codeMessage, useCodeWords } from "@/i18n/codes";
 
 // The form's own word for something that isn't an email. Not a server's code, so its sentence is in the
-// form's book (errors.test.ts lists only the server's).
+// form's book (shared/error-codes.json lists only the server's).
 const NOT_AN_EMAIL = "not_an_email";
 
 // Only an @: the server's check of an email is Django's, and the form must never refuse one it takes. A

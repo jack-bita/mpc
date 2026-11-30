@@ -1,5 +1,5 @@
 // codes.test.ts — a code from the server becomes its sentence: filled in from its values, and never a
-// raw key, whatever came (UI-2, ADR-0040). Which codes the books must hold: src/api/errors.test.ts.
+// raw key, whatever came (UI-2, ADR-0040). Which codes the books must hold: shared/error-codes.json, checked by src/api/errors.test.ts.
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it } from "vitest";
 

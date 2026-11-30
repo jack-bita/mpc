@@ -3,7 +3,8 @@
 // The server sends no sentences for the screen, only a code and the values its sentence needs:
 // `{"code": "pin.locked", "params": {"wait": 300}}`. The sentences live in the word books, under
 // `errors`, nested by the code's dots: pin.locked is errors.pin.locked, "PIN zimekosewa mara nyingi...".
-// src/api/errors.test.ts lists every code the API sends and checks that both books hold each one.
+// shared/error-codes.json lists every code a screen may show, and src/api/errors.test.ts checks that both
+// books hold each one (CORE-8).
 //
 // A code with no sentence still says something useful: "Seva imekataa. Msimbo: pin.new_rule", which a
 // worker can read out to the owner. That happens when a newer server meets an older app, as a device
