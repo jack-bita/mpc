@@ -142,6 +142,23 @@ def test_changing_a_tag_needs_the_code_on_every_side(
     assert (changed.synonyms, changed.version, changed.updated_by_id) == (["ticks"], 2, manager.pk)
 
 
+def test_a_key_given_on_each_side_by_two_roles_changes_a_tag(
+    shop_a: Shop, side_a: Side, foods_a: Side, writer: StaffMember, manager: StaffMember, give_role: GiveRole
+) -> None:
+    # The writer writes orders on both sides, by two roles, one given on Dawa and one on Vyakula, never one "on every
+    # side". Side by side they hold product.manage on each, so they may change a tag, and tag the lick both sides sell,
+    # as the manager may. A whole-shop check would count only keys given on every side, refuse them, and turn this red.
+    give_role(writer, RoleTemplate.ORDER_WRITER, side_a)
+    kupe = _tag(shop_a, manager, "Kupe", TagGroup.USE)
+    lick = _add(shop_a, manager, [side_a, foods_a], [], "Chumvi ya ng'ombe")
+
+    with shop_context(shop_a):
+        changed = change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=writer)
+
+    assert changed.synonyms == ["ticks"]
+    assert _names(_retag(lick, [changed], writer)) == ["Kupe"]
+
+
 def test_a_tag_change_from_a_job_asks_only_its_own_shops_sides(
     shop_a: Shop, side_a: Side, foods_a: Side, side_b: Side, manager: StaffMember
 ) -> None:
