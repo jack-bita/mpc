@@ -1,11 +1,22 @@
-"""apps/catalog/models.py — the catalog's tables: the units stock is counted in, and later the shop's products (02 §6).
+"""apps/catalog/models.py — the catalog's tables: the units stock is counted in, the shop's products and the sides each
+sits on (02 §6).
 
 A Unit is what a product's stock is counted in: kg, L, pcs or m (CAT-1). The four are the same in every shop, so the
-table has no `shop` (T1's exception), and a migration writes them; a product will name its unit by the code ("kg"),
-which is the row's key.
+table has no `shop` (T1's exception), and a migration writes them; a product names its unit by the code ("kg"), which
+is the row's key.
+
+A Product is one thing the shop sells, shared by its sides: one name, one price (spec §6), one base unit its stock is
+counted in (S2). A ProductSide is the product on one side, with what is that side's own: whether it is sold there, its
+shelf label, and when to buy more. Who may add or change either is apps/catalog/services.py's, on the product's sides
+(02 §6, Jack: B); the rules here are the ones the tables keep whoever writes, the last guard (03 §5.6).
 """
 
+from django.contrib.postgres.fields import ArrayField
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Lower
+
+from apps.core.models import Editable
 
 
 class UnitCode(models.TextChoices):
@@ -37,3 +48,146 @@ class Unit(models.Model):
 
     def __str__(self) -> str:
         return self.code
+
+
+class ProductStatus(models.TextChoices):
+    # 02 §6: active ⇄ archived. An archived product leaves the lists and the counters, and keeps its history: rule 7
+    # never deletes one, as a sale's line or a count will name it. Who archived it, when and why are in the audit trail
+    # (archive_product, apps/catalog/services.py).
+    ACTIVE = "active", "Active"
+    ARCHIVED = "archived", "Archived"
+
+
+def tidy_words(words: list[str]) -> list[str]:
+    # A list of words a person types, as it is kept: each trimmed, the empty ones dropped, and a word kept once whatever
+    # its letter case, the first spelling typed. The search ignores case (CAT-3, CAT-7), so "Bran" beside "bran" would
+    # only be found twice. A product's other names and barcodes, and a tag's synonyms (CAT-1).
+    kept: list[str] = []
+    seen: set[str] = set()
+    for word in words:
+        word = word.strip()
+        if word and word.casefold() not in seen:
+            seen.add(word.casefold())
+            kept.append(word)
+    return kept
+
+
+class Product(Editable):
+    # One thing the shop sells (02 §6): "Chumvi ya ng'ombe", "Pumba". Editable (CORE-6), built on ShopScoped (CORE-2):
+    # `id`, `shop`, who made it and when, who changed it last, and the `version` that keeps two people's edits apart.
+    # The edit history's trigger in this table's migration keeps every old value (ADR-0036).
+
+    # The shop's own word for it. blank=True: an empty name is still refused, by clean() with our own code
+    # (product.name_blank) and by the database's rule below; without it, Django's own `blank` check would answer first,
+    # with a second sentence for one mistake, as on a closure's name.
+    name = models.CharField(max_length=100, blank=True)
+    # The words customers say for it, in Swahili and English ("pumba", "bran"), which the search reads beside the name
+    # (CAT-3, CAT-7). A PostgreSQL array: one column, read whole, as the product's form shows them together. Each word
+    # may be blank on the way in (the inner blank=True): full_clean checks every word before clean() runs, and would
+    # refuse an empty box the form sent, where clean() simply drops it (tidy_words).
+    other_names = ArrayField(models.CharField(max_length=100, blank=True), default=list, blank=True)
+    # What its stock is counted in (S2): a bag of 50 kg is sold, 50 kg leave the stock. PROTECT: a unit a product
+    # counts in never vanishes (rule 7). db_index=False: no list is read by unit, and a unit is never deleted, so
+    # PROTECT never has to search this column. It changes freely until the stock moves; STK-1 freezes it.
+    base_unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # The codes printed on its packets. Kept now, read when scanning comes (Later); until then nothing checks that two
+    # products don't share one. Each may be blank on the way in, as for the other names.
+    barcodes = ArrayField(models.CharField(max_length=40, blank=True), default=list, blank=True)
+    # Drugs with a lot number and an expiry date: every movement of its stock names a batch (S3, STK-1).
+    tracks_batches = models.BooleanField(default=False)
+    # Sold only on a vet's or a doctor's paper (02 §6): the counter asks for it (SALE-3).
+    prescription_only = models.BooleanField(default=False)
+    status = models.CharField(max_length=10, choices=ProductStatus, default=ProductStatus.ACTIVE)
+
+    class Meta(Editable.Meta):
+        # Built on Editable.Meta, so `objects`, with the shop guard, stays the default manager (CORE-2). full_clean
+        # checks the same rules first, so a person gets a code, not a database error (ADR-0032).
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=ProductStatus.values),
+                name="catalog_product_status_known",
+                violation_error_code="product.status_unknown",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name=""),
+                name="catalog_product_name_not_blank",
+                violation_error_code="product.name_blank",
+            ),
+            # One active product per name in a shop, whatever the letter case: "Pumba" and "PUMBA" would be one product
+            # to a seller searching, with two stocks and two prices. Only active rows, so an archived product frees its
+            # name. Over the name in small letters (Lower), an expression, so Django uses this rule's own code; leads
+            # with `shop`, as every index does. The message is there for the code's sake, as on Side's letter.
+            models.UniqueConstraint(
+                models.F("shop"),
+                Lower("name"),
+                condition=models.Q(status=ProductStatus.ACTIVE),
+                name="catalog_product_name_unique",
+                violation_error_code="product.name_taken",
+                violation_error_message="Another product of this shop has this name.",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def clean(self) -> None:
+        # full_clean runs this after each field's own checks and before the rules above. The name is trimmed, so a name
+        # of spaces alone becomes "" and is refused here, beside its box (product.name_blank); filed under its field,
+        # the rule that reads it is then skipped: one code, not two. The lists are tidied (tidy_words).
+        super().clean()
+        self.name = (self.name or "").strip()
+        self.other_names = tidy_words(self.other_names or [])
+        self.barcodes = tidy_words(self.barcodes or [])
+        if not self.name:
+            raise ValidationError({"name": ValidationError("A product needs a name.", code="product.name_blank")})
+
+
+class ProductSide(Editable):
+    # The product on one side (02 §6): the mineral lick on Dawa, shelf "Rafu 2"; the same lick on Vyakula, bought again
+    # at 50 kg. Editable, as Product is. Made when the product is put on the side, and never deleted: taken off the
+    # side, `sold_here` goes off and the row stays, with its history (rule 7).
+
+    # T1: the product and the side belong to the row's shop; the services check it, as on PaymentAccountSide. PROTECT:
+    # nothing is deleted (rule 7). db_index=False: the unique rule below indexes (shop, product, side).
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="+", db_index=False)
+    side = models.ForeignKey("shops.Side", on_delete=models.PROTECT, related_name="+", db_index=False)
+    # Whether the side's counter sells it. Off: taken off the side, which keeps the row and its history.
+    sold_here = models.BooleanField(default=True)
+    # Where it sits on this side: "Rafu 2". The search reads it too (CAT-7). Empty: no label.
+    shelf_label = models.CharField(max_length=20, blank=True)
+    # When to buy more, in the product's base unit: at 50 kg left, buy 200 kg. Quantities are exact decimals, 14 digits
+    # with 3 after the point (ADR-0024). Empty: no reminder for this product on this side.
+    reorder_level = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    reorder_qty = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+
+    class Meta(Editable.Meta):
+        constraints = [
+            # One row per product and side: two would give the side two shelf labels and two reorder levels for one
+            # product. The message is there for the code's sake, as on Side's letter.
+            models.UniqueConstraint(
+                fields=["shop", "product", "side"],
+                name="catalog_productside_once",
+                violation_error_code="product_side.taken",
+                violation_error_message="This product is already on this side.",
+            ),
+            # 0 is "when it runs out"; below 0 never comes.
+            models.CheckConstraint(
+                condition=models.Q(reorder_level__gte=0),
+                name="catalog_productside_reorder_level_not_negative",
+                violation_error_code="product_side.reorder_level_negative",
+            ),
+            # Buying none at all is no order.
+            models.CheckConstraint(
+                condition=models.Q(reorder_qty__gt=0),
+                name="catalog_productside_reorder_qty_above_zero",
+                violation_error_code="product_side.reorder_qty_not_positive",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product_id} on {self.side_id}"
+
+    def clean(self) -> None:
+        # The shelf label, trimmed: " Rafu 2 " finds nothing a seller types.
+        super().clean()
+        self.shelf_label = (self.shelf_label or "").strip()

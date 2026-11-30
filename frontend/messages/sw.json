@@ -1787,6 +1787,15 @@
       "code_taken": "Upande mwingine wa duka hili tayari una herufi hii.",
       "name_blank": "Upe upande jina.",
       "sale_flow_unknown": "Njia hii ya kuuza haijulikani."
+    },
+    "product": {
+      "name_blank": "Andika jina la bidhaa, kwa mfano Pumba.",
+      "name_taken": "Bidhaa nyingine tayari ina jina hili."
+    },
+    "product_side": {
+      "taken": "Bidhaa hii tayari iko upande huu.",
+      "reorder_level_negative": "Kiwango cha kuagiza tena hakiwezi kuwa chini ya sifuri.",
+      "reorder_qty_not_positive": "Kiasi cha kuagiza lazima kiwe zaidi ya sifuri."
     }
   },
   "errorFallback": {

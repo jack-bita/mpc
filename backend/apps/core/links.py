@@ -65,6 +65,11 @@ LINK_TYPES: dict[str, str] = {
     "attachment": "control.Attachment",
     # A payslip handed out: the signature pinned to it (WAGE-9). A ledger, so it has no edit history to name it.
     "payslip_payment": "staffpay.PayslipPayment",
+    # A product and the product on one side: the history of their edits, such as a new name or shelf label, the audit
+    # trail's lines about archiving a product and bringing it back, and the change log's lines the laptops pull
+    # (CAT-1, CAT-6).
+    "product": "catalog.Product",
+    "product_side": "catalog.ProductSide",
 }
 
 

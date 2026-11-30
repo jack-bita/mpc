@@ -438,6 +438,16 @@
       "codes": [
         "pin.offline_first"
       ]
+    },
+    {
+      "note": "Products and the sides they sit on (CAT-1): the tables' rules a person can meet, typing a product's name, putting it on a side, or a side's reorder level and amount; checked first by full_clean in the services, sent by CAT-4's form.",
+      "codes": [
+        "product.name_blank",
+        "product.name_taken",
+        "product_side.reorder_level_negative",
+        "product_side.reorder_qty_not_positive",
+        "product_side.taken"
+      ]
     }
   ],
   "no_sentence": [
@@ -484,8 +494,9 @@
       ]
     },
     {
-      "note": "catalog's tables' own rules (CAT-1), the last guard behind the services, which check first (03 §5.6): a unit is one of the four, written by a migration and the demo seed, never typed.",
+      "note": "catalog's tables' own rules (CAT-1), the last guard behind the services, which check first (03 §5.6): a unit is one of the four, written by a migration and the demo seed, never typed; a product's status is set by archive_product and bring_back_product, never typed.",
       "codes": [
+        "product.status_unknown",
         "unit.unknown"
       ]
     },
