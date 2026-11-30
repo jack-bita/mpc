@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.76 · 28 Nov 2026 · Portion 2 of the planning pack
+**Version:** 1.77 · 30 Nov 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.77** (30 Nov 2026, CAT-1): §6, who may add or change a product: `product.manage` on the product's sides, and on every side it is sold on for a change to the product itself, so a writer on one side alone can't rename or hide a product the other side sells too (Jack: B); a side's own row, on that side alone; a product is sold on one side at least (04 v1.234). Marked **(v1.77)**.
 
 **Changes in v1.76** (28 Nov 2026, DATA-2): §4, the demo's seed starts its rules on the 1st of last month, not three weeks back, so the demo always holds a whole month gone by, whose pay a visitor may approve on any day (04 v1.226). Marked **(v1.76)**.
 
@@ -396,6 +398,8 @@ A full diagram for GitHub is in Appendix A.
 **Tag** [R1] → Shop — `group` (`animal` | `use` | `brand` | `type`), `name`, `synonyms`. Powers searches like "dawa ya kupe".
 
 **ProductSide** [R1] → Product, Side — the product on one side: `sold_here`, `shelf_label`, `reorder_level`, `reorder_qty`.
+
+**Who may add or change a product** **(v1.77)**: someone with `product.manage`, checked on the product's sides, never on the whole shop (Jack, CAT-1: B). Adding a product needs it on every side the product starts on, so an Order writer on one side may add that side's products. Changing a product's own fields or its tags, archiving it or bringing it back needs it on every side the product is sold on: a change to a product on both sides reaches both, so a writer on one side alone can't rename or hide it. A side's own row (`ProductSide`) needs it on that side alone, and putting the product on a new side needs it on the new side. A product is sold on one side at least: taking it off its last side is refused, and it is archived instead. `price.change` follows the same rule (CAT-2).
 
 **SellingUnit** [R1] → Product — a way of selling: "Mfuko 50 kg", "Kilo", "Chupa 100 ml".
 - `name`, `factor` (base units in one: 50, 1, 0.1), `is_weighed` (decimal quantities), `barcode`, `is_default`, `status`
