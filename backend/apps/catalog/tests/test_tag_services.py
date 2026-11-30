@@ -25,7 +25,7 @@ from apps.catalog.selectors import tags_of
 from apps.catalog.services import StartingSide, add_product, add_tag, change_product, change_tag
 from apps.core.models import Change, ChangeOp
 from apps.core.permissions import RoleTemplate
-from apps.core.tenancy import ShopMismatch, shop_context
+from apps.core.tenancy import ShopMismatch, shop_context, system_context
 from apps.people.models import StaffMember, User
 from apps.people.services import add_staff
 from apps.shops.models import Shop, Side
@@ -138,6 +138,20 @@ def test_changing_a_tag_needs_the_code_on_every_side(
         changed = change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks", " Ticks "], by=manager)
 
     assert (changed.synonyms, changed.version, changed.updated_by_id) == (["ticks"], 2, manager.pk)
+
+
+def test_a_tag_change_from_a_job_asks_only_its_own_shops_sides(
+    shop_a: Shop, side_a: Side, foods_a: Side, side_b: Side, manager: StaffMember
+) -> None:
+    # A nightly job or a command opens every shop (system_context(), 03 §5.11), where a plain read of the sides sees
+    # shop B's Pembejeo too. Asking the manager's key there would be a bug, refused as one (ShopMismatch): the tag is
+    # shop A's, so only shop A's sides are asked.
+    kupe = _tag(shop_a, manager, "Kupe", TagGroup.USE)
+
+    with system_context():
+        changed = change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=manager)
+
+    assert changed.synonyms == ["ticks"]
 
 
 def test_a_product_starts_with_its_tags(shop_a: Shop, foods_a: Side, writer: StaffMember) -> None:

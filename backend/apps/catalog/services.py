@@ -324,7 +324,7 @@ def change_tag(tag: Tag, *, version: int, name: str, synonyms: Sequence[str], by
     group is another tag. Refuses what add_tag's table refuses, and a stale version. Returns the tag as saved."""
     with recording_changes(tag.shop_id):
         with editing(tag, version=version, by=by) as fresh:
-            _require_on_every_side_of_the_shop(by)
+            _require_on_every_side_of_the_shop(by, fresh.shop_id)
             fresh.name = name
             fresh.synonyms = list(synonyms)
         record_change(fresh)
@@ -437,11 +437,12 @@ def _require_somewhere(by: StaffMember | None) -> None:
         raise PermissionDenied("This person may not product.manage on any side.")
 
 
-def _require_on_every_side_of_the_shop(by: StaffMember | None) -> None:
-    # product.manage on each side of the shop open, the one the caller works in, side by side, as a product on every
-    # side asks (_require_on_every_side): someone given the key on Dawa and on Vyakula, each by a role of its own,
-    # holds it on both.
+def _require_on_every_side_of_the_shop(by: StaffMember | None, shop_id: uuid.UUID) -> None:
+    # product.manage on each side of the tag's own shop, side by side, as a product on every side asks
+    # (_require_on_every_side): someone given the key on Dawa and on Vyakula, each by a role of its own, holds it on
+    # both. Filtered by the shop, never read whole: a nightly job or a command opens every shop (system_context()),
+    # where a plain read would bring shop B's sides too, and asking for a key there is refused as a bug (ShopMismatch).
     if by is None:
         return
-    for side in Side.objects.order_by("pk"):
+    for side in Side.objects.filter(shop_id=shop_id).order_by("pk"):
         require(by, Permission.PRODUCT_MANAGE, side)
