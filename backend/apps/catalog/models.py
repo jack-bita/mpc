@@ -39,8 +39,8 @@ class UnitCode(models.TextChoices):
 class Unit(models.Model):
     # Not ShopScoped: every shop counts in the same four (T1's exception, NO_SHOP in backend/tests/sweep_lists.py), so
     # a plain model, read with Django's own manager. No id of its own: the code is the key, so a product's row says
-    # "kg", readable in the database and on every laptop. Never changed and never deleted: a product will link to its
-    # unit with PROTECT, and no service writes here but write_units.
+    # "kg", readable in the database and on every laptop. Never changed and never deleted: a product links to its unit
+    # with PROTECT (Product.base_unit), and no service writes here but write_units.
     code = models.CharField(max_length=8, primary_key=True)
 
     class Meta:

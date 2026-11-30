@@ -2,8 +2,9 @@
 # The units stock is counted in (CAT-1, 02 §6): a table of codes, the code its own key, with one rule, only the four;
 # then the four themselves, written here once, so a new server's database holds them before its first product. The
 # four are typed out below, not read from UnitCode (apps/catalog/models.py): a migration runs the same way forever, and
-# today's code may change. Undone, the rows stay (nothing is deleted, rule 7) and the table goes with its rows. The
-# demo seed empties every table each morning and writes the four again (write_units, apps/catalog/services.py).
+# today's code may change. Undone, the step that wrote the four does nothing (RunPython.noop: no row is deleted one by
+# one, rule 7), and then the table is dropped, its four rows with it. The demo seed empties every table each morning
+# and writes the four again (write_units, apps/catalog/services.py).
 
 from django.apps.registry import Apps
 from django.db import migrations, models

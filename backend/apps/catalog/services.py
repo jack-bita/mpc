@@ -52,7 +52,8 @@ def write_units() -> None:
     first that another start could change in between.
 
     A test marked `django_db(transaction=True)` runs after tests that empty every table, units included (pytest-django
-    runs those last, and Django empties the tables after each one): one that needs a unit calls this first."""
+    runs those last, and Django empties the tables after each one): one that needs a unit calls this first. So does a
+    run with `pytest --reuse-db`, whose kept database may have been left with no units by such a test."""
     Unit.objects.bulk_create([Unit(code=code) for code in UnitCode.values], ignore_conflicts=True)
 
 
