@@ -219,16 +219,18 @@ def put_on_side(
     product: Product,
     side: Side,
     *,
+    row_id: uuid.UUID,
     by: StaffMember | None,
     shelf_label: str = "",
     reorder_level: Decimal | None = None,
     reorder_qty: Decimal | None = None,
 ) -> ProductSide:
-    """Put a product on one more side (02 §6): Dawa's dewormer on Vyakula too. `by`: who puts it there, with
-    product.manage on that side alone, as it changes what that side sells and nothing on the others; None for the
-    system or the superuser. Refuses an archived product (product.archived), a side it is on already, even switched off
-    (product_side.taken: switch that row on with change_product_side), and a reorder level below 0 or an amount of 0.
-    Returns the new row as saved."""
+    """Put a product on one more side (02 §6): Dawa's dewormer on Vyakula too. `row_id`: the client's (ADR-0007), as
+    for every row a person makes, so a form sent twice makes one row (CreateOnceMixin, CAT-4). `by`: who puts it
+    there, with product.manage on that side alone, as it changes what that side sells and nothing on the others; None
+    for the system or the superuser. Refuses an archived product (product.archived), a side it is on already, even
+    switched off (product_side.taken: switch that row on with change_product_side), and a reorder level below 0 or an
+    amount of 0. Returns the new row as saved."""
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("put_on_side was given a person of another shop.")
     if side.shop_id != product.shop_id:
@@ -239,6 +241,7 @@ def put_on_side(
         _require_on(by, side)
         _check_active(fresh)
         row = ProductSide(
+            id=row_id,
             shop_id=fresh.shop_id,
             product=fresh,
             side=side,

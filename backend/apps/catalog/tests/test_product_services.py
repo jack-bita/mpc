@@ -298,7 +298,7 @@ def test_archived_product_cannot_be_changed(shop_a: Shop, side_a: Side, foods_a:
         _set_row(row, manager, shelf_label="Rafu 3")
     assert _code(refused) == {"product.archived"}
     with shop_context(shop_a), pytest.raises(ValidationError) as refused:
-        put_on_side(Product.objects.get(pk=lick.pk), foods_a, by=manager)
+        put_on_side(Product.objects.get(pk=lick.pk), foods_a, row_id=uuid.uuid7(), by=manager)
     assert _code(refused) == {"product.archived"}
 
 
@@ -320,7 +320,7 @@ def test_who_may_is_asked_before_anything_else(
     with pytest.raises(PermissionDenied):
         _set_row(row, writer, shelf_label="Rafu 3")
     with shop_context(shop_a), pytest.raises(PermissionDenied):
-        put_on_side(Product.objects.get(pk=dewormer.pk), side_a, by=writer)
+        put_on_side(Product.objects.get(pk=dewormer.pk), side_a, row_id=uuid.uuid7(), by=writer)
 
 
 def test_bring_back_refused_while_the_name_is_taken(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
@@ -358,11 +358,13 @@ def test_putting_on_a_new_side_needs_the_code_there(
     dewormer = _add(shop_a, manager, side_a, name="Dawa ya minyoo")
     pumba = _add(shop_a, writer, foods_a, name="Pumba")
 
+    row_id = uuid.uuid7()
     with shop_context(shop_a):
-        row = put_on_side(dewormer, foods_a, by=writer, shelf_label=" Rafu 5 ")
-        assert (row.side_id, row.sold_here, row.shelf_label) == (foods_a.pk, True, "Rafu 5")
+        row = put_on_side(dewormer, foods_a, row_id=row_id, by=writer, shelf_label=" Rafu 5 ")
+        # The form's own id is the row's (ADR-0007), so the same form sent twice is answered with this row (CAT-4).
+        assert (row.pk, row.side_id, row.sold_here, row.shelf_label) == (row_id, foods_a.pk, True, "Rafu 5")
         with pytest.raises(PermissionDenied):
-            put_on_side(pumba, side_a, by=writer)
+            put_on_side(pumba, side_a, row_id=uuid.uuid7(), by=writer)
 
 
 def test_put_on_a_side_once(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
@@ -370,7 +372,7 @@ def test_put_on_a_side_once(shop_a: Shop, side_a: Side, manager: StaffMember) ->
     lick = _add(shop_a, manager, side_a)
 
     with shop_context(shop_a), pytest.raises(ValidationError) as refused:
-        put_on_side(lick, side_a, by=manager)
+        put_on_side(lick, side_a, row_id=uuid.uuid7(), by=manager)
 
     assert _code(refused) == {"product_side.taken"}
 
@@ -430,7 +432,7 @@ def test_links_stay_in_one_shop(
         _add(shop_a, staff_b, side_a)
     lick = _add(shop_a, manager, side_a)
     with shop_context(shop_a), pytest.raises(ShopMismatch):
-        put_on_side(lick, side_b, by=manager)
+        put_on_side(lick, side_b, row_id=uuid.uuid7(), by=manager)
 
     with shop_context(shop_a):
         assert Product.objects.count() == 1
@@ -444,7 +446,7 @@ def test_every_save_is_recorded_for_the_laptops(
     lick = _add(shop_a, manager, side_a)
     _rename(lick, "Chumvi ya mifugo", manager)
     with shop_context(shop_a):
-        row = put_on_side(Product.objects.get(pk=lick.pk), foods_a, by=manager)
+        row = put_on_side(Product.objects.get(pk=lick.pk), foods_a, row_id=uuid.uuid7(), by=manager)
     _set_row(row, manager, shelf_label="Rafu 2")
 
     # Only the catalog's lines: the fixtures' sides and people wrote lines of their own first.
