@@ -379,14 +379,16 @@ def test_putting_on_a_new_side_needs_the_code_there(
             put_on_side(pumba, side_a, row_id=uuid.uuid7(), by=writer)
 
 
-def test_put_on_a_side_once(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
-    # The row is there already, perhaps switched off: it is switched on again (change_product_side), never made twice.
-    lick = _add(shop_a, manager, side_a)
+def test_put_on_a_side_once(shop_a: Shop, side_a: Side, foods_a: Side, manager: StaffMember) -> None:
+    # The row is there already, switched on or off: it is switched on again (change_product_side), never made twice,
+    # which would give the side two shelf labels for one product.
+    lick = _add(shop_a, manager, side_a, foods_a)
+    _set_row(_row(lick, foods_a), manager, sold_here=False)
 
-    with shop_context(shop_a), pytest.raises(ValidationError) as refused:
-        put_on_side(lick, side_a, row_id=uuid.uuid7(), by=manager)
-
-    assert _code(refused) == {"product_side.taken"}
+    for side in (side_a, foods_a):
+        with shop_context(shop_a), pytest.raises(ValidationError) as refused:
+            put_on_side(Product.objects.get(pk=lick.pk), side, row_id=uuid.uuid7(), by=manager)
+        assert _code(refused) == {"product_side.taken"}
 
 
 def test_last_side_cannot_be_taken_off(shop_a: Shop, side_a: Side, foods_a: Side, manager: StaffMember) -> None:

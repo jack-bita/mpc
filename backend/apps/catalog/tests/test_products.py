@@ -54,10 +54,9 @@ def _codes(refused: pytest.ExceptionInfo[ValidationError]) -> set[str]:
     return {error.code for errors in refused.value.error_dict.values() for error in errors if error.code}
 
 
-def test_active_name_unique_whatever_the_case(shop_a: Shop, shop_b: Shop, product_of: Callable[..., Product]) -> None:
+def test_active_name_unique_whatever_the_case(shop_a: Shop, product_of: Callable[..., Product]) -> None:
     # Two active products called "Pumba" and "PUMBA" would be one product to a seller searching, with two stocks and
-    # two prices. An archived product frees its name, as a shop may stop one brand and start another under the old
-    # name; another shop has a "Pumba" of its own.
+    # two prices.
     product_of("Pumba")
 
     with shop_context(shop_a):
@@ -69,6 +68,8 @@ def test_active_name_unique_whatever_the_case(shop_a: Shop, shop_b: Shop, produc
 
 
 def test_archived_product_frees_its_name(shop_a: Shop, shop_b: Shop, product_of: Callable[..., Product]) -> None:
+    # An archived product frees its name, as a shop may stop one brand and start another under the old name; another
+    # shop has a "Pumba" of its own.
     product_of("Pumba", status=ProductStatus.ARCHIVED)
     product_of("Pumba")
 
