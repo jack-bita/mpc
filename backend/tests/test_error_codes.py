@@ -686,6 +686,15 @@ def test_the_list_holds_no_code_twice() -> None:
     assert sorted({code for code in every if every.count(code) > 1}) == []
 
 
+def test_the_list_has_its_three_parts() -> None:
+    # Its header and its two parts, and nothing else: codes under a part typed by mistake ("no_sentences") would be
+    # read by neither test, the server's nor the books'.
+    data = json.loads(LIST.read_text())
+
+    assert set(data) == {"about", "sentences", "no_sentence"}
+    assert data["about"].strip()
+
+
 def test_each_group_says_where_its_codes_come_from() -> None:
     # JSON holds no comments, so a group's note is its comment: never empty, and never a group with no codes.
     data = json.loads(LIST.read_text())
