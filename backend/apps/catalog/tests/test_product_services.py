@@ -239,6 +239,18 @@ def test_archive_and_bring_back_need_every_side(
     assert _bring_back(lick, manager).status == ProductStatus.ACTIVE
 
 
+def test_a_writer_archives_and_brings_back_their_own_sides_product(
+    shop_a: Shop, foods_a: Side, writer: StaffMember
+) -> None:
+    # The other half of the rule above: the key is asked on each side the product is sold on, never on the whole shop.
+    # Pumba sits on Vyakula alone, so the writer, with the key on Vyakula alone, archives it and brings it back; a
+    # whole-shop check would refuse them both times, and this test would turn red.
+    pumba = _add(shop_a, writer, foods_a, name="Pumba")
+
+    assert _archive(pumba, writer).status == ProductStatus.ARCHIVED
+    assert _bring_back(pumba, writer).status == ProductStatus.ACTIVE
+
+
 def test_archive_needs_a_reason_and_keeps_who_and_when(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
     # Rule 7: archived, never deleted, with who, when and why, in the audit trail (02 §13); and the laptops drop it at
     # their next pull (an `archive` line in the change log, SYNC-1).
