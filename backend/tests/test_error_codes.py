@@ -49,7 +49,15 @@ LIST = BACKEND.parent / "shared" / "error-codes.json"
 
 # A refusal's code is lower case, in parts joined by dots (pin.wrong, pay_run.days_waiting), or one part (invalid). An
 # upper-case text given as `code=` is a shop's or a side's own code (Shop.objects.filter(code="MPC")), not a refusal's.
+# Any other text where a code goes is a code mistyped ("sale.below-floor", "Sale.locked"): the scan names it, as its
+# sentence would sit under a key the books can't nest.
 CODE_SHAPE = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*")
+
+
+def a_shops_code(text: str) -> bool:
+    # A shop's or a side's own code, in capitals and digits ("MPC", "D2"), never a refusal's.
+    return text == text.upper()
+
 
 # `…_code` names that hold something else: a table's short name in the edit history (apps/core/type_codes.py), and an
 # HTTP status. Every other one names a refusal's code.
@@ -201,6 +209,8 @@ class CodeScan(ast.NodeVisitor):
         for text in found:
             if CODE_SHAPE.fullmatch(text):
                 self.found.setdefault(text, set()).add(self.where)
+            elif not a_shops_code(text):
+                self.unread.append(f"{self.where}: {text!r} isn't a code's shape")
 
     def _text_of(self, leaf: ast.expr) -> str | None:
         # A text as written, or a name for one: a constant this module keeps or imports (code=BELOW). A name that is
@@ -357,6 +367,8 @@ def scan(sources: dict[str, str]) -> tuple[dict[str, set[str]], list[str]]:
             code = made.before + value + made.after
             if CODE_SHAPE.fullmatch(code):
                 found.setdefault(code, set()).add(made.where)
+            elif not a_shops_code(code):
+                unread.append(f"{made.where}: {code!r} isn't a code's shape")
     return found, sorted(unread)
 
 
@@ -492,6 +504,13 @@ def test_scan_finds_each_way_a_code_is_written(source: str, codes: set[str]) -> 
         '    raise ValidationError("No.", code=f"{what}.own")\n'
         'refuse(staff, what="pin")\n'
         "refuse(staff, **choice)\n",
+        # A code mistyped: a dash, and capitals beside small letters.
+        'raise ValidationError("Too low.", code="sale.below-floor")\n',
+        'raise ValidationError("Locked.", code="Sale.locked")\n',
+        # And one made from a parameter that comes out mistyped.
+        "def refuse(staff, *, what):\n"
+        '    raise ValidationError("No.", code=f"{what}.own")\n'
+        'refuse(staff, what="price-list")\n',
     ],
     ids=[
         "not_a_parameter",
@@ -500,6 +519,9 @@ def test_scan_finds_each_way_a_code_is_written(source: str, codes: set[str]) -> 
         "passed_a_value",
         "passed_by_position",
         "passed_through_double_star",
+        "a_dash",
+        "capitals",
+        "made_with_a_dash",
     ],
 )
 def test_scan_names_a_code_it_cannot_fill_in(source: str) -> None:
@@ -555,7 +577,10 @@ def test_scan_sees_every_way_in_the_server_code() -> None:
 def test_every_code_the_server_raises_is_listed() -> None:
     found, unread = scan(server_files())
 
-    assert unread == [], "Codes the scan can't fill in: write each as a text, or pass its parameter by name."
+    assert unread == [], (
+        "Codes the scan can't read: write each as a text of a code's shape (sale.below_floor), "
+        "or pass its parameter as a text, by name."
+    )
     parts = listed()
     on_the_list = set(parts["sentences"]) | set(parts["no_sentence"])
     missing = {code: sorted(files) for code, files in sorted(found.items()) if code not in on_the_list}
