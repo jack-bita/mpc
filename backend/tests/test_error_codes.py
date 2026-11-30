@@ -19,11 +19,14 @@ file under apps/, but tests and migrations, and gathers each code written in the
 - a code made from a parameter, given as a code or set to a name (`code=f"{what}.own"` in _check_may_act_as), filled in
   with each text the function's callers pass by name (`what="pin"` gives pin.own). One the scan can't fill in fails
   the test, naming its line, and so does one a caller passes by position, through `*` or `**`, or as a value that
-  isn't a text (`what=kind`).
+  isn't a text (`what=kind`);
+- and, wherever a text counts above, a name kept for one: a constant at a module's top level, its own or imported by
+  name from another module (`BELOW = "sale.below_floor"`, then `code=BELOW`), as the error handler's INVALID is.
 
 Honest limits: a code the scan can't see is listed by hand, as before CORE-8: one a function returns
 (why_no_correction's correction.*), a dictionary's key (_WHY_NOT), a text given by position
-(`_Problem(None, "version_conflict", …)`), and every library's (DRF's, Django's, allauth's). A card that raises a code
+(`_Problem(None, "version_conflict", …)`), a constant read through its module or its class (`rules.BELOW`,
+`Codes.BELOW`), and every library's (DRF's, Django's, allauth's). A card that raises a code
 in a new way checks that the scan sees it. And a code under `no_sentence` stays there when a later card adds a route
 that can send it: that card moves it.
 
@@ -70,26 +73,75 @@ def a_kinds_name(node: ast.AnnAssign) -> bool:
     return isinstance(node.target, ast.Name) and node.target.id == "code" and of_the_class
 
 
-def texts(node: ast.expr | None) -> list[str]:
-    # The texts an expression can be: a text, either side of an if/else, or any of an `or`. Anything else, a name or a
-    # call, is worked out as the server runs, so the scan can't know it (the docstring's honest limits).
+def texts(node: ast.expr) -> list[str]:
+    # An f-string's written part, as its text: the pieces around its hole (f"{what}.own" has ".own").
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return [node.value]
-    if isinstance(node, ast.IfExp):
-        return texts(node.body) + texts(node.orelse)
-    if isinstance(node, ast.BoolOp):
-        return [text for value in node.values for text in texts(value)]
     return []
 
 
-def only_texts(node: ast.expr) -> bool:
-    # Whether every value an expression can be is a text the scan reads. If not, a caller passes what only the running
-    # server knows (what=kind), and the codes made from it can't be filled in.
+def leaves(node: ast.expr) -> list[ast.expr]:
+    # The values an expression can be, through either side of an if/else and each of an `or`: a text, a name, an
+    # f-string, or anything else (a call, an attribute), which only the running server knows.
     if isinstance(node, ast.IfExp):
-        return only_texts(node.body) and only_texts(node.orelse)
+        return leaves(node.body) + leaves(node.orelse)
     if isinstance(node, ast.BoolOp):
-        return all(only_texts(value) for value in node.values)
-    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+        return [leaf for value in node.values for leaf in leaves(value)]
+    return [node]
+
+
+def module_of(where: str) -> str:
+    # apps/people/services.py is the module apps.people.services; a package's __init__.py is the package itself.
+    parts = Path(where).with_suffix("").parts
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def imported_module(where: str, node: ast.ImportFrom) -> str:
+    # The module an import names: as written, or, for a relative one (from .rules import BELOW), counted up from the
+    # folder that holds the file, one more for each dot past the first.
+    if node.level == 0:
+        return node.module or ""
+    folder = Path(where).parts[:-1]
+    base = folder[: len(folder) - (node.level - 1)]
+    return ".".join([*base, node.module] if node.module else base)
+
+
+class Constants:
+    """Each module's texts kept under a name at its top level (BELOW = "sale.below_floor"), and the names it imports
+    from another module (from apps.sales.rules import BELOW), so a code given by its name is found where it is kept."""
+
+    def __init__(self, trees: dict[str, ast.Module]) -> None:
+        self.kept: dict[str, dict[str, str]] = {}
+        self.imported: dict[str, dict[str, tuple[str, str]]] = {}
+        for where, tree in trees.items():
+            kept = self.kept.setdefault(module_of(where), {})
+            for statement in tree.body:
+                if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+                    target, value = statement.targets[0], statement.value
+                elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+                    target, value = statement.target, statement.value
+                else:
+                    continue
+                if isinstance(target, ast.Name) and isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    kept[target.id] = value.value
+            # Every import in the file, a function's own too, as Django code imports inside a function to break a
+            # circle; a name imported in two places from two modules is rare enough to keep the last.
+            imported = self.imported.setdefault(module_of(where), {})
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    for alias in node.names:
+                        imported[alias.asname or alias.name] = (imported_module(where, node), alias.name)
+
+    def text(self, module: str, name: str) -> str | None:
+        # The module's own first, then through its imports, a few steps at most (a package's __init__.py may pass a
+        # name on), so two modules that import each other's names can't send it round for ever.
+        for _ in range(5):
+            if name in self.kept.get(module, {}):
+                return self.kept[module][name]
+            if name not in self.imported.get(module, {}):
+                return None
+            module, name = self.imported[module][name]
+        return None
 
 
 @dataclass(frozen=True)
@@ -130,8 +182,10 @@ class CodeScan(ast.NodeVisitor):
     """One file's codes; its codes made from a parameter, filled in once every file is read; and what every call in it
     passes by name, which fills them in."""
 
-    def __init__(self, where: str) -> None:
+    def __init__(self, where: str, constants: Constants) -> None:
         self.where = where
+        self._module = module_of(where)
+        self._constants = constants
         self.found: dict[str, set[str]] = {}
         self.templates: list[Template] = []
         self.passed: dict[tuple[str, str], set[str]] = {}
@@ -147,6 +201,19 @@ class CodeScan(ast.NodeVisitor):
         for text in found:
             if CODE_SHAPE.fullmatch(text):
                 self.found.setdefault(text, set()).add(self.where)
+
+    def _text_of(self, leaf: ast.expr) -> str | None:
+        # A text as written, or a name for one: a constant this module keeps or imports (code=BELOW). A name that is
+        # neither, a parameter passed on (code=code), only the running server knows.
+        if isinstance(leaf, ast.Constant) and isinstance(leaf.value, str):
+            return leaf.value
+        if isinstance(leaf, ast.Name):
+            return self._constants.text(self._module, leaf.id)
+        return None
+
+    def _texts_of(self, value: ast.expr) -> list[str | None]:
+        # Each value an expression can be, as a text, or None where the scan can't know it.
+        return [self._text_of(leaf) for leaf in leaves(value)]
 
     def _function(self, node: Function) -> None:
         # Which function a code sits in, so its f-string's hole can be matched to the function's parameters.
@@ -166,36 +233,35 @@ class CodeScan(ast.NodeVisitor):
             *zip(node.kwonlyargs, node.kw_defaults, strict=True),
         ]
         for arg, default in pairs:
-            if names_a_code(arg.arg):
-                self._add(texts(default))
+            if default is not None and names_a_code(arg.arg):
+                self._add([text for text in self._texts_of(default) if text is not None])
         self.generic_visit(node)
 
     def _code_in(self, value: ast.expr) -> None:
         # What a place that holds a code is given, as a keyword or set to a name, the same either way: a text is a code;
         # an f-string is a code made from a parameter, filled in once every file is read, or one the scan can't fill
-        # in, which it names, never passes over. Either side of an if/else, and each of an `or`, is read the same way,
-        # so an f-string there isn't lost beside a text (code=f"{what}.own" if mine else "pin.wrong").
-        if isinstance(value, ast.IfExp):
-            self._code_in(value.body)
-            self._code_in(value.orelse)
-        elif isinstance(value, ast.BoolOp):
-            for one in value.values:
-                self._code_in(one)
-        elif isinstance(value, ast.JoinedStr):
-            function = self._functions[-1] if self._functions else None
-            made = template_of(value, function)
-            if made is None or function is None:
-                self.unread.append(f"{self.where}:{value.lineno}")
-            else:
-                # Where a caller would put the parameter by position. A method's callers never pass its `self` or
-                # `cls`, so their places start after it.
-                positional = [arg.arg for arg in [*function.args.posonlyargs, *function.args.args]]
-                if positional and positional[0] in {"self", "cls"}:
-                    positional = positional[1:]
-                position = positional.index(made[0]) if made[0] in positional else None
-                self.templates.append(Template(function.name, *made, position=position, where=self.where))
-        else:
-            self._add(texts(value))
+        # in, which it names, never passes over; a name kept for a text is that text (code=BELOW). Either side of an
+        # if/else, and each of an `or`, is read the same way, so an f-string there isn't lost beside a text
+        # (code=f"{what}.own" if mine else "pin.wrong").
+        for leaf in leaves(value):
+            if isinstance(leaf, ast.JoinedStr):
+                self._made_from_a_parameter(leaf)
+            elif (text := self._text_of(leaf)) is not None:
+                self._add([text])
+
+    def _made_from_a_parameter(self, value: ast.JoinedStr) -> None:
+        function = self._functions[-1] if self._functions else None
+        made = template_of(value, function)
+        if made is None or function is None:
+            self.unread.append(f"{self.where}:{value.lineno}")
+            return
+        # Where a caller would put the parameter by position. A method's callers never pass its `self` or `cls`, so
+        # their places start after it.
+        positional = [arg.arg for arg in [*function.args.posonlyargs, *function.args.args]]
+        if positional and positional[0] in {"self", "cls"}:
+            positional = positional[1:]
+        position = positional.index(made[0]) if made[0] in positional else None
+        self.templates.append(Template(function.name, *made, position=position, where=self.where))
 
     def visit_keyword(self, node: ast.keyword) -> None:
         # code="pin.wrong", violation_error_code="…", started_code="…", or code=f"{what}.own".
@@ -224,16 +290,18 @@ class CodeScan(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         # What a call passes by name, to fill in a code made from a parameter: _check_may_act_as(…, what="pin"). The
         # function is known by its name only, called as itself or as a module's (services._check_may_act_as).
-        # And what it passes some other way, which leaves such a code unknown: a value that isn't a text (what=kind), a
-        # value by position (refuse(staff, "role")), or `*` and `**`, which may hold anything.
+        # A constant counts as its text (what=KIND). And what it passes some other way, which leaves such a code
+        # unknown: a value that isn't a text (what=kind), a value by position (refuse(staff, "role")), or `*` and `**`,
+        # which may hold anything.
         called = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
         if called is not None:
             for keyword in node.keywords:
                 if keyword.arg is None:
                     self.spread.add(called)
                     continue
-                self.passed.setdefault((called, keyword.arg), set()).update(texts(keyword.value))
-                if not only_texts(keyword.value):
+                values = self._texts_of(keyword.value)
+                self.passed.setdefault((called, keyword.arg), set()).update(text for text in values if text is not None)
+                if None in values:
                     self.passed_unread.add((called, keyword.arg))
             if any(isinstance(arg, ast.Starred) for arg in node.args):
                 self.spread.add(called)
@@ -244,10 +312,13 @@ class CodeScan(ast.NodeVisitor):
 def scan(sources: dict[str, str]) -> tuple[dict[str, set[str]], list[str]]:
     """Every code in these files, each with the files it is in, and the lines of the codes it can't fill in. `sources`:
     each file's path and its text."""
+    # Every file read first, as a constant may be kept in a file read after the one that names it.
+    trees = {where: ast.parse(text, filename=where) for where, text in sources.items()}
+    constants = Constants(trees)
     scans = []
-    for where, text in sources.items():
-        one = CodeScan(where)
-        one.visit(ast.parse(text, filename=where))
+    for where, tree in trees.items():
+        one = CodeScan(where, constants)
+        one.visit(tree)
         scans.append(one)
     found: dict[str, set[str]] = {}
     passed: dict[tuple[str, str], set[str]] = {}
@@ -369,8 +440,20 @@ WAYS = {
         'rules.refuse(staff, what="role")\n',
         {"role.own"},
     ),
+    "a_constant": ('BELOW = "sale.below_floor"\nraise ValidationError("Too low.", code=BELOW)\n', {"sale.below_floor"}),
+    "a_constant_passed_to_a_parameter": (
+        'KIND = "role"\n'
+        "def refuse(staff, *, what):\n"
+        '    raise ValidationError("No.", code=f"{what}.own")\n'
+        "refuse(staff, what=KIND)\n",
+        {"role.own"},
+    ),
     # And texts that look like codes but aren't a refusal's.
     "a_shops_own_code": ('shop = Shop.objects.filter(code="MPC").first()\n', set()),
+    "a_shops_own_code_kept_in_a_constant": (
+        'SHOP_CODE = "TRY"\nshop = Shop.objects.filter(code=SHOP_CODE).first()\n',
+        set(),
+    ),
     "a_tables_short_name": ('RecordEdits("staffmember", type_code="staff")\n', set()),
     "a_setting_kinds_name": ('class Money(Kind):\n    code: ClassVar[str] = "money"\n', set()),
     "a_text_not_given_as_a_code": ('message = "pin.wrong"\n', set()),
@@ -427,6 +510,30 @@ def test_scan_names_a_code_it_cannot_fill_in(source: str) -> None:
     assert unread[0].startswith("apps/example.py")
 
 
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("from apps.sales.rules import BELOW", "BELOW"),
+        ("from .rules import BELOW", "BELOW"),
+        ("from apps.sales.rules import BELOW as TOO_LOW", "TOO_LOW"),
+        # Passed on by a package's __init__.py, as staffpay's services name what the rest of the code may take.
+        ("from apps.sales import BELOW", "BELOW"),
+    ],
+    ids=["as_written", "relative", "renamed", "through_a_package"],
+)
+def test_scan_reads_a_constant_kept_in_another_module(line: str, name: str) -> None:
+    found, unread = scan(
+        {
+            "apps/sales/rules.py": 'BELOW = "sale.below_floor"\n',
+            "apps/sales/__init__.py": "from apps.sales.rules import BELOW\n",
+            "apps/sales/services.py": f'{line}\nraise ValidationError("Too low.", code={name})\n',
+        }
+    )
+
+    assert found == {"sale.below_floor": {"apps/sales/services.py"}}
+    assert unread == []
+
+
 def test_scan_sees_every_way_in_the_server_code() -> None:
     # One code the server writes in each way, in the real files: a scan that stopped seeing a way, or stopped reading
     # apps/, fails here, not only by finding fewer codes. Also on the list, so the next test checks them all the same.
@@ -441,6 +548,8 @@ def test_scan_sees_every_way_in_the_server_code() -> None:
         "attachment.length_required",  # default_code (apps/control/api/uploads.py)
         "password.more_keys",  # made from a parameter (_check_may_act_as)
     } <= set(found)
+    # A constant (INVALID, `code=error.code or INVALID`): found in the handler itself, as well as where it is written.
+    assert "apps/core/api/errors.py" in found["invalid"]
 
 
 def test_every_code_the_server_raises_is_listed() -> None:
