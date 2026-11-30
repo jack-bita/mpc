@@ -22,6 +22,7 @@ import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from apps.catalog.models import Product, ProductSide, ProductStatus
+from apps.catalog.selectors import tags_of
 from apps.catalog.services import (
     StartingSide,
     add_product,
@@ -82,7 +83,7 @@ def _add(shop: Shop, by: StaffMember | None, *sides: Side, name: str = LICK) -> 
 
 
 def _rename(product: Product, name: str, by: StaffMember | None) -> Product:
-    # change_product with only the name new: every other field as it is.
+    # change_product with only the name new: every other field, and the tags, as they are.
     with shop_context(product.shop_id):
         fresh = Product.objects.get(pk=product.pk)
         return change_product(
@@ -94,6 +95,7 @@ def _rename(product: Product, name: str, by: StaffMember | None) -> Product:
             barcodes=fresh.barcodes,
             tracks_batches=fresh.tracks_batches,
             prescription_only=fresh.prescription_only,
+            tags=tags_of(fresh),
             by=by,
         )
 

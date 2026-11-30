@@ -1,0 +1,208 @@
+"""apps/catalog/tests/test_tag_services.py — adding and changing a tag, a product's tags, and who may (02 §6, CAT-1).
+
+A tag is the whole shop's: one list of words serves both sides' searches. So:
+
+    the action                                   product.manage on
+    add a tag (Kupe)                             a side at least: a new word changes no product
+    change a tag (its name, its synonyms)        every side: it changes how every product carrying it is found
+    tag a product, or take a tag off             every side the product is sold on: it is a change to the product
+
+A product's tags travel with it, as CAT-4's form sends them: add_product and change_product take the whole list, and
+change_product switches each link on or off to match it, never deleting one (rule 7).
+
+The shop: shop A with Dawa (side_a) and Vyakula (foods_a); the writer (staff_a) is an Order writer on Vyakula alone, the
+manager (staff_a2) a Manager on every side, the seller a Seller on Dawa, with no product.manage.
+"""
+
+import uuid
+from collections.abc import Callable
+
+import pytest
+from django.core.exceptions import PermissionDenied, ValidationError
+
+from apps.catalog.models import Product, ProductTag, Tag, TagGroup
+from apps.catalog.selectors import tags_of
+from apps.catalog.services import StartingSide, add_product, add_tag, change_product, change_tag
+from apps.core.models import Change, ChangeOp
+from apps.core.permissions import RoleTemplate
+from apps.core.tenancy import ShopMismatch, shop_context
+from apps.people.models import StaffMember, User
+from apps.people.services import add_staff
+from apps.shops.models import Shop, Side
+from apps.shops.services import add_side
+
+pytestmark = pytest.mark.django_db
+
+GiveRole = Callable[[StaffMember, RoleTemplate, Side | None], None]
+
+
+@pytest.fixture
+def foods_a(shop_a: Shop) -> Side:
+    with shop_context(shop_a):
+        return add_side(shop=shop_a, code="F", name="Vyakula", by=None)
+
+
+@pytest.fixture
+def writer(staff_a: StaffMember, foods_a: Side, give_role: GiveRole) -> StaffMember:
+    give_role(staff_a, RoleTemplate.ORDER_WRITER, foods_a)
+    return staff_a
+
+
+@pytest.fixture
+def manager(staff_a2: StaffMember, give_role: GiveRole) -> StaffMember:
+    give_role(staff_a2, RoleTemplate.MANAGER, None)
+    return staff_a2
+
+
+@pytest.fixture
+def seller(shop_a: Shop, side_a: Side, give_role: GiveRole) -> StaffMember:
+    # A Seller on Dawa: sells, and adds customers, but holds no product.manage anywhere (PPL-3's template).
+    user = User.objects.create_user(full_name="Seller Demo")
+    with shop_context(shop_a):
+        staff = add_staff(shop=shop_a, user=user, display_name="Seller A", by=None)
+    give_role(staff, RoleTemplate.SELLER, side_a)
+    return staff
+
+
+def _tag(shop: Shop, by: StaffMember | None, name: str, group: str = TagGroup.ANIMAL, *synonyms: str) -> Tag:
+    with shop_context(shop):
+        return add_tag(shop, tag_id=uuid.uuid7(), group=group, name=name, synonyms=list(synonyms), by=by)
+
+
+def _add(shop: Shop, by: StaffMember | None, sides: list[Side], tags: list[Tag], name: str) -> Product:
+    with shop_context(shop):
+        return add_product(
+            shop,
+            product_id=uuid.uuid7(),
+            name=name,
+            base_unit="kg",
+            sides=[StartingSide(side) for side in sides],
+            tags=tags,
+            by=by,
+        )
+
+
+def _retag(product: Product, tags: list[Tag], by: StaffMember | None) -> Product:
+    # change_product with only the tags new: every other field as it is.
+    with shop_context(product.shop_id):
+        fresh = Product.objects.get(pk=product.pk)
+        return change_product(
+            fresh,
+            version=fresh.version,
+            name=fresh.name,
+            other_names=fresh.other_names,
+            base_unit=fresh.base_unit_id,
+            barcodes=fresh.barcodes,
+            tracks_batches=fresh.tracks_batches,
+            prescription_only=fresh.prescription_only,
+            tags=tags,
+            by=by,
+        )
+
+
+def _names(product: Product) -> list[str]:
+    with shop_context(product.shop_id):
+        return sorted(tag.name for tag in tags_of(product))
+
+
+def test_new_tag_needs_the_code_on_a_side(shop_a: Shop, writer: StaffMember, seller: StaffMember) -> None:
+    # A new word changes no product: the writer, with the key on Vyakula alone, may add one. The seller holds it
+    # nowhere.
+    kupe = _tag(shop_a, writer, " Kupe ", TagGroup.USE, "ticks", " Ticks", "")
+
+    assert (kupe.name, kupe.synonyms, kupe.created_by_id) == ("Kupe", ["ticks"], writer.pk)
+    with pytest.raises(PermissionDenied):
+        _tag(shop_a, seller, "Kuku")
+
+
+def test_add_tag_refuses_a_name_its_group_has(shop_a: Shop, manager: StaffMember) -> None:
+    # The table's rule, answered with its code beside the box (full_clean), before the database's.
+    _tag(shop_a, manager, "Ng'ombe")
+
+    with pytest.raises(ValidationError) as refused:
+        _tag(shop_a, manager, "NG'OMBE")
+
+    assert {e.code for errors in refused.value.error_dict.values() for e in errors} == {"tag.name_taken"}
+
+
+def test_changing_a_tag_needs_the_code_on_every_side(
+    shop_a: Shop, side_a: Side, foods_a: Side, writer: StaffMember, manager: StaffMember
+) -> None:
+    # A new synonym changes how every product carrying the tag is found, on both sides: the writer on Vyakula alone may
+    # not; the manager, on every side, may.
+    kupe = _tag(shop_a, writer, "Kupe", TagGroup.USE)
+
+    with shop_context(shop_a):
+        with pytest.raises(PermissionDenied):
+            change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=writer)
+        changed = change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks", " Ticks "], by=manager)
+
+    assert (changed.synonyms, changed.version, changed.updated_by_id) == (["ticks"], 2, manager.pk)
+
+
+def test_a_product_starts_with_its_tags(shop_a: Shop, foods_a: Side, writer: StaffMember) -> None:
+    cattle = _tag(shop_a, writer, "Ng'ombe")
+    minerals = _tag(shop_a, writer, "Madini", TagGroup.TYPE)
+
+    lick = _add(shop_a, writer, [foods_a], [cattle, minerals, cattle], "Chumvi ya ng'ombe")
+
+    # Named twice, carried once: one link per product and tag.
+    assert _names(lick) == ["Madini", "Ng'ombe"]
+
+
+def test_tagging_is_a_change_to_the_product(
+    shop_a: Shop, side_a: Side, foods_a: Side, writer: StaffMember, manager: StaffMember
+) -> None:
+    # Jack's B: a tag on the lick changes how Dawa's counter finds it too, so the writer on Vyakula alone may not tag
+    # it; Vyakula's pumba is theirs to tag.
+    cattle = _tag(shop_a, writer, "Ng'ombe")
+    lick = _add(shop_a, manager, [side_a, foods_a], [], "Chumvi ya ng'ombe")
+    pumba = _add(shop_a, writer, [foods_a], [], "Pumba")
+
+    with pytest.raises(PermissionDenied):
+        _retag(lick, [cattle], writer)
+    with pytest.raises(PermissionDenied):
+        _add(shop_a, writer, [side_a], [cattle], "Dawa ya minyoo")
+
+    assert _names(_retag(pumba, [cattle], writer)) == ["Ng'ombe"]
+
+
+def test_removed_tag_switched_off_not_deleted(shop_a: Shop, foods_a: Side, writer: StaffMember) -> None:
+    # Rule 7: taken off, the link stays, switched off, with who and when in its history; put back, the same link is
+    # switched on, never a second one.
+    cattle = _tag(shop_a, writer, "Ng'ombe")
+    minerals = _tag(shop_a, writer, "Madini", TagGroup.TYPE)
+    lick = _add(shop_a, writer, [foods_a], [cattle, minerals], "Chumvi ya ng'ombe")
+
+    _retag(lick, [minerals], writer)
+    with shop_context(shop_a):
+        off = ProductTag.objects.get(product=lick, tag=cattle)
+    assert (_names(lick), off.is_on, off.version, off.updated_by_id) == (["Madini"], False, 2, writer.pk)
+
+    _retag(lick, [minerals, cattle], writer)
+    with shop_context(shop_a):
+        assert ProductTag.objects.filter(product=lick).count() == 2
+    assert _names(lick) == ["Madini", "Ng'ombe"]
+
+
+def test_tags_stay_in_one_shop(shop_a: Shop, shop_b: Shop, foods_a: Side, writer: StaffMember) -> None:
+    # T1: shop B's tag on shop A's product is a bug in the calling code: a server error, before anything is written.
+    with shop_context(shop_b):
+        theirs = add_tag(shop_b, tag_id=uuid.uuid7(), group=TagGroup.ANIMAL, name="Kuku", by=None)
+
+    with pytest.raises(ShopMismatch):
+        _add(shop_a, writer, [foods_a], [theirs], "Pumba")
+    with shop_context(shop_a):
+        assert not Product.objects.exists()
+
+
+def test_tag_saves_recorded_for_the_laptops(shop_a: Shop, foods_a: Side, writer: StaffMember) -> None:
+    # Each tag and link saved gets a line in the shop's change log, so the laptops' search (CAT-6, CAT-7) gets them.
+    cattle = _tag(shop_a, writer, "Ng'ombe")
+    pumba = _add(shop_a, writer, [foods_a], [cattle], "Pumba")
+    _retag(pumba, [], writer)
+
+    with shop_context(shop_a):
+        catalog = Change.objects.filter(entity__in=["tag", "product_tag"]).order_by("seq")
+        lines = list(catalog.values_list("entity", "op"))
+    assert lines == [("tag", ChangeOp.UPSERT), ("product_tag", ChangeOp.UPSERT), ("product_tag", ChangeOp.UPSERT)]

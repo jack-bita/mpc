@@ -3,15 +3,17 @@
 write_units puts the four units back (CAT-1). The migration writes them once on every new database; the demo seed's
 wipe empties every table each morning, units too, so the seed calls this after it (DATA-1).
 
-The product's actions (CAT-1): add_product, change_product, archive_product and bring_back_product; and a side's own
-row, put_on_side and change_product_side. Who may is one rule, 02 §6 (Jack, CAT-1: B): `product.manage` on the
-product's sides, never on the whole shop.
+The product's actions (CAT-1): add_product, change_product, archive_product and bring_back_product; a side's own row,
+put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Who may is one rule, 02 §6 (Jack,
+CAT-1: B): `product.manage` on the product's sides, never on the whole shop.
 
     the action                                       the key on
-    add a product                                    every side it starts on
-    change it, archive it, bring it back             every side it is sold on
+    add a product, with its tags                     every side it starts on
+    change it or its tags, archive it, bring back    every side it is sold on
     put it on a new side                             the new side
     change one side's row (shelf, reorder, sold?)    that side
+    add a tag (Kupe)                                 a side at least: a new word changes no product
+    change a tag (its name, its synonyms)            every side of the shop: every product carrying it is found anew
 
 A change to the product itself reaches every side it is sold on, so the Order writer on Vyakula alone may change a
 Vyakula product, and not the mineral lick both sides sell. `by=None` is the system or the superuser, as the demo seed
@@ -29,9 +31,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 
-from apps.catalog.models import Product, ProductSide, ProductStatus, Unit, UnitCode
+from apps.catalog.models import Product, ProductSide, ProductStatus, ProductTag, Tag, Unit, UnitCode
 from apps.control.models import AuditAction
 from apps.control.services import audit
 from apps.core.changes import record_change, recording_changes
@@ -40,7 +42,7 @@ from apps.core.models import ChangeOp
 from apps.core.permissions import Permission
 from apps.core.tenancy import ShopMismatch
 from apps.people.models import StaffMember
-from apps.people.permissions import require
+from apps.people.permissions import held_permissions, require
 from apps.shops.models import Shop, Side
 
 
@@ -73,6 +75,7 @@ def add_product(
     base_unit: str,
     sides: Sequence[StartingSide],
     by: StaffMember | None,
+    tags: Sequence[Tag] = (),
     other_names: Sequence[str] = (),
     barcodes: Sequence[str] = (),
     tracks_batches: bool = False,
@@ -80,16 +83,18 @@ def add_product(
 ) -> Product:
     """Add a product to the shop's list, on the sides it starts on (02 §6): Pumba, in kg, on Vyakula. `product_id`: the
     client's (ADR-0007), so a form sent twice makes one product (CreateOnceMixin, CAT-4). `base_unit`: the unit's code,
-    "kg". `by`: who adds it, with product.manage on every side it starts on; None for the system or the superuser.
-    Refuses no side at all (product.side_required); and what the tables refuse, each beside its box: no name
-    (product.name_blank), a name an active product has (product.name_taken), a unit not of the four, a side twice
-    (product_side.taken), a reorder level below 0 or an amount of 0. Returns the product as saved."""
+    "kg". `tags`: the tags it carries, each once. `by`: who adds it, with product.manage on every side it starts on;
+    None for the system or the superuser. Refuses no side at all (product.side_required); and what the tables refuse,
+    each beside its box: no name (product.name_blank), a name an active product has (product.name_taken), a unit not of
+    the four, a side twice (product_side.taken), a reorder level below 0 or an amount of 0. Returns the product as
+    saved."""
     # T1: a person or a side of another shop is a bug in the calling code, never a person's mistake: the route finds
     # them in the one shop open. A server error, before anything is read.
     if by is not None and by.shop_id != shop.pk:
         raise ShopMismatch("add_product was given a person of another shop.")
     if any(start.side.shop_id != shop.pk for start in sides):
         raise ShopMismatch("add_product was given a side of another shop.")
+    _check_tags_of(shop.pk, tags)
     # A product on no side is sold nowhere, and "every side it is sold on" would ask nobody's key: refused, beside the
     # sides' boxes.
     if not sides:
@@ -131,6 +136,8 @@ def add_product(
             row.full_clean()
             row.save(force_insert=True)
             record_change(row)
+        # Its tags reach every side it starts on, where the key was asked above.
+        _set_tags(product, tags, by)
     return product
 
 
@@ -144,13 +151,16 @@ def change_product(
     barcodes: Sequence[str],
     tracks_batches: bool,
     prescription_only: bool,
+    tags: Sequence[Tag],
     by: StaffMember | None,
 ) -> Product:
-    """Change a product's own fields, all of them as the form sends them, unless someone else changed it since
-    `version` was read (02 §1). `by`: who changes it, with product.manage on every side it is sold on (Jack, CAT-1: B);
-    None for the system or the superuser. Refuses an archived product (product.archived), and what add_product's
-    tables refuse. The unit and the batches change freely until the stock moves: STK-1 freezes them (S2, S3). Returns
-    the product as saved."""
+    """Change a product's own fields and its tags, all of them as the form sends them, unless someone else changed it
+    since `version` was read (02 §1). `tags`: every tag it carries from now on; a tag left out is switched off, never
+    deleted (rule 7). `by`: who changes it, with product.manage on every side it is sold on (Jack, CAT-1: B), as a tag
+    changes how every side's counter finds it; None for the system or the superuser. Refuses an archived product
+    (product.archived), and what add_product's tables refuse. The unit and the batches change freely until the stock
+    moves: STK-1 freezes them (S2, S3). Returns the product as saved."""
+    _check_tags_of(product.shop_id, tags)
     with recording_changes(product.shop_id):
         # editing() checks who acts belongs to the shop (T1), locks the product's row, refuses a stale version, and
         # after the block checks the row (full_clean) and saves it with the next version.
@@ -166,6 +176,8 @@ def change_product(
         # After editing() ends, at the block's own level, never inside it: that part could roll back alone, and leave a
         # line for a change never saved (apps/core/changes.py).
         record_change(fresh)
+        # The product's row is still locked, until the block commits: its tags change under the same check.
+        _set_tags(fresh, tags, by)
     return fresh
 
 
@@ -280,6 +292,45 @@ def change_product_side(
     return fresh
 
 
+def add_tag(
+    shop: Shop,
+    *,
+    tag_id: uuid.UUID,
+    group: str,
+    name: str,
+    by: StaffMember | None,
+    synonyms: Sequence[str] = (),
+) -> Tag:
+    """Add one of the shop's words (02 §6): Kupe, a use, with "ticks". `tag_id`: the client's (ADR-0007). `by`: who adds
+    it, with product.manage on a side at least, as a new word changes no product until one carries it; None for the
+    system or the superuser. Refuses, beside their boxes, no name (tag.name_blank), a name its group has
+    (tag.name_taken), a group not of the four. Returns the tag as saved."""
+    if by is not None and by.shop_id != shop.pk:
+        raise ShopMismatch("add_tag was given a person of another shop.")
+    with recording_changes(shop):
+        _require_somewhere(by)
+        tag = Tag(id=tag_id, shop=shop, group=group, name=name, synonyms=list(synonyms), created_by=by)
+        # Trims the name and tidies the synonyms (Tag.clean), then the table's rules, each with its code.
+        tag.full_clean()
+        tag.save(force_insert=True)
+        record_change(tag)
+    return tag
+
+
+def change_tag(tag: Tag, *, version: int, name: str, synonyms: Sequence[str], by: StaffMember | None) -> Tag:
+    """Change a tag's name and synonyms, as the form sends them, unless someone else changed it since `version` was read
+    (02 §1). `by`: who changes it, with product.manage on every side of the shop, as it changes how every product
+    carrying it is found, on any side; None for the system or the superuser. Its group stays: a word moved to another
+    group is another tag. Refuses what add_tag's table refuses, and a stale version. Returns the tag as saved."""
+    with recording_changes(tag.shop_id):
+        with editing(tag, version=version, by=by) as fresh:
+            _require_on_every_side_of_the_shop(by)
+            fresh.name = name
+            fresh.synonyms = list(synonyms)
+        record_change(fresh)
+    return fresh
+
+
 def _set_status(
     product: Product,
     *,
@@ -343,4 +394,54 @@ def _require_on_every_side(by: StaffMember | None, product: Product) -> None:
         pk__in=ProductSide.objects.filter(product_id=product.pk, sold_here=True).values("side_id")
     ).order_by("pk")
     for side in sides:
+        require(by, Permission.PRODUCT_MANAGE, side)
+
+
+def _check_tags_of(shop_id: uuid.UUID, tags: Sequence[Tag]) -> None:
+    # T1: shop B's tag on shop A's product is a bug in the calling code, never a person's mistake: the route finds the
+    # tags in the one shop open. A server error, before anything is read.
+    if any(tag.shop_id != shop_id for tag in tags):
+        raise ShopMismatch("A tag of another shop was given.")
+
+
+def _set_tags(product: Product, tags: Sequence[Tag], by: StaffMember | None) -> None:
+    # The product carries `tags` from now on, each once: a new one gets its link; one carried and now left out is
+    # switched off, never deleted (rule 7); one taken off before and named again is switched on, its one row (never a
+    # second). A link already as wanted is left alone, with no line. Called at the recording block's own level, after
+    # the product's save, its row still locked, and its key already asked; each link's edit history keeps who and when.
+    wanted = {tag.pk: tag for tag in tags}
+    links = {link.tag_id: link for link in ProductTag.objects.filter(product_id=product.pk).order_by("pk")}
+    for tag_id, tag in wanted.items():
+        if tag_id not in links:
+            link = ProductTag(shop_id=product.shop_id, product=product, tag=tag, created_by=by)
+            link.full_clean()
+            link.save(force_insert=True)
+            record_change(link)
+    for tag_id, link in links.items():
+        is_on = tag_id in wanted
+        if link.is_on != is_on:
+            # Read under the product's lock, so its version is the one in the table.
+            with editing(link, version=link.version, by=by) as switched:
+                switched.is_on = is_on
+            record_change(switched)
+
+
+def _require_somewhere(by: StaffMember | None) -> None:
+    # product.manage on a side at least: the sides where it is held, or None for every side. Nothing asked of the system
+    # or the superuser (by=None). A person suspended, or gone, holds it nowhere (X2).
+    if by is None:
+        return
+    held_on = held_permissions(by).sides_with(Permission.PRODUCT_MANAGE)
+    if held_on is not None and not held_on:
+        # English for the logs; the screens translate the code (ADR-0032), as require's own refusal.
+        raise PermissionDenied("This person may not product.manage on any side.")
+
+
+def _require_on_every_side_of_the_shop(by: StaffMember | None) -> None:
+    # product.manage on each side of the shop open, the one the caller works in, side by side, as a product on every
+    # side asks (_require_on_every_side): someone given the key on Dawa and on Vyakula, each by a role of its own,
+    # holds it on both.
+    if by is None:
+        return
+    for side in Side.objects.order_by("pk"):
         require(by, Permission.PRODUCT_MANAGE, side)
