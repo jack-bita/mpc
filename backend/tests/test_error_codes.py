@@ -20,12 +20,15 @@ file under apps/, but tests and migrations, and gathers each code written in the
   with each text the function's callers pass by name (`what="pin"` gives pin.own). One the scan can't fill in fails
   the test, naming its line, and so does one a caller passes by position, through `*` or `**`, or as a value that
   isn't a text (`what=kind`);
+- a code given by position to Django's or DRF's refusals (`ValidationError("No.", "invalid")`,
+  `ErrorDetail("No.", "invalid")`, `Throttled(wait, detail, code)`), or to a DRF field's `fail("invalid")`, and the
+  codes of a field's own sentences (`default_error_messages = {"invalid": "…"}`, `error_messages={"blank": "…"}`);
 - and, wherever a text counts above, a name kept for one: a constant at a module's top level, its own or imported by
   name from another module (`BELOW = "sale.below_floor"`, then `code=BELOW`), as the error handler's INVALID is.
 
 Honest limits: a code the scan can't see is listed by hand, as before CORE-8: one a function returns
-(why_no_correction's correction.*), a dictionary's key (_WHY_NOT), a text given by position
-(`_Problem(None, "version_conflict", …)`), a constant read through its module or its class (`rules.BELOW`,
+(why_no_correction's correction.*), a dictionary's key (_WHY_NOT), a text given by position to a function or a refusal
+of our own (`_Problem(None, "version_conflict", …)`), a constant read through its module or its class (`rules.BELOW`,
 `Codes.BELOW`), and every library's (DRF's, Django's, allauth's). A card that raises a code
 in a new way checks that the scan sees it. And a code under `no_sentence` stays there when a later card adds a route
 that can send it: that card moves it.
@@ -62,6 +65,31 @@ def a_shops_code(text: str) -> bool:
 # `…_code` names that hold something else: a table's short name in the edit history (apps/core/type_codes.py), and an
 # HTTP status. Every other one names a refusal's code.
 NOT_A_REFUSAL = {"type_code", "status_code"}
+
+# Where the code sits when it is given by position, by the refusal's name: second in Django's and DRF's refusals
+# (ValidationError("No.", "invalid"), ErrorDetail("No.", "invalid"), PermissionDenied("No.", "staff.own")), third in
+# DRF's that name something first (Throttled(wait, detail, code)), and first in a DRF field's fail("invalid"), whose
+# sentence is in its default_error_messages. As DRF 3.18 and Django 6.1 write them (rest_framework/exceptions.py,
+# django/core/exceptions.py).
+CODE_BY_POSITION = {
+    "ValidationError": 1,
+    "ErrorDetail": 1,
+    "APIException": 1,
+    "ParseError": 1,
+    "AuthenticationFailed": 1,
+    "NotAuthenticated": 1,
+    "PermissionDenied": 1,
+    "NotFound": 1,
+    "NotAcceptable": 1,
+    "MethodNotAllowed": 2,
+    "UnsupportedMediaType": 2,
+    "Throttled": 2,
+    "fail": 0,
+}
+
+# A DRF field's own sentences, by code: `default_error_messages = {"invalid": "…"}` in its class, or
+# `error_messages={"blank": "…"}` given to it. Each key is a code the field may refuse with.
+MESSAGES_BY_CODE = {"default_error_messages", "error_messages"}
 
 
 def names_a_code(name: str) -> bool:
@@ -277,13 +305,25 @@ class CodeScan(ast.NodeVisitor):
         # code="pin.wrong", violation_error_code="…", started_code="…", or code=f"{what}.own".
         if node.arg is not None and names_a_code(node.arg):
             self._code_in(node.value)
+        # A field given its sentences: CharField(error_messages={"blank": "…"}).
+        if node.arg in MESSAGES_BY_CODE:
+            self._codes_of_messages(node.value)
         self.generic_visit(node)
+
+    def _codes_of_messages(self, value: ast.expr) -> None:
+        # Each key of a field's sentences is a code it may refuse with (self.fail("invalid")).
+        if isinstance(value, ast.Dict):
+            for key in value.keys:
+                if key is not None:
+                    self._code_in(key)
 
     def visit_Assign(self, node: ast.Assign) -> None:
         # code = "device.not_active" if … else "device.not_blocked"; code = f"{what}.taken"; an APIException's
-        # default_code = "…".
+        # default_code = "…"; a field's default_error_messages = {"invalid": "…"}.
         if any(isinstance(target, ast.Name) and names_a_code(target.id) for target in node.targets):
             self._code_in(node.value)
+        if any(isinstance(target, ast.Name) and target.id in MESSAGES_BY_CODE for target in node.targets):
+            self._codes_of_messages(node.value)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
@@ -316,6 +356,10 @@ class CodeScan(ast.NodeVisitor):
             if any(isinstance(arg, ast.Starred) for arg in node.args):
                 self.spread.add(called)
             self.most_by_position[called] = max(self.most_by_position.get(called, 0), len(node.args))
+            # A refusal given its code by position: ValidationError("No.", "invalid"), self.fail("invalid").
+            at = CODE_BY_POSITION.get(called)
+            if at is not None and len(node.args) > at and not any(isinstance(arg, ast.Starred) for arg in node.args):
+                self._code_in(node.args[at])
         self.generic_visit(node)
 
 
@@ -460,7 +504,19 @@ WAYS = {
         "refuse(staff, what=KIND)\n",
         {"role.own"},
     ),
+    "a_code_by_position": ('raise ValidationError("Nobody.", "pay_run.nobody")\n', {"pay_run.nobody"}),
+    "an_error_detail_by_position": ('ErrorDetail("Cash has no number.", "invalid")\n', {"invalid"}),
+    "a_refusal_naming_something_first": ('raise Throttled(60, "Slow down.", "sale.too_fast")\n', {"sale.too_fast"}),
+    "a_fields_own_sentences": (
+        "class Month(Field):\n"
+        '    default_error_messages = {"month.invalid": "A month is written as 2026-11."}\n'
+        "    def to_internal_value(self, data):\n"
+        '        self.fail("month.invalid")\n',
+        {"month.invalid"},
+    ),
+    "a_fields_sentences_given": ('name = CharField(error_messages={"blank": "Write a name."})\n', {"blank"}),
     # And texts that look like codes but aren't a refusal's.
+    "a_refusals_sentence": ('raise ValidationError("No.")\nraise Throttled(60, "slow down")\n', set()),
     "a_shops_own_code": ('shop = Shop.objects.filter(code="MPC").first()\n', set()),
     "a_shops_own_code_kept_in_a_constant": (
         'SHOP_CODE = "TRY"\nshop = Shop.objects.filter(code=SHOP_CODE).first()\n',
