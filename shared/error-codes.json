@@ -485,6 +485,12 @@
       ]
     },
     {
+      "note": "Django's own code for a table's rule that two rows never share some columns: a UniqueConstraint over fields, with no condition and Django's own message, refuses as unique_together and never uses its violation_error_code (django/db/models/constraints.py). Today the change log's numbers, a shop's counters and its stored files (core), a laptop's pushed records (sync), and a day, a pay run, a payslip and its lines (staffpay): each written only by a service that checks first, or takes its turn behind a lock, so only a bug could break one. A rule like it on a table a route writes gives its own message and code.",
+      "codes": [
+        "unique_together"
+      ]
+    },
+    {
       "note": "A table's rule whose route answers first with a code of its own, which has its sentences: a photo taken off with no reason (remove_worker_photo asks staff.reason_required first); a worker's nickname of spaces (the form trims it, then says blank); a key, a language or a font the app doesn't know (the form's choices say invalid_choice).",
       "codes": [
         "attachment.reason_required",

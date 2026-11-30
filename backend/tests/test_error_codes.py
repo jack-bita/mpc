@@ -23,6 +23,8 @@ file under apps/, but tests and migrations, and gathers each code written in the
 - a code given by position to Django's or DRF's refusals (`ValidationError("No.", "invalid")`,
   `ErrorDetail("No.", "invalid")`, `Throttled(wait, detail, code)`), or to a DRF field's `fail("invalid")`, and the
   codes of a field's own sentences (`default_error_messages = {"invalid": "…"}`, `error_messages={"blank": "…"}`);
+- the code Django itself sends for a table's rule that two rows never share some columns, a UniqueConstraint over
+  `fields` with no condition and Django's own message: `unique` or `unique_together`, never its violation_error_code;
 - and, wherever a text counts above, a name kept for one: a constant at a module's top level, its own or imported by
   name from another module (`BELOW = "sale.below_floor"`, then `code=BELOW`), as the error handler's INVALID is.
 
@@ -114,6 +116,19 @@ def texts(node: ast.expr) -> list[str]:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return [node.value]
     return []
+
+
+def unique_codes(node: ast.Call) -> list[str]:
+    # The code Django itself sends for a table's rule that two rows never share some columns: a UniqueConstraint over
+    # `fields`, with no `condition` and Django's own message, refuses as `unique` (one field) or `unique_together`
+    # (more), and its violation_error_code is never used (UniqueConstraint.validate, django/db/models/constraints.py).
+    # Any other UniqueConstraint sends its own code, read as any `…_code=` is.
+    given = {keyword.arg for keyword in node.keywords}
+    if "fields" not in given or {"condition", "violation_error_message"} & given:
+        return []
+    fields = next(keyword.value for keyword in node.keywords if keyword.arg == "fields")
+    one = isinstance(fields, ast.List | ast.Tuple) and len(fields.elts) == 1
+    return ["unique"] if one else ["unique_together"]
 
 
 def leaves(node: ast.expr) -> list[ast.expr]:
@@ -360,6 +375,8 @@ class CodeScan(ast.NodeVisitor):
             at = CODE_BY_POSITION.get(called)
             if at is not None and len(node.args) > at and not any(isinstance(arg, ast.Starred) for arg in node.args):
                 self._code_in(node.args[at])
+            if called == "UniqueConstraint":
+                self._add(unique_codes(node))
         self.generic_visit(node)
 
 
@@ -515,6 +532,21 @@ WAYS = {
         {"month.invalid"},
     ),
     "a_fields_sentences_given": ('name = CharField(error_messages={"blank": "Write a name."})\n', {"blank"}),
+    "a_rule_over_two_columns": (
+        'UniqueConstraint(fields=["shop", "month"], name="one_per_month")\n',
+        {"unique_together"},
+    ),
+    "a_rule_over_one_column": ('UniqueConstraint(fields=["code"], name="code_once")\n', {"unique"}),
+    "a_rule_with_its_own_words": (
+        'UniqueConstraint(fields=["shop", "code"], name="side_code_unique", violation_error_message="Taken.",'
+        ' violation_error_code="side.code_taken")\n',
+        {"side.code_taken"},
+    ),
+    "a_rule_with_a_condition": (
+        'UniqueConstraint(fields=["staff"], condition=Q(ended_on=None), name="one_job",'
+        ' violation_error_code="staff.taken")\n',
+        {"staff.taken"},
+    ),
     # And texts that look like codes but aren't a refusal's.
     "a_refusals_sentence": ('raise ValidationError("No.")\nraise Throttled(60, "slow down")\n', set()),
     "a_shops_own_code": ('shop = Shop.objects.filter(code="MPC").first()\n', set()),
