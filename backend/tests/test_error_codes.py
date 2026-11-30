@@ -15,8 +15,9 @@ file under apps/, but tests and migrations, and gathers each code written in the
 - such a parameter's default text (`def _check_reason(reason, *, code="staff.reason_required")`);
 - a name `code`, or `…_code`, set to a text, as an APIException's `default_code` is, or to one of two
   (`code = "device.not_active" if … else "device.not_blocked"`);
-- a code made from a parameter (`code=f"{what}.own"` in _check_may_act_as), filled in with each text the function's
-  callers pass by name (`what="pin"` gives pin.own). One the scan can't fill in fails the test, naming its line.
+- a code made from a parameter, given as a code or set to a name (`code=f"{what}.own"` in _check_may_act_as), filled in
+  with each text the function's callers pass by name (`what="pin"` gives pin.own). One the scan can't fill in fails
+  the test, naming its line.
 
 Honest limits: a code the scan can't see is listed by hand, as before CORE-8: one a function returns
 (why_no_correction's correction.*), a dictionary's key (_WHY_NOT), a text given by position
@@ -138,24 +139,31 @@ class CodeScan(ast.NodeVisitor):
                 self._add(texts(default))
         self.generic_visit(node)
 
+    def _code_in(self, value: ast.expr) -> None:
+        # What a place that holds a code is given, as a keyword or set to a name, the same either way: a text is a code;
+        # an f-string is a code made from a parameter, filled in once every file is read, or one the scan can't fill
+        # in, which it names, never passes over.
+        if isinstance(value, ast.JoinedStr):
+            function = self._functions[-1] if self._functions else None
+            made = template_of(value, function)
+            if made is None or function is None:
+                self.unread.append(f"{self.where}:{value.lineno}")
+            else:
+                self.templates.append(Template(function.name, *made, where=self.where))
+        else:
+            self._add(texts(value))
+
     def visit_keyword(self, node: ast.keyword) -> None:
         # code="pin.wrong", violation_error_code="…", started_code="…", or code=f"{what}.own".
         if node.arg is not None and names_a_code(node.arg):
-            if isinstance(node.value, ast.JoinedStr):
-                function = self._functions[-1] if self._functions else None
-                made = template_of(node.value, function)
-                if made is None or function is None:
-                    self.unread.append(f"{self.where}:{node.value.lineno}")
-                else:
-                    self.templates.append(Template(function.name, *made, where=self.where))
-            else:
-                self._add(texts(node.value))
+            self._code_in(node.value)
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        # code = "device.not_active" if … else "device.not_blocked"; an APIException's default_code = "…".
+        # code = "device.not_active" if … else "device.not_blocked"; code = f"{what}.taken"; an APIException's
+        # default_code = "…".
         if any(isinstance(target, ast.Name) and names_a_code(target.id) for target in node.targets):
-            self._add(texts(node.value))
+            self._code_in(node.value)
         self.generic_visit(node)
 
     # Not a name with a type (`code: ClassVar[str] = "money"`): that is how a setting's kind names itself
@@ -254,6 +262,14 @@ WAYS = {
         '    services._check_may_act_as(staff, what="password")\n',
         {"pin.own", "password.own"},
     ),
+    "made_from_a_parameter_set_to_a_name": (
+        "def refuse(staff, *, what):\n"
+        '    code = f"{what}.taken"\n'
+        '    raise ValidationError("Taken.", code=code)\n'
+        "def give_role(staff):\n"
+        '    refuse(staff, what="role")\n',
+        {"role.taken"},
+    ),
     # And texts that look like codes but aren't a refusal's.
     "a_shops_own_code": ('shop = Shop.objects.filter(code="MPC").first()\n', set()),
     "a_tables_short_name": ('RecordEdits("staffmember", type_code="staff")\n', set()),
@@ -277,8 +293,10 @@ def test_scan_finds_each_way_a_code_is_written(source: str, codes: set[str]) -> 
         'class Refusal:\n    def refuse(self):\n        raise ValidationError("No.", code=f"{self.kind}.own")\n',
         # A parameter no caller passes by name.
         'def refuse(what):\n    raise ValidationError("No.", code=f"{what}.own")\nrefuse("pin")\n',
+        # The same, set to a name first.
+        'def refuse(what):\n    code = f"{what}.taken"\n    raise ValidationError("No.", code=code)\n',
     ],
-    ids=["not_a_parameter", "never_passed_by_name"],
+    ids=["not_a_parameter", "never_passed_by_name", "set_to_a_name_never_passed"],
 )
 def test_scan_names_a_code_it_cannot_fill_in(source: str) -> None:
     # Never passed over in silence: a code the scan can't know would be a code with no sentence.
