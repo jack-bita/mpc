@@ -9,8 +9,8 @@
 import { z } from "zod";
 
 /** The forms' own word for a new password typed differently twice. Not a server's code, so its sentence
- * lives in the forms' book (password.notTheSame), not beside the server's (errors.test.ts lists only
- * those). */
+ * lives in the forms' book (password.notTheSame), not beside the server's (shared/error-codes.json lists
+ * only those). */
 export const NOT_THE_SAME = "not_the_same";
 
 /** The two boxes, for a form's z.object(). Each names what is wrong by a code, as the server does. */

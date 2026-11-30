@@ -1,5 +1,5 @@
 // setting-words.test.ts — every rule the app knows has its words in both books, and every area its name
-// (SHOP-5, ADR-0040), as errors.test.ts walks every code the API sends.
+// (SHOP-5, ADR-0040), as errors.test.ts walks every code in shared/error-codes.json's `sentences`.
 //
 // `pnpm typecheck` already fails for a key of the schema with no area (RULE_AREA is a Record of them all),
 // and for a sentence the Swahili book lacks (the books' keys are typed as Swahili's). This walks both books
