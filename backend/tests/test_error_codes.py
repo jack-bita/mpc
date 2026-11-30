@@ -18,7 +18,8 @@ file under apps/, but tests and migrations, and gathers each code written in the
   setting's kind names itself;
 - a code made from a parameter, given as a code or set to a name (`code=f"{what}.own"` in _check_may_act_as), filled in
   with each text the function's callers pass by name (`what="pin"` gives pin.own). One the scan can't fill in fails
-  the test, naming its line.
+  the test, naming its line, and so does one a caller passes by position, through `*` or `**`, or as a value that
+  isn't a text (`what=kind`).
 
 Honest limits: a code the scan can't see is listed by hand, as before CORE-8: one a function returns
 (why_no_correction's correction.*), a dictionary's key (_WHY_NOT), a text given by position
@@ -81,14 +82,26 @@ def texts(node: ast.expr | None) -> list[str]:
     return []
 
 
+def only_texts(node: ast.expr) -> bool:
+    # Whether every value an expression can be is a text the scan reads. If not, a caller passes what only the running
+    # server knows (what=kind), and the codes made from it can't be filled in.
+    if isinstance(node, ast.IfExp):
+        return only_texts(node.body) and only_texts(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return all(only_texts(value) for value in node.values)
+    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+
+
 @dataclass(frozen=True)
 class Template:
-    """A code made from one of its function's parameters: f"{what}.own" in _check_may_act_as(…, what)."""
+    """A code made from one of its function's parameters: f"{what}.own" in _check_may_act_as(…, what). `position`: the
+    parameter's place among those a caller may pass by position, None if it is passed by name only (after a `*`)."""
 
     function: str
     parameter: str
     before: str
     after: str
+    position: int | None
     where: str
 
 
@@ -122,6 +135,11 @@ class CodeScan(ast.NodeVisitor):
         self.found: dict[str, set[str]] = {}
         self.templates: list[Template] = []
         self.passed: dict[tuple[str, str], set[str]] = {}
+        # What else a call does that leaves a code made from a parameter unknown: a value passed by name that isn't a
+        # text; the most values passed by position, by the function's name; and a call that spreads `*` or `**`.
+        self.passed_unread: set[tuple[str, str]] = set()
+        self.most_by_position: dict[str, int] = {}
+        self.spread: set[str] = set()
         self.unread: list[str] = []
         self._functions: list[Function] = []
 
@@ -169,7 +187,13 @@ class CodeScan(ast.NodeVisitor):
             if made is None or function is None:
                 self.unread.append(f"{self.where}:{value.lineno}")
             else:
-                self.templates.append(Template(function.name, *made, where=self.where))
+                # Where a caller would put the parameter by position. A method's callers never pass its `self` or
+                # `cls`, so their places start after it.
+                positional = [arg.arg for arg in [*function.args.posonlyargs, *function.args.args]]
+                if positional and positional[0] in {"self", "cls"}:
+                    positional = positional[1:]
+                position = positional.index(made[0]) if made[0] in positional else None
+                self.templates.append(Template(function.name, *made, position=position, where=self.where))
         else:
             self._add(texts(value))
 
@@ -200,11 +224,20 @@ class CodeScan(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         # What a call passes by name, to fill in a code made from a parameter: _check_may_act_as(…, what="pin"). The
         # function is known by its name only, called as itself or as a module's (services._check_may_act_as).
+        # And what it passes some other way, which leaves such a code unknown: a value that isn't a text (what=kind), a
+        # value by position (refuse(staff, "role")), or `*` and `**`, which may hold anything.
         called = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
         if called is not None:
             for keyword in node.keywords:
-                if keyword.arg is not None:
-                    self.passed.setdefault((called, keyword.arg), set()).update(texts(keyword.value))
+                if keyword.arg is None:
+                    self.spread.add(called)
+                    continue
+                self.passed.setdefault((called, keyword.arg), set()).update(texts(keyword.value))
+                if not only_texts(keyword.value):
+                    self.passed_unread.add((called, keyword.arg))
+            if any(isinstance(arg, ast.Starred) for arg in node.args):
+                self.spread.add(called)
+            self.most_by_position[called] = max(self.most_by_position.get(called, 0), len(node.args))
         self.generic_visit(node)
 
 
@@ -218,18 +251,37 @@ def scan(sources: dict[str, str]) -> tuple[dict[str, set[str]], list[str]]:
         scans.append(one)
     found: dict[str, set[str]] = {}
     passed: dict[tuple[str, str], set[str]] = {}
+    passed_unread: set[tuple[str, str]] = set()
+    most_by_position: dict[str, int] = {}
+    spread: set[str] = set()
     for one in scans:
         for code, files in one.found.items():
             found.setdefault(code, set()).update(files)
         for key, values in one.passed.items():
             passed.setdefault(key, set()).update(values)
+        passed_unread |= one.passed_unread
+        for called, most in one.most_by_position.items():
+            most_by_position[called] = max(most_by_position.get(called, 0), most)
+        spread |= one.spread
     unread = [line for one in scans for line in one.unread]
-    # A code made from a parameter, once every file's calls are read: each text a caller passes fills it in. None
-    # passed by name (a caller passing it by position, or no caller) and the scan can't know the codes: it says so.
+    # A code made from a parameter, once every file's calls are read: each text a caller passes by name fills it in.
+    # A caller that passes it any other way, or no caller at all, and the scan can't know every code: it says which and
+    # why, once, though it still fills in what it can. A function is known by its name only, so another function of the
+    # same name, called by position, is named too: a false alarm, never a code passed over.
     for made in (template for one in scans for template in one.templates):
         values = passed.get((made.function, made.parameter), set())
-        if not values:
-            unread.append(f"{made.where}: {made.function}'s {made.parameter}")
+        if made.position is not None and most_by_position.get(made.function, 0) > made.position:
+            why = "passed by position"
+        elif made.function in spread:
+            why = "passed through * or **"
+        elif (made.function, made.parameter) in passed_unread:
+            why = "passed a value that isn't a text"
+        elif not values:
+            why = "never passed by name"
+        else:
+            why = ""
+        if why:
+            unread.append(f"{made.where}: {made.function}'s {made.parameter}, {why}")
         for value in values:
             code = made.before + value + made.after
             if CODE_SHAPE.fullmatch(code):
@@ -310,6 +362,13 @@ WAYS = {
         '    refuse(staff, what="pin", mine=True)\n',
         {"pin.own", "pin.wrong"},
     ),
+    "made_from_a_methods_parameter": (
+        "class Rules:\n"
+        "    def refuse(self, staff, what):\n"
+        '        raise ValidationError("No.", code=f"{what}.own")\n'
+        'rules.refuse(staff, what="role")\n',
+        {"role.own"},
+    ),
     # And texts that look like codes but aren't a refusal's.
     "a_shops_own_code": ('shop = Shop.objects.filter(code="MPC").first()\n', set()),
     "a_tables_short_name": ('RecordEdits("staffmember", type_code="staff")\n', set()),
@@ -335,8 +394,30 @@ def test_scan_finds_each_way_a_code_is_written(source: str, codes: set[str]) -> 
         'def refuse(what):\n    raise ValidationError("No.", code=f"{what}.own")\nrefuse("pin")\n',
         # The same, set to a name first.
         'def refuse(what):\n    code = f"{what}.taken"\n    raise ValidationError("No.", code=code)\n',
+        # One caller passes a text, another a value only the running server knows.
+        "def refuse(staff, *, what):\n"
+        '    raise ValidationError("No.", code=f"{what}.own")\n'
+        'refuse(staff, what="pin")\n'
+        "refuse(staff, what=kind)\n",
+        # One caller passes it by name, another by position.
+        "def refuse(staff, what):\n"
+        '    raise ValidationError("No.", code=f"{what}.own")\n'
+        'refuse(staff, what="pin")\n'
+        'refuse(staff, "role")\n',
+        # One caller passes it by name, another through **.
+        "def refuse(staff, *, what):\n"
+        '    raise ValidationError("No.", code=f"{what}.own")\n'
+        'refuse(staff, what="pin")\n'
+        "refuse(staff, **choice)\n",
     ],
-    ids=["not_a_parameter", "never_passed_by_name", "set_to_a_name_never_passed"],
+    ids=[
+        "not_a_parameter",
+        "never_passed_by_name",
+        "set_to_a_name_never_passed",
+        "passed_a_value",
+        "passed_by_position",
+        "passed_through_double_star",
+    ],
 )
 def test_scan_names_a_code_it_cannot_fill_in(source: str) -> None:
     # Never passed over in silence: a code the scan can't know would be a code with no sentence.
