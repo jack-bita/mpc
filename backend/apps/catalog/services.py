@@ -385,14 +385,21 @@ def _require_on(by: StaffMember | None, side: Side) -> None:
 
 
 def _require_on_every_side(by: StaffMember | None, product: Product) -> None:
-    # Jack's B (02 §6): product.manage on every side the product is sold on. A product is sold on one side at least
-    # (add_product, change_product_side), so this always asks someone's key. The caller holds the product's lock, so no
+    # Jack's B (02 §6): product.manage on every side the product is sold on. The caller holds the product's lock, so no
     # side is put on or taken off while it asks.
     if by is None:
         return
-    sides = Side.objects.filter(
-        pk__in=ProductSide.objects.filter(product_id=product.pk, sold_here=True).values("side_id")
-    ).order_by("pk")
+    sides = list(
+        Side.objects.filter(
+            pk__in=ProductSide.objects.filter(product_id=product.pk, sold_here=True).values("side_id")
+        ).order_by("pk")
+    )
+    # The services keep a product sold on one side at least (add_product, change_product_side), but a row switched off
+    # by hand or by an import would leave none, and "every side of none" asks nobody's key: an open door. Refused
+    # instead, whoever asks, as the tenancy guard fails closed (ADR-0022). The way back is a side's own row switched
+    # on, which asks the key on that side alone. English for the logs; the screens show permission_denied's words.
+    if not sides:
+        raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
     for side in sides:
         require(by, Permission.PRODUCT_MANAGE, side)
 

@@ -204,6 +204,24 @@ def test_a_side_the_product_left_asks_nothing(
     assert _rename(lick, "Chumvi ya mifugo", writer).name == "Chumvi ya mifugo"
 
 
+def test_a_product_sold_on_no_side_refuses_every_change(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
+    # The services keep a product sold on one side at least, but a row switched off by hand, or by an import one day,
+    # would leave "every side it is sold on" empty, which asks nobody's key: an open door. It fails closed instead,
+    # whoever asks, the manager on every side too. The way back is a side's own row switched on (change_product_side),
+    # which asks the key on that side alone.
+    lick = _add(shop_a, manager, side_a)
+    with shop_context(shop_a):
+        ProductSide.objects.filter(product=lick).update(sold_here=False)
+
+    with pytest.raises(PermissionDenied):
+        _rename(lick, "Chumvi ya mifugo", manager)
+    with pytest.raises(PermissionDenied):
+        _archive(lick, manager)
+
+    _set_row(_row(lick, side_a), manager, sold_here=True)
+    assert _rename(lick, "Chumvi ya mifugo", manager).name == "Chumvi ya mifugo"
+
+
 def test_archive_and_bring_back_need_every_side(
     shop_a: Shop, side_a: Side, foods_a: Side, writer: StaffMember, manager: StaffMember
 ) -> None:
