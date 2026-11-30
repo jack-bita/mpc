@@ -271,6 +271,10 @@ class AuditAction(models.TextChoices):
     # and why, as both change who is paid (rule 7).
     CLOSURE_CANCEL = "closure.cancel", "Closure cancelled"
     CLOSURE_LAST_DAY = "closure.last_day", "Closure's last day moved"
+    # A product taken out of the lists and the counters, and brought back (CAT-1): each with who and why, as nothing is
+    # deleted (rule 7) and an archived product vanishes from every side's counter.
+    PRODUCT_ARCHIVE = "product.archive", "Product archived"
+    PRODUCT_BRING_BACK = "product.bring_back", "Product brought back"
 
 
 class AuditEvent(AppendOnly):

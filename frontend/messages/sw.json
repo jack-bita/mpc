@@ -1787,7 +1787,26 @@
       "code_taken": "Upande mwingine wa duka hili tayari una herufi hii.",
       "name_blank": "Upe upande jina.",
       "sale_flow_unknown": "Njia hii ya kuuza haijulikani."
-    }
+    },
+    "product": {
+      "name_blank": "Andika jina la bidhaa, kwa mfano Pumba.",
+      "name_taken": "Bidhaa nyingine tayari ina jina hili.",
+      "side_required": "Chagua angalau upande mmoja wa kuuza bidhaa hii.",
+      "reason_required": "Andika sababu.",
+      "archived": "Bidhaa hii imeondolewa. Irudishe kwanza.",
+      "not_archived": "Bidhaa hii haijaondolewa.",
+      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake."
+    },
+    "product_side": {
+      "taken": "Bidhaa hii tayari iko upande huu.",
+      "reorder_level_negative": "Kiwango cha kuagiza tena hakiwezi kuwa chini ya sifuri.",
+      "reorder_qty_not_positive": "Kiasi cha kuagiza lazima kiwe zaidi ya sifuri."
+    },
+    "tag": {
+      "name_blank": "Andika jina la neno, kwa mfano Kupe.",
+      "name_taken": "Kundi hili tayari lina neno lenye jina hili."
+    },
+    "item_invalid": "Neno moja kwenye orodha si sahihi au ni refu mno."
   },
   "errorFallback": {
     "noConnection": "Imeshindwa kufika kwenye seva. Angalia mtandao, kisha ujaribu tena.",

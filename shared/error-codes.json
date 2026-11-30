@@ -45,6 +45,12 @@
       ]
     },
     {
+      "note": "Django's code beside a list a person types word by word, when one word is refused (ArrayField's item_invalid): a product's other names and barcodes, a tag's synonyms (CAT-1), a word too long. A library's code, so the scan can't see it: listed by hand.",
+      "codes": [
+        "item_invalid"
+      ]
+    },
+    {
       "note": "Ids the app makes for new rows (03 §5.10).",
       "codes": [
         "id.taken",
@@ -438,6 +444,28 @@
       "codes": [
         "pin.offline_first"
       ]
+    },
+    {
+      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount. Sent by CAT-4's form.",
+      "codes": [
+        "product.archived",
+        "product.last_side",
+        "product.name_blank",
+        "product.name_taken",
+        "product.not_archived",
+        "product.reason_required",
+        "product.side_required",
+        "product_side.reorder_level_negative",
+        "product_side.reorder_qty_not_positive",
+        "product_side.taken"
+      ]
+    },
+    {
+      "note": "Tags (CAT-1): a tag's name, typed blank or taken in its group; checked first by full_clean in the services, sent by CAT-4's form.",
+      "codes": [
+        "tag.name_blank",
+        "tag.name_taken"
+      ]
     }
   ],
   "no_sentence": [
@@ -481,6 +509,15 @@
         "user.email_blank",
         "user.email_not_lower_case",
         "user.superuser_needs_email"
+      ]
+    },
+    {
+      "note": "catalog's tables' own rules (CAT-1), the last guard behind the services, which check first (03 §5.6): a unit is one of the four, written by a migration and the demo seed, never typed; a product's status is set by archive_product and bring_back_product, never typed; a tag's group is picked from a list, which DRF answers first (invalid_choice); and a product tagged again switches its one row back on, never a second.",
+      "codes": [
+        "product.status_unknown",
+        "product_tag.taken",
+        "tag.group_unknown",
+        "unit.unknown"
       ]
     },
     {
