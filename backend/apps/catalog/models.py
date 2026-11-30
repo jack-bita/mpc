@@ -16,6 +16,8 @@ Who may add or change any of them is apps/catalog/services.py's, on the product'
 are the ones the tables keep whoever writes, the last guard (03 §5.6).
 """
 
+from collections.abc import Collection
+
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -87,16 +89,16 @@ class Product(Editable):
     # with a second sentence for one mistake, as on a closure's name.
     name = models.CharField(max_length=100, blank=True)
     # The words customers say for it, in Swahili and English ("pumba", "bran"), which the search reads beside the name
-    # (CAT-3, CAT-7). A PostgreSQL array: one column, read whole, as the product's form shows them together. Each word
-    # may be blank on the way in (the inner blank=True): full_clean checks every word before clean() runs, and would
-    # refuse an empty box the form sent, where clean() simply drops it (tidy_words).
+    # (CAT-3, CAT-7). A PostgreSQL array: one column, read whole, as the product's form shows them together. An empty
+    # box the form sent is dropped before any word is checked (tidy_words, in clean_fields); the inner blank=True says
+    # the same to code that checks the field alone.
     other_names = ArrayField(models.CharField(max_length=100, blank=True), default=list, blank=True)
     # What its stock is counted in (S2): a bag of 50 kg is sold, 50 kg leave the stock. PROTECT: a unit a product
     # counts in never vanishes (rule 7). db_index=False: no list is read by unit, and a unit is never deleted, so
     # PROTECT never has to search this column. It changes freely until the stock moves; STK-1 freezes it.
     base_unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+", db_index=False)
     # The codes printed on its packets. Kept now, read when scanning comes (Later); until then nothing checks that two
-    # products don't share one. Each may be blank on the way in, as for the other names.
+    # products don't share one. Tidied as the other names are.
     barcodes = ArrayField(models.CharField(max_length=40, blank=True), default=list, blank=True)
     # Drugs with a lot number and an expiry date: every movement of its stock names a batch (S3, STK-1).
     tracks_batches = models.BooleanField(default=False)
@@ -135,14 +137,20 @@ class Product(Editable):
     def __str__(self) -> str:
         return self.name
 
-    def clean(self) -> None:
-        # full_clean runs this after each field's own checks and before the rules above. The name is trimmed, so a name
-        # of spaces alone becomes "" and is refused here, beside its box (product.name_blank); filed under its field,
-        # the rule that reads it is then skipped: one code, not two. The lists are tidied (tidy_words).
-        super().clean()
+    def clean_fields(self, exclude: Collection[str] | None = None) -> None:
+        # full_clean runs this first, each field's own checks, its length among them. The name is trimmed and the lists
+        # tidied (tidy_words) before those checks, so the spaces a person typed around a word never count against its
+        # length: a name of 100 letters typed with a space before and after is kept.
         self.name = (self.name or "").strip()
         self.other_names = tidy_words(self.other_names or [])
         self.barcodes = tidy_words(self.barcodes or [])
+        super().clean_fields(exclude=exclude)
+
+    def clean(self) -> None:
+        # full_clean runs this after each field's own checks and before the rules above. A name of spaces alone is ""
+        # by now (clean_fields), and is refused here, beside its box (product.name_blank); filed under its field, the
+        # rule that reads it is then skipped: one code, not two.
+        super().clean()
         if not self.name:
             raise ValidationError({"name": ValidationError("A product needs a name.", code="product.name_blank")})
 
@@ -192,10 +200,11 @@ class ProductSide(Editable):
     def __str__(self) -> str:
         return f"{self.product_id} on {self.side_id}"
 
-    def clean(self) -> None:
-        # The shelf label, trimmed: " Rafu 2 " finds nothing a seller types.
-        super().clean()
+    def clean_fields(self, exclude: Collection[str] | None = None) -> None:
+        # The shelf label, trimmed: " Rafu 2 " finds nothing a seller types. Before the field's own checks, as on a
+        # product's name, so the spaces never count against its length.
         self.shelf_label = (self.shelf_label or "").strip()
+        super().clean_fields(exclude=exclude)
 
 
 class TagGroup(models.TextChoices):
@@ -214,8 +223,8 @@ class Tag(Editable):
     group = models.CharField(max_length=10, choices=TagGroup)
     # The shop's own word. blank=True for clean()'s own code, as on a product's name.
     name = models.CharField(max_length=40, blank=True)
-    # The other words people say for it, which the search reads as the tag itself: "ticks" finds what Kupe finds. Each
-    # may be blank on the way in, for clean() to drop, as a product's other names.
+    # The other words people say for it, which the search reads as the tag itself: "ticks" finds what Kupe finds.
+    # Tidied as a product's other names are.
     synonyms = ArrayField(models.CharField(max_length=40, blank=True), default=list, blank=True)
 
     class Meta(Editable.Meta):
@@ -247,11 +256,15 @@ class Tag(Editable):
     def __str__(self) -> str:
         return f"{self.group}: {self.name}"
 
-    def clean(self) -> None:
-        # The name trimmed and refused when blank, and the synonyms tidied, as a product's (Product.clean).
-        super().clean()
+    def clean_fields(self, exclude: Collection[str] | None = None) -> None:
+        # The name trimmed and the synonyms tidied before the fields' own checks, as a product's (Product.clean_fields).
         self.name = (self.name or "").strip()
         self.synonyms = tidy_words(self.synonyms or [])
+        super().clean_fields(exclude=exclude)
+
+    def clean(self) -> None:
+        # A name of spaces alone is "" by now, and refused beside its box, as a product's (Product.clean).
+        super().clean()
         if not self.name:
             raise ValidationError({"name": ValidationError("A tag needs a name.", code="tag.name_blank")})
 

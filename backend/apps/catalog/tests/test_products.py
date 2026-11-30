@@ -91,6 +91,21 @@ def test_product_name_trimmed_and_never_blank(shop_a: Shop) -> None:
             Product.objects.create(shop=shop_a, name="", base_unit_id="kg")
 
 
+def test_full_length_words_with_spaces_around_are_kept(shop_a: Shop, side_a: Side) -> None:
+    # Spaces a person typed around a word don't count against its length: they are trimmed before the length is checked,
+    # so a name of the longest length, typed with a space before and after, is kept, trimmed. The same for a word of the
+    # other names, and a shelf label.
+    name, word, label = "P" * 100, "b" * 100, "R" * 20
+    with shop_context(shop_a):
+        product = Product(shop=shop_a, name=f" {name} ", base_unit_id="kg", other_names=[f" {word} "])
+        product.full_clean()
+        product.save()
+        row = ProductSide(shop=shop_a, product=product, side=side_a, shelf_label=f" {label} ")
+        row.full_clean()
+
+    assert (product.name, product.other_names, row.shelf_label) == (name, [word], label)
+
+
 def test_other_names_trimmed_and_once(shop_a: Shop) -> None:
     # The words customers say, which the search reads (CAT-3, CAT-7): each trimmed, the empty ones dropped, and a word
     # kept once whatever its letter case, as the search ignores case anyway. The first spelling typed stays. The same

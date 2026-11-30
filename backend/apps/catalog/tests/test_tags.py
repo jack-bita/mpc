@@ -77,6 +77,16 @@ def test_tag_name_trimmed_and_never_blank(shop_a: Shop) -> None:
             Tag.objects.create(shop=shop_a, group=TagGroup.USE, name="")
 
 
+def test_full_length_tag_words_with_spaces_around_are_kept(shop_a: Shop) -> None:
+    # As for a product's name: the spaces are trimmed before the length is checked.
+    name, synonym = "K" * 40, "t" * 40
+    with shop_context(shop_a):
+        tag = Tag(shop=shop_a, group=TagGroup.USE, name=f" {name} ", synonyms=[f" {synonym} "])
+        tag.full_clean()
+
+    assert (tag.name, tag.synonyms) == (name, [synonym])
+
+
 def test_tag_synonyms_trimmed_and_once(shop_a: Shop) -> None:
     # The other words for the tag, which the search reads as the tag itself: "ticks" finds what Kupe finds. Tidied as a
     # product's other names are (tidy_words).
