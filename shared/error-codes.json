@@ -501,7 +501,7 @@
       ]
     },
     {
-      "note": "A table no route writes yet (30 Nov 2026): a shop's own row, made by open_shop or the demo seed, and its stock locations, payment accounts and roles, made with it (set_up_shop). A card that adds a route writing one moves the codes a person can cause to sentences, with their two sentences.",
+      "note": "Tables a person never types into (30 Nov 2026): a shop's own row, made by open_shop or the demo seed, and its roles, made with it (set_up_shop); and a side's stock location and cash drawer, made by add_side, which the office route for a new side calls too (POST /api/v1/shops/sides/), named with the side's own name, already checked (side.name_blank), for a new side that has neither yet. A card that adds a route where a person types into one moves the codes they can cause to sentences, with their two sentences.",
       "codes": [
         "location.default_taken",
         "location.name_blank",
