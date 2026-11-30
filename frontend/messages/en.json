@@ -1796,6 +1796,10 @@
       "taken": "This product is already on this side.",
       "reorder_level_negative": "The reorder level can't be below zero.",
       "reorder_qty_not_positive": "The amount to order must be more than zero."
+    },
+    "tag": {
+      "name_blank": "Write the tag's name, such as Kupe.",
+      "name_taken": "This group already has a tag with this name."
     }
   },
   "errorFallback": {

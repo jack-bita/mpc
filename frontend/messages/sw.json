@@ -1796,6 +1796,10 @@
       "taken": "Bidhaa hii tayari iko upande huu.",
       "reorder_level_negative": "Kiwango cha kuagiza tena hakiwezi kuwa chini ya sifuri.",
       "reorder_qty_not_positive": "Kiasi cha kuagiza lazima kiwe zaidi ya sifuri."
+    },
+    "tag": {
+      "name_blank": "Andika jina la neno, kwa mfano Kupe.",
+      "name_taken": "Kundi hili tayari lina neno lenye jina hili."
     }
   },
   "errorFallback": {

@@ -7,8 +7,13 @@ is the row's key.
 
 A Product is one thing the shop sells, shared by its sides: one name, one price (spec §6), one base unit its stock is
 counted in (S2). A ProductSide is the product on one side, with what is that side's own: whether it is sold there, its
-shelf label, and when to buy more. Who may add or change either is apps/catalog/services.py's, on the product's sides
-(02 §6, Jack: B); the rules here are the ones the tables keep whoever writes, the last guard (03 §5.6).
+shelf label, and when to buy more.
+
+A Tag is one of the shop's words, in one of four groups, with its synonyms: Kupe (a use), so "dawa ya kupe" finds every
+tick medicine (CAT-3, CAT-7). A ProductTag puts a tag on a product; taken off, it is switched off, never deleted.
+
+Who may add or change any of them is apps/catalog/services.py's, on the product's sides (02 §6, Jack: B); the rules here
+are the ones the tables keep whoever writes, the last guard (03 §5.6).
 """
 
 from django.contrib.postgres.fields import ArrayField
@@ -191,3 +196,90 @@ class ProductSide(Editable):
         # The shelf label, trimmed: " Rafu 2 " finds nothing a seller types.
         super().clean()
         self.shelf_label = (self.shelf_label or "").strip()
+
+
+class TagGroup(models.TextChoices):
+    # The four kinds of word a shop tags its products with (02 §6): which animal it is for, what it is for, its brand,
+    # and what kind of thing it is. A screen shows a group's name from the word books, by its code (ADR-0040).
+    ANIMAL = "animal", "Animal"
+    USE = "use", "Use"
+    BRAND = "brand", "Brand"
+    TYPE = "type", "Type"
+
+
+class Tag(Editable):
+    # One of the shop's words (02 §6): Ng'ombe, an animal; Kupe, a use. The whole shop's, not a side's: one list of
+    # words serves both sides' searches. Editable, as Product is; never deleted (rule 7).
+
+    group = models.CharField(max_length=10, choices=TagGroup)
+    # The shop's own word. blank=True for clean()'s own code, as on a product's name.
+    name = models.CharField(max_length=40, blank=True)
+    # The other words people say for it, which the search reads as the tag itself: "ticks" finds what Kupe finds. Each
+    # may be blank on the way in, for clean() to drop, as a product's other names.
+    synonyms = ArrayField(models.CharField(max_length=40, blank=True), default=list, blank=True)
+
+    class Meta(Editable.Meta):
+        constraints = [
+            # Only the four: a fifth would reach the laptops as a group no screen has words for.
+            models.CheckConstraint(
+                condition=models.Q(group__in=TagGroup.values),
+                name="catalog_tag_group_known",
+                violation_error_code="tag.group_unknown",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name=""),
+                name="catalog_tag_name_not_blank",
+                violation_error_code="tag.name_blank",
+            ),
+            # One tag per name in a group, whatever the letter case: Ng'ombe and NG'OMBE would split one word's products
+            # in two. The same word may sit in two groups (Madini, a use and a type). Over the name in small letters, an
+            # expression, so Django uses this rule's own code, as on a product's name.
+            models.UniqueConstraint(
+                models.F("shop"),
+                models.F("group"),
+                Lower("name"),
+                name="catalog_tag_name_unique",
+                violation_error_code="tag.name_taken",
+                violation_error_message="Another tag of this group has this name.",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.group}: {self.name}"
+
+    def clean(self) -> None:
+        # The name trimmed and refused when blank, and the synonyms tidied, as a product's (Product.clean).
+        super().clean()
+        self.name = (self.name or "").strip()
+        self.synonyms = tidy_words(self.synonyms or [])
+        if not self.name:
+            raise ValidationError({"name": ValidationError("A tag needs a name.", code="tag.name_blank")})
+
+
+class ProductTag(Editable):
+    # A tag on a product (02 §6): the mineral lick carries Ng'ombe and Madini. A row of its own, with a key to each, not
+    # a list of tag ids inside the product: the database then knows every tag a product carries exists (PROTECT). Taken
+    # off, `is_on` goes off and the row stays; put back, the same row is switched on. Editable, so its edit history
+    # keeps who switched it and when (ADR-0036).
+
+    # T1: the product and the tag belong to the row's shop; the services check it. PROTECT: nothing is deleted
+    # (rule 7). db_index=False: the unique rule below indexes (shop, product, tag), and indexes lead with `shop`; the
+    # search that asks which products carry a tag (CAT-3) adds the index it needs, (shop, tag), with its query.
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="+", db_index=False)
+    tag = models.ForeignKey(Tag, on_delete=models.PROTECT, related_name="+", db_index=False)
+    is_on = models.BooleanField(default=True)
+
+    class Meta(Editable.Meta):
+        constraints = [
+            # One row per product and tag: two would carry two switches that could disagree. The service switches the
+            # one row back on instead of making another, so no person meets this rule.
+            models.UniqueConstraint(
+                fields=["shop", "product", "tag"],
+                name="catalog_producttag_once",
+                violation_error_code="product_tag.taken",
+                violation_error_message="This product already carries this tag.",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product_id} tagged {self.tag_id}"
