@@ -58,7 +58,8 @@ both together.
 Why it wipes the whole database instead of taking out the demo shop's rows: the ledgers refuse every DELETE
 (ADR-0021, apps/core/operations.py), and every link PROTECTs what it points at (rule 7), so a shop's rows can't be
 taken out one by one. Django's `flush` empties every table of the apps' models at once (TRUNCATE), which the ledgers'
-triggers don't watch; the cache tables (the pairing limits' counts) and Django's list of the migrations stay. That is
+triggers don't watch; the cache tables (the pairing limits' counts) and Django's list of the migrations stay. The rows
+a migration wrote go too, so the seed writes them again: the four units (write_units, CAT-1). That is
 safe only on a database that holds nothing but demo data, so the seed refuses, before it writes anything, in two cases:
   1. without the sign: DEMO_SEED=yes in the environment (config/settings/base.py). Only places that hold demo data
      set it, and the real server never does, so even a brand-new real server, with no shop yet, refuses (Jack,
@@ -106,6 +107,7 @@ from django.db import OperationalError, connection, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from apps.catalog.services import write_units
 from apps.core.changes import recording_changes
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, LATE_FINE, SECOND_FINE, SettingKey
@@ -429,6 +431,9 @@ def _wipe_and_make() -> None:
         # Django keeps each content type's id in memory. flush made them again with new ids, so the old ones are
         # forgotten, or this process could hand out an id that no longer exists.
         ContentType.objects.clear_cache()
+        # flush emptied the four units too, which a migration wrote, not a shop (CAT-1): they go back before the shop,
+        # whose products will need them.
+        write_units()
         _make_the_shop()
 
 

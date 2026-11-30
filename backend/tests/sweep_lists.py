@@ -20,7 +20,7 @@ NO_SHOP = {
     "people.User",
     # The tenant itself.
     "shops.Shop",
-    # kg, L, pcs: the same in every shop (CAT-1, still to come).
+    # The four units stock is counted in, kg, L, pcs and m: the same in every shop, written by a migration (CAT-1).
     "catalog.Unit",
     # A new device waiting for a manager's yes: until a manager confirms it, it belongs to no shop, and anyone may
     # ask. The Device it becomes is made in the manager's shop, with its shop (Jack, AUTH-1; 02 v1.11).

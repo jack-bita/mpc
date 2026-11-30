@@ -484,6 +484,12 @@
       ]
     },
     {
+      "note": "catalog's tables' own rules (CAT-1), the last guard behind the services, which check first (03 §5.6): a unit is one of the four, written by a migration and the demo seed, never typed.",
+      "codes": [
+        "unit.unknown"
+      ]
+    },
+    {
       "note": "Django's own code for a table's rule that two rows never share some columns: a UniqueConstraint over fields, with no condition and Django's own message, refuses as unique_together and never uses its violation_error_code (django/db/models/constraints.py). Today the change log's numbers, a shop's counters and its stored files (core), a laptop's pushed records (sync), and a day, a pay run, a payslip and its lines (staffpay): each written only by a service that checks first, or takes its turn behind a lock, so only a bug could break one. A rule like it on a table a route writes gives its own message and code.",
       "codes": [
         "unique_together"

@@ -634,9 +634,10 @@ def test_seed_demo_makes_the_shop_on_an_empty_database() -> None:
 
 
 def test_seed_demo_keeps_every_row_the_migrations_made() -> None:
-    # The wipe empties every table, and only Django's own rows (content types, permissions) are made again after it.
-    # Today no migration writes rows of its own; the day one does (a list of units, CAT-1), its rows would vanish from
-    # the demo every night. This turns red that day, so the seed learns to make them again, or the reset changes.
+    # The wipe empties every table, and Django makes only its own rows (content types, permissions) again after it. A
+    # migration that writes rows of its own, as catalog's 0001 writes the four units (CAT-1), would lose them from the
+    # demo every night, so the seed writes them again (write_units). The next migration that writes rows turns this
+    # red, until the seed learns to make them again too, or the reset changes.
     before = row_counts()
 
     seed_demo(fresh=True)
