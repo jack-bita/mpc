@@ -1805,7 +1805,8 @@
     "tag": {
       "name_blank": "Write the tag's name, such as Kupe.",
       "name_taken": "This group already has a tag with this name."
-    }
+    },
+    "item_invalid": "One word in the list is wrong or too long."
   },
   "errorFallback": {
     "noConnection": "Couldn't reach the server. Check the internet, then try again.",

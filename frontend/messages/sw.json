@@ -1805,7 +1805,8 @@
     "tag": {
       "name_blank": "Andika jina la neno, kwa mfano Kupe.",
       "name_taken": "Kundi hili tayari lina neno lenye jina hili."
-    }
+    },
+    "item_invalid": "Neno moja kwenye orodha si sahihi au ni refu mno."
   },
   "errorFallback": {
     "noConnection": "Imeshindwa kufika kwenye seva. Angalia mtandao, kisha ujaribu tena.",

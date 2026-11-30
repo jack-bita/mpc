@@ -45,6 +45,12 @@
       ]
     },
     {
+      "note": "Django's code beside a list a person types word by word, when one word is refused (ArrayField's item_invalid): a product's other names and barcodes, a tag's synonyms (CAT-1), a word too long. A library's code, so the scan can't see it: listed by hand.",
+      "codes": [
+        "item_invalid"
+      ]
+    },
+    {
       "note": "Ids the app makes for new rows (03 §5.10).",
       "codes": [
         "id.taken",

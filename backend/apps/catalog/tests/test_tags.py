@@ -13,9 +13,11 @@ keeps its row (rule 7). These tests write rows directly, to prove the database's
 them is the services' (test_tag_services.py).
 """
 
+import json
 from collections.abc import Callable
 
 import pytest
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
@@ -40,6 +42,12 @@ def tag_of(shop_a: Shop) -> Callable[..., Tag]:
 def lick(shop_a: Shop) -> Product:
     with shop_context(shop_a):
         return Product.objects.create(shop=shop_a, name="Chumvi ya ng'ombe", base_unit_id="kg")
+
+
+def _listed_with_sentences() -> set[str]:
+    # The codes a screen may show, each with its two sentences (shared/error-codes.json, CORE-8).
+    listed = json.loads((settings.BASE_DIR.parent / "shared" / "error-codes.json").read_text())
+    return {code for group in listed["sentences"] for code in group["codes"]}
 
 
 def _codes(refused: pytest.ExceptionInfo[ValidationError]) -> set[str]:
@@ -95,6 +103,16 @@ def test_tag_synonyms_trimmed_and_once(shop_a: Shop) -> None:
         tag.full_clean()
 
     assert tag.synonyms == ["ticks", "kupe"]
+
+
+def test_a_word_too_long_in_a_list_has_its_code(shop_a: Shop) -> None:
+    # One word of a list a person types, too long: Django's own code for a list's word (item_invalid), filed under the
+    # list's box, which the screens say in words (shared/error-codes.json), never "Msimbo: item_invalid".
+    with shop_context(shop_a), pytest.raises(ValidationError) as refused:
+        Tag(shop=shop_a, group=TagGroup.USE, name="Kupe", synonyms=["ticks", "t" * 41]).full_clean()
+
+    assert {error.code for error in refused.value.error_dict["synonyms"]} == {"item_invalid"}
+    assert "item_invalid" in _listed_with_sentences()
 
 
 def test_tag_group_known(shop_a: Shop) -> None:
