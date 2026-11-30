@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.118 · 28 Nov 2026 · Portion 3 of the planning pack
+**Version:** 1.119 · 30 Nov 2026 · Portion 3 of the planning pack
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.0; updated by `04-build-plan.md` v1.0 (v1.1)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. Key decisions are in §2 (AD3, AD14 and AD16 confirmed with Jack) and are recorded as ADRs 0015–0032 in `docs/adr/`; AD1 is now ADR-0035 **(v1.4)**, then ADR-0041 **(v1.36)**, then ADR-0043 **(v1.57)**, AD3 ADR-0038 **(v1.16)**, and AD18 ADR-0040 **(v1.30)**. Small open items are in the parking lot (§18). The changes this doc made to the domain model are listed in Appendix B and applied in `02-domain-model.md` v1.1.
+
+**Changes in v1.119** (30 Nov 2026): the build order in §16: the catalog and the sale skeleton (stage 5) are built on the laptop and the demo before the production server is rented, so the owner sees a shop with products and a sale before he pays for it; the server still comes before any real data, and attendance still goes live first (04 v1.229, BP14). Marked **(v1.119)**.
 
 **Changes in v1.118** (28 Nov 2026, DATA-2): §5.8, the demo's seed starts its rules on the 1st of last month, not three weeks back, with its people, their rates and its laptop's taps, so the demo always holds a whole month gone by (04 v1.226). Marked **(v1.118)**.
 
@@ -1053,8 +1055,9 @@ Planned in detail in `04-build-plan.md`, where stages 0–2 have full task cards
 4. **Spikes:** the static PWA opens offline on a real shop laptop and phone, a Dexie write survives a restart, and the update flow works (SPIKE-1); a slip prints from Chrome on the shop's printer (SPIKE-2).
 5. The foundation: `Shop` and sides, the tenancy guard and sweep test, the append-only trigger helper, dated settings, exact numbers, staff and permissions, devices and logins (stage 1).
 6. **The walking skeleton, first with the clock-in:** device → outbox → push → posting → ledger → pull, proven end to end on the smallest real document — one table, no money, no stock (04 BP6, SYNC-11).
-7. Attendance is built on the laptop and the demo (stage 4); then the production server, tested backups and alerts, before any real data (stage 3); then attendance goes live (R1b) **(v1.58)**.
-8. Catalog and prices with bootstrap and pull, then **the walking skeleton again, with the sale** (04 stage 5, SALE-4).
+7. Attendance is built on the laptop and the demo (stage 4) **(v1.58)**.
+8. Catalog and prices with bootstrap and pull, then **the walking skeleton again, with the sale** (04 stage 5, SALE-4), still on the laptop and the demo, so the owner sees a shop with products before the server's rent starts **(v1.119)**.
+9. The production server, tested backups and alerts, before any real data (stage 3); then attendance goes live (R1b) **(v1.58, v1.119)**.
 
 Then payments, the drawer and cash-up, and the rest of R1.
 

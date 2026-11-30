@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.228 · 28 Nov 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.229 · 30 Nov 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.229** (30 Nov 2026, the end of stage 4's build cards): Jack's choice: stage 5, the catalog and the sale skeleton, is built before stage 3, on the laptop and the free demo. Why: the owner says yes to the server's budget (OWN-4) once he has seen a shop with products and a sale working on the demo, not attendance alone; stage 5 needs no server, and BP14 already says no rent for an idle server. So the order is now stage 4's build cards → stage 5 → stage 3 → ATT-7 → LIVE-1. Attendance still goes live first, as before; no real data before stage 3 is done, as before. Stage numbers and card IDs stay as they are (03 v1.119). Stage 5's goal now points at 03 §16's step 8, the sale. Marked **(v1.229)**.
 
 **Changes in v1.228** (28 Nov 2026, DATA-2 ticked): merged as #379 (Hours 2), its issue #378 made by `github_sync.py issues --stage 4` and closed by it; `make check` green on the laptop; the PR's first CI run red on a type check of a review fix's test line, fixed in its own commit, then every check green, and the demo's deploy. Checked by Jack by hand on the live demo (the comment on #379). Its five boxes ticked. Marked **(v1.228)**.
 
@@ -496,7 +498,7 @@ flowchart LR
 | 6 Drugs side live (R1) | The Drugs side runs on it; SmartMauzo and the paper books stop | R1 · Drugs | 100–140 |
 | 7 R1 follow-ups (R1+) | Returns, daily counts, shopping list, exports — the weeks after go-live | R1+ | 25–35 |
 
-Stage 4's build cards run before stage 3: the server is rented only once attendance works on the demo, right before its go-live (BP14) **(v1.74)**.
+Stage 4's build cards run before stage 3: the server is rented only once attendance works on the demo, right before its go-live (BP14) **(v1.74)**. Stage 5 runs before stage 3 too, so the owner sees a sale with products on the demo before the rent starts **(v1.229)**.
 
 Hours = task sizes plus up to 40% for learning, debugging and review: about **350–490 hours** to the Drugs go-live. They are replaced by real numbers after the first ten tasks (§19).
 
@@ -570,8 +572,8 @@ The product, customer, debt and staff sheets (Appendix B) are fixed today, so th
 *Why:* entering hundreds of products with selling units often takes longer than building the import, and the "before" numbers vanish at go-live.
 
 **BP14 — The production server is rented just before the first go-live.** ✚
-Stage 3 always sits right before it: after stage 4's build cards, before ATT-7 and LIVE-1 **(v1.74)**.
-*Why:* no rent for an idle server; the demo covers everything before that, and the owner sees attendance working on it before paying **(v1.74)**.
+Stage 3 always sits right before it: after stage 4's build cards, before ATT-7 and LIVE-1 **(v1.74)**; and after stage 5, built on the laptop and the free demo **(v1.229)**.
+*Why:* no rent for an idle server; the demo covers everything before that, and the owner sees attendance working on it before paying **(v1.74)**, and a shop with products and a sale **(v1.229)**.
 
 **BP15 — The demo opens without pairing.** ✚
 On the demo only, *Jaribu demo* registers the visitor's browser as a device and shows the demo staff with their PINs (OPS-3).
@@ -1486,7 +1488,7 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Done when:** a release deploys to production after approval; the weekly restore test passes; an alert reaches Jack's phone.
 **You'll learn:** a Linux server and its security; Docker in production; HTTPS with Caddy; backups you can trust; monitoring.
 **Needs:** OWN-3 (name and web address), OWN-4 (budget sign-off).
-**Order:** top to bottom. The stage starts after stage 4's build cards, once the owner has seen attendance on the demo, and ends before ATT-7 and LIVE-1 (BP14) **(v1.74)**.
+**Order:** top to bottom. The stage starts after stage 4's build cards and stage 5, once the owner has seen attendance and a sale with products on the demo and said yes to the budget (OWN-4), and ends before ATT-7 and LIVE-1 (BP14) **(v1.74, v1.229)**.
 
 | ID | Task | Size | After | Done when |
 |---|---|---|---|---|
@@ -1506,7 +1508,7 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Done when:** the first full month runs in production, and the system's payslips match the hand-calculated ones — or every difference is explained.
 **You'll learn:** business rules written test-first; time and clocks; dated rules; photos taken offline; office screens and forms.
 **Needs:** OWN-5 (PDPC), OWN-6 (emails), OWN-7 (attendance rules; answered 16 Nov 2026, #55 **(v1.86)**), OWN-8 (workers and daily rates, and who the cook is **(v1.78)**).
-**Order:** top to bottom, before stage 3. ATT-7 and LIVE-1 wait for stage 3: ATT-7 needs OPS-7's scheduler, and no real data exists before the server, its backups and a tested restore **(v1.74)**.
+**Order:** top to bottom, before stage 3. ATT-7 and LIVE-1 wait for stage 3: ATT-7 needs OPS-7's scheduler, and no real data exists before the server, its backups and a tested restore **(v1.74)**. Stage 5 is built in between, so ATT-7, LIVE-1 and FOLIO-3 come after stage 5 and stage 3 **(v1.229)**.
 
 ### SHOP-3 · Settings: the server
 `M` · Claude-led · after CORE-4, PPL-5, SYNC-15 · branch `feat/shop-3-settings-server` **(v1.75)**
@@ -2554,10 +2556,10 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 
 ## 10. Stage 5 — Catalog and the sale skeleton
 
-**Goal:** products and prices are managed online and found instantly offline; one cash sale travels from the device to the ledgers and back (03 §16, step 7).
+**Goal:** products and prices are managed online and found instantly offline; one cash sale travels from the device to the ledgers and back (03 §16, step 8) **(v1.229)**.
 **Done when:** the Playwright test *offline sale → online → stock reduced on the server → pending effect dropped on the device* passes, and the same sale made online; the demo shows it.
 **You'll learn:** search indexes; ledgers with running totals; property-based tests; posting several ledgers in one transaction.
-**Order:** top to bottom.
+**Order:** top to bottom. Built before stage 3, on the laptop and the free demo: the owner sees a shop with products and a sale there before the server is rented (BP14) **(v1.229)**.
 
 | ID | Task | Size | After | Done when |
 |---|---|---|---|---|
