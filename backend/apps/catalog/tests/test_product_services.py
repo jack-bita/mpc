@@ -300,6 +300,27 @@ def test_archived_product_cannot_be_changed(shop_a: Shop, side_a: Side, foods_a:
     assert _code(refused) == {"product.archived"}
 
 
+def test_who_may_is_asked_before_anything_else(
+    shop_a: Shop, side_a: Side, foods_a: Side, writer: StaffMember, manager: StaffMember
+) -> None:
+    # Someone without the key learns nothing about a product they may not touch: not that it is archived, nor that a
+    # reason is missing, nor that it is still active. Each refusal is the same 403 (permission_denied).
+    dewormer = _add(shop_a, manager, side_a, name="Dawa ya minyoo")
+    row = _row(dewormer, side_a)
+
+    with pytest.raises(PermissionDenied):
+        _bring_back(dewormer, writer)
+    with pytest.raises(PermissionDenied):
+        _archive(dewormer, writer, reason="   ")
+    _archive(dewormer, manager)
+    with pytest.raises(PermissionDenied):
+        _rename(dewormer, "Dawa ya minyoo ya ng'ombe", writer)
+    with pytest.raises(PermissionDenied):
+        _set_row(row, writer, shelf_label="Rafu 3")
+    with shop_context(shop_a), pytest.raises(PermissionDenied):
+        put_on_side(Product.objects.get(pk=dewormer.pk), side_a, by=writer)
+
+
 def test_bring_back_refused_while_the_name_is_taken(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
     # Archiving freed the name, and a new Pumba took it: two active Pumbas would be one product to a seller searching.
     old = _add(shop_a, manager, side_a, name="Pumba")

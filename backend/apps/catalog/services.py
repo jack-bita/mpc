@@ -165,8 +165,9 @@ def change_product(
         # editing() checks who acts belongs to the shop (T1), locks the product's row, refuses a stale version, and
         # after the block checks the row (full_clean) and saves it with the next version.
         with editing(product, version=version, by=by) as fresh:
-            _check_active(fresh)
+            # Who may first, so someone without the key learns nothing about the product, not even that it is archived.
             _require_on_every_side(by, fresh)
+            _check_active(fresh)
             fresh.name = name
             fresh.other_names = list(other_names)
             fresh.base_unit_id = base_unit
@@ -235,8 +236,9 @@ def put_on_side(
         raise ShopMismatch("put_on_side was given a side of another shop.")
     with recording_changes(product.shop_id):
         fresh = _lock(product.pk)
-        _check_active(fresh)
+        # Who may first, then the product's state, as in every action here.
         _require_on(by, side)
+        _check_active(fresh)
         row = ProductSide(
             shop_id=fresh.shop_id,
             product=fresh,
@@ -270,9 +272,10 @@ def change_product_side(
     with recording_changes(row.shop_id):
         # The product's row first, then this one (editing() locks it): the order every action here keeps.
         product = _lock(row.product_id)
+        # Who may first, then the product's state. The row's side never changes, so the copy handed in names it.
+        _require_on(by, row.side)
         _check_active(product)
         with editing(row, version=version, by=by) as fresh:
-            _require_on(by, fresh.side)
             if fresh.sold_here and not sold_here:
                 # Off its last side, a product is sold nowhere, and "every side it is sold on" would ask nobody's key.
                 others = ProductSide.objects.filter(product_id=fresh.product_id, sold_here=True).exclude(pk=fresh.pk)
@@ -342,19 +345,23 @@ def _set_status(
     op: ChangeOp,
 ) -> Product:
     # Archive and bring back are one change each way: the status, its audit line with who and why, and its change line.
-    # T3: always why. Checked before anything is locked, beside the reason's box; audit() keeps it, trimmed.
-    if not reason.strip():
-        raise ValidationError({"reason": ValidationError("A reason is required.", code="product.reason_required")})
     was = ProductStatus.ACTIVE if to == ProductStatus.ARCHIVED else ProductStatus.ARCHIVED
     with recording_changes(product.shop_id):
         with editing(product, version=version, by=by) as fresh:
+            # Who may first, so someone without the key learns nothing about the product: not its status, nor that a
+            # reason is missing. Asked on the sides it is sold on now: an archived product keeps its rows as they were,
+            # so bringing it back asks the same sides archiving did.
+            _require_on_every_side(by, fresh)
             if fresh.status != was:
                 # An archived product archived again, or an active one brought back: a line for nothing.
                 code = "product.archived" if was == ProductStatus.ACTIVE else "product.not_archived"
                 raise ValidationError(f"The product is not {was}.", code=code)
-            # Asked on the sides it is sold on now: an archived product keeps its rows as they were, so bringing it
-            # back asks the same sides archiving did.
-            _require_on_every_side(by, fresh)
+            # T3: always why, beside the reason's box; audit() keeps it, trimmed. Asked inside the lock, after who may,
+            # and a refusal here changes nothing: the block takes it all back.
+            if not reason.strip():
+                raise ValidationError(
+                    {"reason": ValidationError("A reason is required.", code="product.reason_required")}
+                )
             # The status changes only here, and full_clean, after the block, checks the name is free again
             # (product.name_taken), as archiving freed it for another.
             fresh.status = to
