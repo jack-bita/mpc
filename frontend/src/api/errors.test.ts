@@ -2,9 +2,10 @@
 // shown in the shop's words (UI-2, ADR-0040).
 //
 // The codes are listed in shared/error-codes.json, under `sentences`, beside the answer books (CORE-8): one list
-// for both halves of the app, each group with a note of where its codes come from. A card that adds a code adds it
-// there, with its two sentences; the second test fails until both books hold it, and the third on a sentence whose
-// code left the list.
+// for both halves of the app, each group with a note of where its codes come from. backend/tests/test_error_codes.py
+// fails on a code the server raises that the file doesn't hold. A card that adds a code adds it there, with its two
+// sentences; the second test here fails until both books hold it, and the third on a sentence whose code isn't under
+// `sentences`, or sits under `no_sentence`.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 

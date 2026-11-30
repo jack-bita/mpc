@@ -1,5 +1,5 @@
 {
-  "about": "shared/error-codes.json: every code a screen may show when the server says no (CORE-8, ADR-0040). The server sends a code and the values its sentence needs, never a sentence: {\"code\": \"pin.locked\", \"params\": {\"wait\": 300}}. The app shows the code's sentence from its word books, frontend/messages/sw.json and en.json, under errors, nested by the code's dots (errors.pin.locked). frontend/src/api/errors.test.ts checks that both books hold a sentence for every code under sentences, and none for a code that isn't. A code with no sentence still shows, as \"Seva imekataa. Msimbo: …\", which nobody at the counter can act on. A card that adds a code adds it here, in its group or a new one, with its two sentences. JSON holds no comments, so each group's note says where its codes come from.",
+  "about": "shared/error-codes.json: every code the server can refuse with, and the codes a screen may show (CORE-8, ADR-0040). The server sends a code and the values its sentence needs, never a sentence: {\"code\": \"pin.locked\", \"params\": {\"wait\": 300}}. The app shows the code's sentence from its word books, frontend/messages/sw.json and en.json, under errors, nested by the code's dots (errors.pin.locked). Two parts. sentences: the codes a screen may show; frontend/src/api/errors.test.ts checks that both books hold a sentence for each, and none for a code that isn't there. no_sentence: codes the server holds that never reach a screen in words of their own; a screen that ever got one shows the general sentence with the code. backend/tests/test_error_codes.py reads the server's code and fails on a code in neither part, and on a code in both. A code with no sentence shows as \"Seva imekataa. Msimbo: …\", which nobody at the counter can act on, so a card that adds a code adds it here, in its group or a new one, with its two sentences if a screen can get it. JSON holds no comments, so each group's note says where its codes come from.",
   "sentences": [
     {
       "note": "The one shape's own codes, and what every route can answer (apps/core/api/errors.py).",
@@ -437,6 +437,95 @@
       "note": "One the laptop says itself, at a PIN login with no network: no check of this PIN here (SYNC-10).",
       "codes": [
         "pin.offline_first"
+      ]
+    }
+  ],
+  "no_sentence": [
+    {
+      "note": "control's tables' own rules, the last guard behind the services, which check first (03 §5.6): a photo's, the audit trail's, the edit history's and a flag's kind, link, status and steps are our app's, never typed, so only a bug in our code could break one.",
+      "codes": [
+        "attachment.file_state_invalid",
+        "attachment.kind_unknown",
+        "attachment.subject_type_invalid",
+        "audit.action_unknown",
+        "audit.reason_required",
+        "audit.subject_type_invalid",
+        "edit.subject_type_invalid",
+        "flag.kind_unknown",
+        "flag.numbers_unpaired",
+        "flag.person_twice",
+        "flag.status_unknown",
+        "flag.step_unknown",
+        "flag.subject_type_invalid"
+      ]
+    },
+    {
+      "note": "people's tables' own rules, for what the server sets itself and never takes typed: a device's number (next_number) and key, made and hashed by the server; a pairing's code, made again when taken (make_pairing_code), and its key; a PIN's lock; a job's status, its last day and its PIN's time; a user's email, set by a command.",
+      "codes": [
+        "device.code_missing",
+        "device.code_taken",
+        "device.key_not_hashed",
+        "device.key_taken",
+        "device.status_unknown",
+        "pairing.code_taken",
+        "pairing.confirmed_half",
+        "pairing.expires_before_asked",
+        "pairing.key_misplaced",
+        "pairing.key_not_hashed",
+        "pairing.key_taken",
+        "pin_lock.taken",
+        "pin_lock.too_many_tries",
+        "pin_lock.wait_out_of_range",
+        "staff.left_on_mismatch",
+        "staff.pin_without_time",
+        "staff.status_unknown",
+        "user.email_blank",
+        "user.email_not_lower_case",
+        "user.superuser_needs_email"
+      ]
+    },
+    {
+      "note": "A table's rule whose route answers first with a code of its own, which has its sentences: a photo taken off with no reason (remove_worker_photo asks staff.reason_required first); a worker's nickname of spaces (the form trims it, then says blank); a key, a language or a font the app doesn't know (the form's choices say invalid_choice).",
+      "codes": [
+        "attachment.reason_required",
+        "staff.display_name_blank",
+        "permission.unknown",
+        "user.font_unknown",
+        "user.language_unknown"
+      ]
+    },
+    {
+      "note": "A table no route writes yet (30 Nov 2026): a shop's own row, made by open_shop or the demo seed, and its stock locations, payment accounts and roles, made with it (set_up_shop). A card that adds a route writing one moves the codes a person can cause to sentences, with their two sentences.",
+      "codes": [
+        "location.default_taken",
+        "location.name_blank",
+        "payment_account.details_mismatch",
+        "payment_account.kind_unknown",
+        "payment_account.name_blank",
+        "payment_account.side_taken",
+        "payment_account.status_unknown",
+        "role.name_blank",
+        "role.template_taken",
+        "role.template_unknown",
+        "shop.code_invalid",
+        "shop.code_taken",
+        "shop.currency_invalid",
+        "shop.kind_unknown",
+        "shop.language_unknown",
+        "shop.practice_needs_shop",
+        "shop.practice_of_itself",
+        "shop.practice_of_not_practice",
+        "shop.status_unknown",
+        "shop.timezone_unknown"
+      ]
+    },
+    {
+      "note": "Said by a command or by Django's admin, never by a route: seed_demo's two refusals, and a shop with no side (create_shop), each printed as its sentence by the command; and the admin's password check, shown in Django's own words.",
+      "codes": [
+        "demo.no_sign",
+        "demo.other_shop",
+        "shop.no_sides",
+        "password_incorrect"
       ]
     }
   ]

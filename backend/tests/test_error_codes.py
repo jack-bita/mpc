@@ -1,0 +1,336 @@
+"""backend/tests/test_error_codes.py — every code the server raises is on the list, shared/error-codes.json (CORE-8).
+
+When the server says no, it sends a code, never a sentence (ADR-0040), and the app shows that code's sentence from its
+word books. frontend/src/api/errors.test.ts checks the books against the list; this checks the server's code against
+the same list. So a card that raises a new code and forgets it fails here, in CI, and not at the counter, where a code
+with no sentence shows as "Seva imekataa. Msimbo: …", which nobody there can act on.
+
+The list has two parts. `sentences`: the codes a screen may show, each with its two sentences. `no_sentence`: codes the
+server holds that never reach a screen in words of their own, as only a bug could break the rule, no route writes the
+table yet, or only a command or Django's admin says it. A code is in one part, and only one.
+
+How: Python's own parser (the `ast` module, a tree of the code, as test_no_floats.py reads calculation code) reads every
+file under apps/, but tests and migrations, and gathers each code written in the ways the server writes them today:
+- a text given as `code=`, `violation_error_code=` or any other `…_code=` (`started_code="closure.started"`);
+- such a parameter's default text (`def _check_reason(reason, *, code="staff.reason_required")`);
+- a name `code`, or `…_code`, set to a text, as an APIException's `default_code` is, or to one of two
+  (`code = "device.not_active" if … else "device.not_blocked"`);
+- a code made from a parameter (`code=f"{what}.own"` in _check_may_act_as), filled in with each text the function's
+  callers pass by name (`what="pin"` gives pin.own). One the scan can't fill in fails the test, naming its line.
+
+Honest limits: a code the scan can't see is listed by hand, as before CORE-8: one a function returns
+(why_no_correction's correction.*), a dictionary's key (_WHY_NOT), a text given by position
+(`_Problem(None, "version_conflict", …)`), and every library's (DRF's, Django's, allauth's). A card that raises a code
+in a new way checks that the scan sees it. And a code under `no_sentence` stays there when a later card adds a route
+that can send it: that card moves it.
+
+It sits in backend/tests/ because it reads every app's files. It imports none of them, so import-linter has nothing
+to say, and it needs no database.
+"""
+
+import ast
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+BACKEND = Path(__file__).resolve().parents[1]
+APPS = BACKEND / "apps"
+# The repo's shared/ folder, beside backend/: this file is backend/tests/test_error_codes.py, two folders down.
+LIST = BACKEND.parent / "shared" / "error-codes.json"
+
+# A refusal's code is lower case, in parts joined by dots (pin.wrong, pay_run.days_waiting), or one part (invalid). An
+# upper-case text given as `code=` is a shop's or a side's own code (Shop.objects.filter(code="MPC")), not a refusal's.
+CODE_SHAPE = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*")
+
+# `…_code` names that hold something else: a table's short name in the edit history (apps/core/type_codes.py), and an
+# HTTP status. Every other one names a refusal's code.
+NOT_A_REFUSAL = {"type_code", "status_code"}
+
+
+def names_a_code(name: str) -> bool:
+    # code=, violation_error_code=, started_code=, default_code: each holds the code a refusal carries.
+    return (name == "code" or name.endswith("_code")) and name not in NOT_A_REFUSAL
+
+
+def texts(node: ast.expr | None) -> list[str]:
+    # The texts an expression can be: a text, either side of an if/else, or any of an `or`. Anything else, a name or a
+    # call, is worked out as the server runs, so the scan can't know it (the docstring's honest limits).
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.IfExp):
+        return texts(node.body) + texts(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return [text for value in node.values for text in texts(value)]
+    return []
+
+
+@dataclass(frozen=True)
+class Template:
+    """A code made from one of its function's parameters: f"{what}.own" in _check_may_act_as(…, what)."""
+
+    function: str
+    parameter: str
+    before: str
+    after: str
+    where: str
+
+
+Function = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def template_of(node: ast.JoinedStr, function: Function | None) -> tuple[str, str, str] | None:
+    # (the parameter, the text before it, the text after it), when the f-string is texts around one of the function's
+    # own parameters, shown as it is: anything else (self.kind, two holes, {what!r}) the scan can't fill in.
+    holes = [part for part in node.values if isinstance(part, ast.FormattedValue)]
+    if function is None or len(holes) != 1:
+        return None
+    hole = holes[0]
+    if not isinstance(hole.value, ast.Name) or hole.conversion != -1 or hole.format_spec is not None:
+        return None
+    arguments = function.args
+    if hole.value.id not in {arg.arg for arg in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]}:
+        return None
+    at = node.values.index(hole)
+    before = "".join(text for part in node.values[:at] for text in texts(part))
+    after = "".join(text for part in node.values[at + 1 :] for text in texts(part))
+    return hole.value.id, before, after
+
+
+class CodeScan(ast.NodeVisitor):
+    """One file's codes; its codes made from a parameter, filled in once every file is read; and what every call in it
+    passes by name, which fills them in."""
+
+    def __init__(self, where: str) -> None:
+        self.where = where
+        self.found: dict[str, set[str]] = {}
+        self.templates: list[Template] = []
+        self.passed: dict[tuple[str, str], set[str]] = {}
+        self.unread: list[str] = []
+        self._functions: list[Function] = []
+
+    def _add(self, found: list[str]) -> None:
+        for text in found:
+            if CODE_SHAPE.fullmatch(text):
+                self.found.setdefault(text, set()).add(self.where)
+
+    def _function(self, node: Function) -> None:
+        # Which function a code sits in, so its f-string's hole can be matched to the function's parameters.
+        self._functions.append(node)
+        self.generic_visit(node)
+        self._functions.pop()
+
+    visit_FunctionDef = _function
+    visit_AsyncFunctionDef = _function
+
+    def visit_arguments(self, node: ast.arguments) -> None:
+        # A parameter's default: def _check_reason(reason, *, code="staff.reason_required"). Python keeps the defaults
+        # of the positional ones for the last of them only, so they are paired from the end.
+        positional = [*node.posonlyargs, *node.args]
+        pairs = [
+            *zip(positional[len(positional) - len(node.defaults) :], node.defaults, strict=True),
+            *zip(node.kwonlyargs, node.kw_defaults, strict=True),
+        ]
+        for arg, default in pairs:
+            if names_a_code(arg.arg):
+                self._add(texts(default))
+        self.generic_visit(node)
+
+    def visit_keyword(self, node: ast.keyword) -> None:
+        # code="pin.wrong", violation_error_code="…", started_code="…", or code=f"{what}.own".
+        if node.arg is not None and names_a_code(node.arg):
+            if isinstance(node.value, ast.JoinedStr):
+                function = self._functions[-1] if self._functions else None
+                made = template_of(node.value, function)
+                if made is None or function is None:
+                    self.unread.append(f"{self.where}:{node.value.lineno}")
+                else:
+                    self.templates.append(Template(function.name, *made, where=self.where))
+            else:
+                self._add(texts(node.value))
+        self.generic_visit(node)
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        # code = "device.not_active" if … else "device.not_blocked"; an APIException's default_code = "…".
+        if any(isinstance(target, ast.Name) and names_a_code(target.id) for target in node.targets):
+            self._add(texts(node.value))
+        self.generic_visit(node)
+
+    # Not a name with a type (`code: ClassVar[str] = "money"`): that is how a setting's kind names itself
+    # (apps/core/settings_registry.py), which the app reads, and no refusal is written so today.
+
+    def visit_Call(self, node: ast.Call) -> None:
+        # What a call passes by name, to fill in a code made from a parameter: _check_may_act_as(…, what="pin"). The
+        # function is known by its name only, called as itself or as a module's (services._check_may_act_as).
+        called = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
+        if called is not None:
+            for keyword in node.keywords:
+                if keyword.arg is not None:
+                    self.passed.setdefault((called, keyword.arg), set()).update(texts(keyword.value))
+        self.generic_visit(node)
+
+
+def scan(sources: dict[str, str]) -> tuple[dict[str, set[str]], list[str]]:
+    """Every code in these files, each with the files it is in, and the lines of the codes it can't fill in. `sources`:
+    each file's path and its text."""
+    scans = []
+    for where, text in sources.items():
+        one = CodeScan(where)
+        one.visit(ast.parse(text, filename=where))
+        scans.append(one)
+    found: dict[str, set[str]] = {}
+    passed: dict[tuple[str, str], set[str]] = {}
+    for one in scans:
+        for code, files in one.found.items():
+            found.setdefault(code, set()).update(files)
+        for key, values in one.passed.items():
+            passed.setdefault(key, set()).update(values)
+    unread = [line for one in scans for line in one.unread]
+    # A code made from a parameter, once every file's calls are read: each text a caller passes fills it in. None
+    # passed by name (a caller passing it by position, or no caller) and the scan can't know the codes: it says so.
+    for made in (template for one in scans for template in one.templates):
+        values = passed.get((made.function, made.parameter), set())
+        if not values:
+            unread.append(f"{made.where}: {made.function}'s {made.parameter}")
+        for value in values:
+            code = made.before + value + made.after
+            if CODE_SHAPE.fullmatch(code):
+                found.setdefault(code, set()).add(made.where)
+    return found, sorted(unread)
+
+
+def server_files() -> dict[str, str]:
+    # Every Python file of the apps but their tests and migrations: a test raises made-up codes on purpose, and a
+    # migration copies a table's rules as they were then (their codes are read from models.py, as they are now).
+    return {
+        str(path.relative_to(BACKEND)): path.read_text()
+        for path in sorted(APPS.rglob("*.py"))
+        if not {"tests", "migrations"} & set(path.relative_to(APPS).parts[:-1])
+    }
+
+
+def listed() -> dict[str, list[str]]:
+    """Each part of the list, `sentences` and `no_sentence`, as its codes, group after group."""
+    data = json.loads(LIST.read_text())
+    return {part: [code for group in data[part] for code in group["codes"]] for part in ("sentences", "no_sentence")}
+
+
+# Each way the server writes a code today, as a small piece of code, and what the scan must find in it.
+WAYS = {
+    "a_code": ('raise ValidationError("This PIN is wrong.", code="pin.wrong")\n', {"pin.wrong"}),
+    "a_table_rule": (
+        'CheckConstraint(condition=Q(amount__gt=0), name="positive", violation_error_code="advance.amount_invalid")\n',
+        {"advance.amount_invalid"},
+    ),
+    "a_code_of_its_own_name": (
+        '_check_closure_changes_from(first, today, by, started_code="closure.started")\n',
+        {"closure.started"},
+    ),
+    "a_default_by_name": (
+        'def _check_reason(reason, *, code="staff.reason_required"):\n    pass\n',
+        {"staff.reason_required"},
+    ),
+    "a_default_by_position": ('def refuse(why, code="flag.closed"):\n    pass\n', {"flag.closed"}),
+    "a_typed_default": (
+        'def check(first, *, started_code: str = "closure.date_past"):\n    pass\n',
+        {"closure.date_past"},
+    ),
+    "one_of_two": (
+        'code = "device.not_active" if was == ACTIVE else "device.not_blocked"\n',
+        {"device.not_active", "device.not_blocked"},
+    ),
+    "an_api_exception": (
+        'class LengthRequired(APIException):\n    default_code = "attachment.length_required"\n',
+        {"attachment.length_required"},
+    ),
+    "made_from_a_parameter": (
+        "def _check_may_act_as(staff, *, what):\n"
+        '    raise ValidationError("Not themselves.", code=f"{what}.own")\n'
+        "def set_pin(staff):\n"
+        '    _check_may_act_as(staff, what="pin")\n'
+        "def set_password(staff):\n"
+        '    services._check_may_act_as(staff, what="password")\n',
+        {"pin.own", "password.own"},
+    ),
+    # And texts that look like codes but aren't a refusal's.
+    "a_shops_own_code": ('shop = Shop.objects.filter(code="MPC").first()\n', set()),
+    "a_tables_short_name": ('RecordEdits("staffmember", type_code="staff")\n', set()),
+    "a_setting_kinds_name": ('class Money(Kind):\n    code: ClassVar[str] = "money"\n', set()),
+    "a_text_not_given_as_a_code": ('message = "pin.wrong"\n', set()),
+}
+
+
+@pytest.mark.parametrize(("source", "codes"), list(WAYS.values()), ids=list(WAYS))
+def test_scan_finds_each_way_a_code_is_written(source: str, codes: set[str]) -> None:
+    found, unread = scan({"apps/example.py": source})
+
+    assert set(found) == codes
+    assert unread == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # A hole that isn't a parameter of the function.
+        'class Refusal:\n    def refuse(self):\n        raise ValidationError("No.", code=f"{self.kind}.own")\n',
+        # A parameter no caller passes by name.
+        'def refuse(what):\n    raise ValidationError("No.", code=f"{what}.own")\nrefuse("pin")\n',
+    ],
+    ids=["not_a_parameter", "never_passed_by_name"],
+)
+def test_scan_names_a_code_it_cannot_fill_in(source: str) -> None:
+    # Never passed over in silence: a code the scan can't know would be a code with no sentence.
+    _, unread = scan({"apps/example.py": source})
+
+    assert len(unread) == 1
+    assert unread[0].startswith("apps/example.py")
+
+
+def test_scan_sees_every_way_in_the_server_code() -> None:
+    # One code the server writes in each way, in the real files: a scan that stopped seeing a way, or stopped reading
+    # apps/, fails here, not only by finding fewer codes. Also on the list, so the next test checks them all the same.
+    found, _ = scan(server_files())
+
+    assert {
+        "pin.wrong",  # code= (apps/people/services.py)
+        "pay_rate.amount_invalid",  # violation_error_code= (apps/staffpay/models.py)
+        "closure.started",  # started_code= (apps/shops/services.py)
+        "staff.reason_required",  # a default (_check_reason)
+        "device.not_blocked",  # one of two (_set_device_status)
+        "attachment.length_required",  # default_code (apps/control/api/uploads.py)
+        "password.more_keys",  # made from a parameter (_check_may_act_as)
+    } <= set(found)
+
+
+def test_every_code_the_server_raises_is_listed() -> None:
+    found, unread = scan(server_files())
+
+    assert unread == [], "Codes the scan can't fill in: write each as a text, or pass its parameter by name."
+    parts = listed()
+    on_the_list = set(parts["sentences"]) | set(parts["no_sentence"])
+    missing = {code: sorted(files) for code, files in sorted(found.items()) if code not in on_the_list}
+    assert missing == {}, (
+        "Add each code to shared/error-codes.json: under sentences, with its sentence in frontend/messages/sw.json "
+        "and en.json, or under no_sentence if no screen can get it."
+    )
+
+
+def test_the_list_holds_no_code_twice() -> None:
+    # Twice in one part, or once in each: a code has its sentences or it hasn't.
+    parts = listed()
+    every = parts["sentences"] + parts["no_sentence"]
+
+    assert sorted({code for code in every if every.count(code) > 1}) == []
+
+
+def test_each_group_says_where_its_codes_come_from() -> None:
+    # JSON holds no comments, so a group's note is its comment: never empty, and never a group with no codes.
+    data = json.loads(LIST.read_text())
+
+    for part in ("sentences", "no_sentence"):
+        for group in data[part]:
+            assert set(group) == {"note", "codes"}
+            assert group["note"].strip()
+            assert group["codes"]
