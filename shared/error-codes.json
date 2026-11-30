@@ -442,13 +442,12 @@
   ],
   "no_sentence": [
     {
-      "note": "control's tables' own rules, the last guard behind the services, which check first (03 §5.6): a photo's, the audit trail's, the edit history's and a flag's kind, link, status and steps are our app's, never typed, so only a bug in our code could break one.",
+      "note": "control's tables' own rules, the last guard behind the services, which check first (03 §5.6): a photo's, the audit trail's, the edit history's and a flag's kind, action, link, status and steps are our app's, never typed, so only a bug in our code could break one.",
       "codes": [
         "attachment.file_state_invalid",
         "attachment.kind_unknown",
         "attachment.subject_type_invalid",
         "audit.action_unknown",
-        "audit.reason_required",
         "audit.subject_type_invalid",
         "edit.subject_type_invalid",
         "flag.kind_unknown",
@@ -491,9 +490,10 @@
       ]
     },
     {
-      "note": "A table's rule whose route answers first with a code of its own, which has its sentences: a photo taken off with no reason (remove_worker_photo asks staff.reason_required first); a worker's nickname of spaces (the form trims it, then says blank); a key, a language or a font the app doesn't know (the form's choices say invalid_choice).",
+      "note": "A table's rule whose route answers first with a code of its own, which has its sentences: a photo taken off with no reason (remove_worker_photo asks staff.reason_required first); an audit line's reason, typed by a person, which each service asks for first under its own code (_check_reason's staff.reason_required, _check_closure_reason's closure.reason_required) or gives as a fixed text, and audit() itself refuses empty; a worker's nickname of spaces (the form trims it, then says blank); a key, a language or a font the app doesn't know (the form's choices say invalid_choice).",
       "codes": [
         "attachment.reason_required",
+        "audit.reason_required",
         "staff.display_name_blank",
         "permission.unknown",
         "user.font_unknown",
