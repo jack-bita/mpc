@@ -459,7 +459,7 @@
       ]
     },
     {
-      "note": "people's tables' own rules, for what the server sets itself and never takes typed: a device's number (next_number) and key, made and hashed by the server; a pairing's code, made again when taken (make_pairing_code), and its key; a PIN's lock; a job's status, its last day and its PIN's time; a user's email, set by a command.",
+      "note": "people's tables' own rules, for what the server sets itself and never takes typed: a device's number (next_number) and key, made and hashed by the server; a pairing's code, made again when taken (make_pairing_code), and its key; a PIN's lock; a job's status, its last day and its PIN's time; a user's email, set by a command or in Django's admin, never on a screen of the app.",
       "codes": [
         "device.code_missing",
         "device.code_taken",
