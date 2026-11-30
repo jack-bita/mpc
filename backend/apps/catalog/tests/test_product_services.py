@@ -17,6 +17,7 @@ manager (staff_a2) a Manager on every side. Each test works inside `shop_context
 import uuid
 from collections.abc import Callable
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -35,8 +36,9 @@ from apps.catalog.services import (
 from apps.control.models import AuditAction, AuditEvent
 from apps.core.editing import VersionConflict
 from apps.core.models import Change, ChangeOp
-from apps.core.permissions import RoleTemplate
+from apps.core.permissions import HeldPermissions, RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context
+from apps.people import permissions as people_permissions
 from apps.people.models import StaffMember
 from apps.shops.models import Shop, Side
 from apps.shops.services import add_side
@@ -395,6 +397,26 @@ def test_a_stale_copy_is_refused(shop_a: Shop, side_a: Side, manager: StaffMembe
 
     with shop_context(shop_a), pytest.raises(VersionConflict):
         archive_product(lick, version=1, reason="Haiuzwi tena", by=manager)
+
+
+def test_a_persons_keys_are_read_once_per_action(
+    monkeypatch: pytest.MonkeyPatch, shop_a: Shop, side_a: Side, foods_a: Side, manager: StaffMember
+) -> None:
+    # Each read of a person's keys is two queries (held_permissions). An action that asks on two sides reads them once,
+    # not once per side: a shop with five sides costs what one with two does.
+    reads: list[object] = []
+    read = people_permissions._read_permissions
+
+    def counted(*args: Any, **kwargs: Any) -> HeldPermissions:
+        reads.append(args[0])
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(people_permissions, "_read_permissions", counted)
+
+    lick = _add(shop_a, manager, side_a, foods_a)
+    assert len(reads) == 1
+    _rename(lick, "Chumvi ya mifugo", manager)
+    assert len(reads) == 2
 
 
 def test_links_stay_in_one_shop(

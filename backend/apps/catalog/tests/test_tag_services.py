@@ -16,6 +16,7 @@ manager (staff_a2) a Manager on every side, the seller a Seller on Dawa, with no
 
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -24,8 +25,9 @@ from apps.catalog.models import Product, ProductTag, Tag, TagGroup
 from apps.catalog.selectors import tags_of
 from apps.catalog.services import StartingSide, add_product, add_tag, change_product, change_tag
 from apps.core.models import Change, ChangeOp
-from apps.core.permissions import RoleTemplate
+from apps.core.permissions import HeldPermissions, RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context, system_context
+from apps.people import permissions as people_permissions
 from apps.people.models import StaffMember, User
 from apps.people.services import add_staff
 from apps.shops.models import Shop, Side
@@ -152,6 +154,26 @@ def test_a_tag_change_from_a_job_asks_only_its_own_shops_sides(
         changed = change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=manager)
 
     assert changed.synonyms == ["ticks"]
+
+
+def test_a_tag_change_reads_the_keys_once(
+    monkeypatch: pytest.MonkeyPatch, shop_a: Shop, side_a: Side, foods_a: Side, manager: StaffMember
+) -> None:
+    # The key on each side of the shop, from one read of the person's keys, not one per side.
+    kupe = _tag(shop_a, manager, "Kupe", TagGroup.USE)
+    reads: list[object] = []
+    read = people_permissions._read_permissions
+
+    def counted(*args: Any, **kwargs: Any) -> HeldPermissions:
+        reads.append(args[0])
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(people_permissions, "_read_permissions", counted)
+
+    with shop_context(shop_a):
+        change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=manager)
+
+    assert len(reads) == 1
 
 
 def test_a_product_starts_with_its_tags(shop_a: Shop, foods_a: Side, writer: StaffMember) -> None:

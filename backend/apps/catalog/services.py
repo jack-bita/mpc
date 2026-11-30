@@ -27,7 +27,7 @@ product's row first, then a side's row, never the other way round, so two action
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -104,8 +104,7 @@ def add_product(
     with recording_changes(shop):
         # First, so someone without the key on one of the sides writes nothing; read afresh, so a key taken away a
         # moment ago counts.
-        for start in sides:
-            _require_on(by, start.side)
+        _require_on_sides(by, [start.side for start in sides])
         product = Product(
             id=product_id,
             shop=shop,
@@ -391,6 +390,22 @@ def _require_on(by: StaffMember | None, side: Side) -> None:
         require(by, Permission.PRODUCT_MANAGE, side)
 
 
+def _require_on_sides(by: StaffMember | None, sides: Iterable[Side]) -> None:
+    # product.manage on each of `sides`, from one read of the person's keys (held_permissions, two queries), not one
+    # per side as require() would: a shop with five sides costs what one with two does. The same two checks require()
+    # makes, through the one calculation of what a person holds on a side (HeldPermissions.on, PPL-5): T1 first, a
+    # side of another shop being a bug in the calling code, then the key. Nothing asked of the system or the superuser.
+    if by is None:
+        return
+    held = held_permissions(by)
+    for side in sides:
+        if side.shop_id != by.shop_id:
+            raise ShopMismatch("The side belongs to another shop than the person.")
+        if Permission.PRODUCT_MANAGE not in held.on(side.pk):
+            # English for the logs; the screens translate the code (ADR-0032), as require's own refusal.
+            raise PermissionDenied(f"This person may not {Permission.PRODUCT_MANAGE} here.")
+
+
 def _require_on_every_side(by: StaffMember | None, product: Product) -> None:
     # Jack's B (02 §6): product.manage on every side the product is sold on. The caller holds the product's lock, so no
     # side is put on or taken off while it asks.
@@ -407,8 +422,7 @@ def _require_on_every_side(by: StaffMember | None, product: Product) -> None:
     # on, which asks the key on that side alone. English for the logs; the screens show permission_denied's words.
     if not sides:
         raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
-    for side in sides:
-        require(by, Permission.PRODUCT_MANAGE, side)
+    _require_on_sides(by, sides)
 
 
 def _check_tags_of(shop_id: uuid.UUID, tags: Sequence[Tag]) -> None:
@@ -458,5 +472,4 @@ def _require_on_every_side_of_the_shop(by: StaffMember | None, shop_id: uuid.UUI
     # where a plain read would bring shop B's sides too, and asking for a key there is refused as a bug (ShopMismatch).
     if by is None:
         return
-    for side in Side.objects.filter(shop_id=shop_id).order_by("pk"):
-        require(by, Permission.PRODUCT_MANAGE, side)
+    _require_on_sides(by, Side.objects.filter(shop_id=shop_id).order_by("pk"))
