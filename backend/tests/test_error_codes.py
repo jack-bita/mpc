@@ -142,8 +142,15 @@ class CodeScan(ast.NodeVisitor):
     def _code_in(self, value: ast.expr) -> None:
         # What a place that holds a code is given, as a keyword or set to a name, the same either way: a text is a code;
         # an f-string is a code made from a parameter, filled in once every file is read, or one the scan can't fill
-        # in, which it names, never passes over.
-        if isinstance(value, ast.JoinedStr):
+        # in, which it names, never passes over. Either side of an if/else, and each of an `or`, is read the same way,
+        # so an f-string there isn't lost beside a text (code=f"{what}.own" if mine else "pin.wrong").
+        if isinstance(value, ast.IfExp):
+            self._code_in(value.body)
+            self._code_in(value.orelse)
+        elif isinstance(value, ast.BoolOp):
+            for one in value.values:
+                self._code_in(one)
+        elif isinstance(value, ast.JoinedStr):
             function = self._functions[-1] if self._functions else None
             made = template_of(value, function)
             if made is None or function is None:
@@ -269,6 +276,13 @@ WAYS = {
         "def give_role(staff):\n"
         '    refuse(staff, what="role")\n',
         {"role.taken"},
+    ),
+    "made_from_a_parameter_beside_a_text": (
+        "def refuse(staff, *, what, mine):\n"
+        '    raise ValidationError("No.", code=f"{what}.own" if mine else "pin.wrong")\n'
+        "def set_pin(staff):\n"
+        '    refuse(staff, what="pin", mine=True)\n',
+        {"pin.own", "pin.wrong"},
     ),
     # And texts that look like codes but aren't a refusal's.
     "a_shops_own_code": ('shop = Shop.objects.filter(code="MPC").first()\n', set()),
