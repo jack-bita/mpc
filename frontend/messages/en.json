@@ -1790,7 +1790,12 @@
     },
     "product": {
       "name_blank": "Write the product's name, such as Pumba.",
-      "name_taken": "Another product already has this name."
+      "name_taken": "Another product already has this name.",
+      "side_required": "Choose at least one side to sell this product on.",
+      "reason_required": "Write the reason.",
+      "archived": "This product is archived. Bring it back first.",
+      "not_archived": "This product isn't archived.",
+      "last_side": "A product is sold on one side at least. Archive it instead."
     },
     "product_side": {
       "taken": "This product is already on this side.",

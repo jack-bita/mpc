@@ -440,10 +440,15 @@
       ]
     },
     {
-      "note": "Products and the sides they sit on (CAT-1): the tables' rules a person can meet, typing a product's name, putting it on a side, or a side's reorder level and amount; checked first by full_clean in the services, sent by CAT-4's form.",
+      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount. Sent by CAT-4's form.",
       "codes": [
+        "product.archived",
+        "product.last_side",
         "product.name_blank",
         "product.name_taken",
+        "product.not_archived",
+        "product.reason_required",
+        "product.side_required",
         "product_side.reorder_level_negative",
         "product_side.reorder_qty_not_positive",
         "product_side.taken"

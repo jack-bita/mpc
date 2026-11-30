@@ -1790,7 +1790,12 @@
     },
     "product": {
       "name_blank": "Andika jina la bidhaa, kwa mfano Pumba.",
-      "name_taken": "Bidhaa nyingine tayari ina jina hili."
+      "name_taken": "Bidhaa nyingine tayari ina jina hili.",
+      "side_required": "Chagua angalau upande mmoja wa kuuza bidhaa hii.",
+      "reason_required": "Andika sababu.",
+      "archived": "Bidhaa hii imeondolewa. Irudishe kwanza.",
+      "not_archived": "Bidhaa hii haijaondolewa.",
+      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake."
     },
     "product_side": {
       "taken": "Bidhaa hii tayari iko upande huu.",
