@@ -1,0 +1,61 @@
+"""apps/catalog/permissions.py — who may act on a product, asked on the sides it is sold on (02 §6; Jack, CAT-1: B).
+
+One rule, read by the services that write (apps/catalog/services.py) and the selectors that read behind a key
+(buying_price, apps/catalog/selectors.py): a key is asked on every side a product is sold on, never on the whole shop,
+as a change to the product, its units or its price reaches each of those sides' counters, and its buying price is the
+same on each. require_on_sides asks keys on the sides given; require_on_every_side finds a product's sides first. Both
+read the person's keys once (held_permissions, PPL-5), and ask nothing of the system or the superuser (by=None).
+"""
+
+from collections.abc import Iterable, Sequence
+
+from django.core.exceptions import PermissionDenied
+
+from apps.catalog.models import Product, ProductSide
+from apps.core.permissions import Permission
+from apps.core.tenancy import ShopMismatch
+from apps.people.models import StaffMember
+from apps.people.permissions import held_permissions
+from apps.shops.models import Side
+
+
+def require_on_sides(
+    by: StaffMember | None, sides: Iterable[Side], keys: Sequence[Permission] = (Permission.PRODUCT_MANAGE,)
+) -> None:
+    # Each of `keys` on each of `sides`: product.manage unless the action names its own, as a price asks price.change
+    # (CAT-2). From one read of the person's keys (held_permissions, two queries), not one per side as require() would:
+    # a shop with five sides costs what one with two does. The same two checks require() makes, through the one
+    # calculation of what a person holds on a side (HeldPermissions.on, PPL-5): T1 first, a side of another shop being a
+    # bug in the calling code, then the keys. Nothing asked of the system or the superuser.
+    if by is None:
+        return
+    held = held_permissions(by)
+    for side in sides:
+        if side.shop_id != by.shop_id:
+            raise ShopMismatch("The side belongs to another shop than the person.")
+        for key in keys:
+            if key not in held.on(side.pk):
+                # English for the logs; the screens translate the code (ADR-0032), as require's own refusal.
+                raise PermissionDenied(f"This person may not {key} here.")
+
+
+def require_on_every_side(
+    by: StaffMember | None, product: Product, keys: Sequence[Permission] = (Permission.PRODUCT_MANAGE,)
+) -> None:
+    # Jack's B (02 §6): each of `keys` on every side the product is sold on, product.manage unless the action names its
+    # own (price.change for a price, CAT-2). A service that writes holds the product's lock, so no side is put on or
+    # taken off while it asks; a read (buying_price) takes the sides as they are at that moment.
+    if by is None:
+        return
+    sides = list(
+        Side.objects.filter(
+            pk__in=ProductSide.objects.filter(product_id=product.pk, sold_here=True).values("side_id")
+        ).order_by("pk")
+    )
+    # The services keep a product sold on one side at least (add_product, change_product_side), but a row switched off
+    # by hand or by an import would leave none, and "every side of none" asks nobody's key: an open door. Refused
+    # instead, whoever asks, as the tenancy guard fails closed (ADR-0022). The way back is a side's own row switched
+    # on, which asks the key on that side alone. English for the logs; the screens show permission_denied's words.
+    if not sides:
+        raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
+    require_on_sides(by, sides, keys)

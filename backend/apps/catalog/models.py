@@ -14,7 +14,8 @@ tick medicine (CAT-3, CAT-7). A ProductTag puts a tag on a product; taken off, i
 
 A SellingUnit is a way of selling a product, its size counted in the product's base unit: Pumba ya mahindi, counted in
 kg, sold as "Mfuko 50 kg" (50) and "Kilo" (1) (E1, CAT-2). Its size and its product are kept as first written (P1). A
-Price is one of its dated prices, retail, jumla and floor, a ledger's row: a new price is a new row (rule 2, P2).
+Price is one of its dated prices, retail, jumla and floor, a ledger's row: a new price is a new row (rule 2, P2). A
+ProductCost is a dated buying price per base unit, seen only with cost.view and never sent to a laptop (02 §6, §17).
 
 Who may add or change any of them is apps/catalog/services.py's, on the product's sides (02 §6, Jack: B); the rules here
 are the ones the tables keep whoever writes, the last guard (03 §5.6).
@@ -543,3 +544,66 @@ class Price(AppendOnly):
             errors["floor"] = ValidationError("The floor can't be above retail.", code="price.floor_above_retail")
         if errors:
             raise ValidationError(errors)
+
+
+class CostSource(models.TextChoices):
+    # Where a buying price came from (02 §6): a delivery completed with its prices (STK-3), the opening stock count,
+    # typed by hand (set_cost, CAT-2), or the product sheet's import (DATA-4). Each card adds the service that writes
+    # its own.
+    DELIVERY = "delivery", "Delivery"
+    OPENING_COUNT = "opening_count", "Opening count"
+    MANUAL = "manual", "Manual"
+    IMPORT = "import", "Import"
+
+
+class ProductCost(AppendOnly):
+    # One dated buying price of a product, per base unit (02 §6, CAT-2): "from 1 Dec, pumba costs the shop 1,100 a kg".
+    # Profit is worked out from the latest (ADR-0011): a sale's posting copies it onto its line (SALE-2), so a new one
+    # never changes a sale made before it (T4). No row is "unknown", never a guess. A dated rule, so a ledger (rule 2),
+    # as a Price is: never changed or deleted (the trigger in its migration), the row written last counting on its day.
+    # Seen only with cost.view (buying_price, apps/catalog/selectors.py), and never in the change log, so no laptop ever
+    # holds one (02 §17): set_cost writes no line, and the table has no type code to write one with.
+
+    # Whose buying price: the product's, one for every side and every selling unit, as it is per base unit (a bag's is
+    # 50 times a kg's). PROTECT: nothing is deleted. No index of its own: the lookup below leads with `shop`.
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # Money, numeric(14,2) and a Decimal (rule 3), in whole shillings above 0, as the shop's money has no cents (Jack,
+    # 16 Nov 2026): a delivery's cost per bag, divided by its kilos, is rounded before it is kept (STK-3).
+    cost = models.DecimalField(max_digits=14, decimal_places=2)
+    # The shop's day it starts on (02 §1); today or a day to come, as a price's.
+    effective_from = models.DateField()
+    source = models.CharField(max_length=20, choices=CostSource)
+
+    class Meta(AppendOnly.Meta):
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(cost__gt=0, cost=Floor("cost")),
+                name="catalog_productcost_whole_above_zero",
+                violation_error_code="product_cost.amount_invalid",
+            ),
+            # Only the four: a fifth would say nothing of where the price came from.
+            models.CheckConstraint(
+                condition=models.Q(source__in=CostSource.values),
+                name="catalog_productcost_source_known",
+                violation_error_code="product_cost.source_unknown",
+            ),
+        ]
+        indexes = [
+            # buying_price's question: this product's rows from a day back, newest day first. Leads with `shop`.
+            models.Index(fields=["shop", "product", "effective_from"], name="catalog_productcost_lookup"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.cost} from {self.effective_from}"
+
+    def clean(self) -> None:
+        # Beside its box, with its code, so the rule in Meta is skipped: one code, not two, as on a price's amounts.
+        super().clean()
+        if self.cost is not None and not whole_above_zero(self.cost):
+            raise ValidationError(
+                {
+                    "cost": ValidationError(
+                        "A buying price is a whole amount above 0.", code="product_cost.amount_invalid"
+                    )
+                }
+            )

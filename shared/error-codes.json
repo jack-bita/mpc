@@ -484,6 +484,13 @@
       ]
     },
     {
+      "note": "Buying prices typed by hand (CAT-2, apps/catalog/services.py set_cost): an amount that isn't whole shillings above 0, a day before the shop's today. Sent by CAT-5's form.",
+      "codes": [
+        "product_cost.amount_invalid",
+        "product_cost.date_past"
+      ]
+    },
+    {
       "note": "Tags (CAT-1): a tag's name, typed blank or taken in its group; checked first by full_clean in the services, sent by CAT-4's form.",
       "codes": [
         "tag.name_blank",
@@ -548,6 +555,12 @@
       "codes": [
         "selling_unit.default_taken",
         "selling_unit.status_unknown"
+      ]
+    },
+    {
+      "note": "Buying prices' table rule (CAT-2): where one came from is set by the service that writes it (set_cost, a delivery, the import), never typed.",
+      "codes": [
+        "product_cost.source_unknown"
       ]
     },
     {

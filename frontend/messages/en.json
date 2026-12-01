@@ -1819,6 +1819,10 @@
       "floor_above_retail": "The lowest price can't be more than the retail price.",
       "date_past": "A new price can't start before today."
     },
+    "product_cost": {
+      "amount_invalid": "The buying price must be whole shillings, more than zero.",
+      "date_past": "A new buying price can't start before today."
+    },
     "tag": {
       "name_blank": "Write the tag's name, such as Kupe.",
       "name_taken": "This group already has a tag with this name."
