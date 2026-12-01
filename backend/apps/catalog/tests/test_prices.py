@@ -97,12 +97,14 @@ def _set(
     floor: Decimal | None = FLOOR,
     day: dt.date | None = None,
     note: str = "",
+    price_id: uuid.UUID | None = None,
 ) -> Price:
-    # set_price for `unit`, from the shop's today unless a day is given.
+    # set_price for `unit`, from the shop's today unless a day is given; a new id, made now, unless one is given, as a
+    # form makes its id when it opens (ADR-0007).
     with shop_context(unit.shop_id):
         return set_price(
             unit,
-            price_id=uuid.uuid7(),
+            price_id=price_id or uuid.uuid7(),
             retail=retail,
             jumla=jumla,
             floor=floor,
@@ -298,10 +300,12 @@ def test_price_before_today_refused(shop_a: Shop, side_a: Side, manager: StaffMe
 
 def test_same_day_fix_wins(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
     # 09:00, Baba types the bag at 6,500, a zero short. 09:05, he types 65,000 for today: the row written last counts,
-    # and the slip stays in the history.
+    # and the slip stays in the history. Written last, not the one with the newest id: the id is made when a form opens
+    # (ADR-0007), so the fix's form, opened before the slip's and saved after it, has the older id, and still wins.
     bag = _bag(shop_a, side_a)
+    fix_id = uuid.uuid7()
     _set(bag, manager, Decimal("6500"), None, None)
-    fix = _set(bag, manager, note="Nilikosea")
+    fix = _set(bag, manager, note="Nilikosea", price_id=fix_id)
     today = _on(bag, shop_today(shop_a))
     assert today is not None
     assert (today.pk, today.retail) == (fix.pk, RETAIL)

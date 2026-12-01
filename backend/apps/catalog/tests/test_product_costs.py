@@ -74,12 +74,19 @@ def _product(shop: Shop, *sides: Side, name: str = PUMBA) -> Product:
         )
 
 
-def _set(product: Product, by: StaffMember | None, cost: Decimal = COST, day: dt.date | None = None) -> ProductCost:
-    # set_cost for `product`, from the shop's today unless a day is given.
+def _set(
+    product: Product,
+    by: StaffMember | None,
+    cost: Decimal = COST,
+    day: dt.date | None = None,
+    cost_id: uuid.UUID | None = None,
+) -> ProductCost:
+    # set_cost for `product`, from the shop's today unless a day is given; a new id, made now, unless one is given, as a
+    # form makes its id when it opens (ADR-0007).
     with shop_context(product.shop_id):
         return set_cost(
             product,
-            cost_id=uuid.uuid7(),
+            cost_id=cost_id or uuid.uuid7(),
             cost=cost,
             effective_from=day or shop_today(product.shop),
             by=by,
@@ -177,10 +184,12 @@ def test_latest_cost_wins_and_none_is_unknown(shop_a: Shop, side_a: Side, manage
 
 
 def test_same_day_cost_fix_wins(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
-    # 110 typed for 1,100: one more row for today, which counts; the slip stays in the history.
+    # 110 typed for 1,100: one more row for today, which counts; the slip stays in the history. Written last, not the
+    # newest id: the fix's form opened first, so its id is the older one (as in test_same_day_fix_wins).
     pumba = _product(shop_a, side_a)
+    fix_id = uuid.uuid7()
     _set(pumba, manager, Decimal("110"))
-    fix = _set(pumba, manager)
+    fix = _set(pumba, manager, cost_id=fix_id)
     seen = _seen(pumba, manager)
     assert seen is not None and seen.pk == fix.pk
 
