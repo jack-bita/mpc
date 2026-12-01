@@ -377,10 +377,10 @@ def add_selling_unit(
     in one bag). `unit_id`: the client's (ADR-0007), so a form sent twice makes one unit (CreateOnceMixin, CAT-4). The
     product's first unit is its default, the counter's first pick. `by`: who adds it, with product.manage on every side
     the product is sold on, as the bag is sold on each of them; None for the system or the superuser. Refuses an
-    archived product (product.archived), and what the table refuses, each beside its box: a blank name or word
-    (selling_unit.name_blank, selling_unit.word_blank), a name another active unit of the product has
-    (selling_unit.name_taken), a size of 0 or less (selling_unit.factor_invalid). The size is kept as written from here
-    on (P1): a new size is a new unit. Returns the unit as saved."""
+    archived product (product.archived), and what the table refuses: beside its box, a blank name or word
+    (selling_unit.name_blank, selling_unit.word_blank) and a size of 0 or less (selling_unit.factor_invalid); for the
+    whole row, as a product's taken name is, a name another active unit of the product has (selling_unit.name_taken).
+    The size is kept as written from here on (P1): a new size is a new unit. Returns the unit as saved."""
     # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("add_selling_unit was given a person of another shop.")

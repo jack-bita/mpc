@@ -419,8 +419,9 @@ class SellingUnit(Editable):
         super().clean_fields(exclude=exclude)
 
     def clean(self) -> None:
-        # Blanks (spaces alone are "" by now) refused beside their boxes, each with its code; filed under its field, the
-        # rule that reads it is then skipped: one code, not two, as on a product's name.
+        # Blanks (spaces alone are "" by now) and a size of 0 or less refused beside their boxes, each with its code;
+        # filed under its field, the rule in Meta that reads it is then skipped, so it never speaks for the whole row
+        # (`__all__`), which CAT-4's form would show with no box: one code, not two, as on a product's name.
         super().clean()
         errors: dict[str, ValidationError] = {}
         if not self.name:
@@ -428,6 +429,9 @@ class SellingUnit(Editable):
         for field in ("word_one", "word_many"):
             if not getattr(self, field):
                 errors[field] = ValidationError("A unit needs its counting word.", code="selling_unit.word_blank")
+        # P1. Only a size that is a number: one that isn't was refused by its field's own check, before this.
+        if isinstance(self.factor, Decimal) and self.factor.is_finite() and self.factor <= 0:
+            errors["factor"] = ValidationError("A unit's size is above 0.", code="selling_unit.factor_invalid")
         if errors:
             raise ValidationError(errors)
 

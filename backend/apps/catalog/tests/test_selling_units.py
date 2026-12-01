@@ -60,13 +60,14 @@ def _codes(refused: pytest.ExceptionInfo[ValidationError]) -> set[str]:
 
 def test_factor_above_zero(shop_a: Shop, product_of: Callable[..., Product]) -> None:
     # P1: a bag of 0 kg would sell nothing out of the stock, and one below 0 would put kilos back with every sale.
-    # A bottle of 100 ml in litres is 0.1: above 0, so kept.
+    # A bottle of 100 ml in litres is 0.1: above 0, so kept. Refused beside the size's own box, for CAT-4's form.
     pumba = product_of()
     with shop_context(shop_a):
         bag(pumba, name="Chupa 100 ml", factor=Decimal("0.1")).full_clean()
         for factor in (Decimal("0"), Decimal("-50")):
             with pytest.raises(ValidationError) as refused:
                 bag(pumba, factor=factor).full_clean()
+            assert refused.value.message_dict.keys() == {"factor"}
             assert _codes(refused) == {"selling_unit.factor_invalid"}
             with pytest.raises(IntegrityError, match="catalog_sellingunit_factor_above_zero"), transaction.atomic():
                 bag(pumba, factor=factor).save()
