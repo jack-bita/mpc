@@ -1795,7 +1795,8 @@
       "reason_required": "Andika sababu.",
       "archived": "Bidhaa hii imeondolewa. Irudishe kwanza.",
       "not_archived": "Bidhaa hii haijaondolewa.",
-      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake."
+      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake.",
+      "base_unit_fixed": "Kipimo cha msingi hakiwezi kubadilishwa: bidhaa hii tayari ina vipimo vya kuuza au bei ya kununulia."
     },
     "product_side": {
       "taken": "Bidhaa hii tayari iko upande huu.",

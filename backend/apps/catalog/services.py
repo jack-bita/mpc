@@ -183,8 +183,9 @@ def change_product(
     since `version` was read (02 §1). `tags`: every tag it carries from now on; a tag left out is switched off, never
     deleted (rule 7). `by`: who changes it, with product.manage on every side it is sold on (Jack, CAT-1: B), as a tag
     changes how every side's counter finds it; None for the system or the superuser. Refuses an archived product
-    (product.archived), and what add_product's tables refuse. The unit and the batches change freely until the stock
-    moves: STK-1 freezes them (S2, S3). Returns the product as saved."""
+    (product.archived), and what add_product's tables refuse. The base unit is kept once a selling unit or a buying
+    price counts in it (product.base_unit_fixed; Jack: A, CAT-2's review); the batches change freely until the stock
+    moves, and STK-1 freezes both then (S2, S3). Returns the product as saved."""
     _check_tags_of(product.shop_id, tags)
     with recording_changes(product.shop_id):
         # editing() checks who acts belongs to the shop (T1), locks the product's row, refuses a stale version, and
@@ -193,6 +194,23 @@ def change_product(
             # Who may first, so someone without the key learns nothing about the product, not even that it is archived.
             require_on_every_side(by, fresh)
             _check_active(fresh)
+            # Pumba counted in kg has "Mfuko 50 kg", 50 of them, and a buying price per kg: switched to litres, the bag
+            # would silently be 50 L and the price per litre (Jack: A, CAT-2's review). So once a unit, archived ones
+            # too, whose old prices still say "per bag of 50 kg", or a buying price counts in it, it stays. Read under
+            # the product's lock, which every action that adds either holds, so none comes between. The same unit sent
+            # again is no change.
+            if base_unit != fresh.base_unit_id and (
+                SellingUnit.objects.filter(product_id=fresh.pk).exists()
+                or ProductCost.objects.filter(product_id=fresh.pk).exists()
+            ):
+                raise ValidationError(
+                    {
+                        "base_unit": ValidationError(
+                            "The base unit is kept once a selling unit or a buying price counts in it.",
+                            code="product.base_unit_fixed",
+                        )
+                    }
+                )
             fresh.name = name
             fresh.other_names = list(other_names)
             fresh.base_unit_id = base_unit

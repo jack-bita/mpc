@@ -22,13 +22,16 @@ import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from apps.catalog.models import Product, SellingUnit, SellingUnitStatus
+from apps.catalog.selectors import tags_of
 from apps.catalog.services import (
     StartingSide,
     add_product,
     add_selling_unit,
     archive_product,
+    change_product,
     change_selling_unit,
     make_default_unit,
+    set_cost,
 )
 from apps.core.editing import VersionConflict
 from apps.core.models import Change, ChangeOp
@@ -36,6 +39,7 @@ from apps.core.permissions import RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context
 from apps.people.models import StaffMember
 from apps.shops.models import Shop, Side
+from apps.shops.selectors import shop_today
 from apps.shops.services import add_side
 
 pytestmark = pytest.mark.django_db
@@ -289,6 +293,46 @@ def test_a_stale_copy_is_refused(shop_a: Shop, side_a: Side, manager: StaffMembe
             status=SellingUnitStatus.ACTIVE,
             by=manager,
         )
+
+
+def _count_in(product: Product, unit: str, by: StaffMember | None) -> Product:
+    # change_product with only the base unit new: every other field, and the tags, as they are.
+    with shop_context(product.shop_id):
+        fresh = Product.objects.get(pk=product.pk)
+        return change_product(
+            fresh,
+            version=fresh.version,
+            name=fresh.name,
+            other_names=fresh.other_names,
+            base_unit=unit,
+            barcodes=fresh.barcodes,
+            tracks_batches=fresh.tracks_batches,
+            prescription_only=fresh.prescription_only,
+            tags=tags_of(fresh),
+            by=by,
+        )
+
+
+def test_base_unit_fixed_once_a_unit_or_buying_price_counts_in_it(
+    shop_a: Shop, side_a: Side, manager: StaffMember
+) -> None:
+    # Pumba is counted in kg: "Mfuko 50 kg" is 50 of them, and its buying price is per kg. Switched to litres, the bag
+    # would silently be 50 L and the buying price a price per litre (Jack: A, CAT-2's review). So once a selling unit
+    # (archived ones too, whose prices still say "per bag of 50 kg") or a buying price counts in it, the base unit
+    # stays. A product with neither may still change it, and the same unit sent again is no change.
+    pumba = _product(shop_a, side_a)
+    salt = _product(shop_a, side_a, name=LICK)
+    fresh = _product(shop_a, side_a, name="Dawa ya minyoo")
+    _add(pumba, manager)
+    with shop_context(shop_a):
+        set_cost(salt, cost_id=uuid.uuid7(), cost=Decimal("800"), effective_from=shop_today(shop_a), by=manager)
+    for counted in (pumba, salt):
+        with pytest.raises(ValidationError) as refused:
+            _count_in(counted, "L", manager)
+        assert refused.value.message_dict.keys() == {"base_unit"}
+        assert _code(refused) == {"product.base_unit_fixed"}
+        assert _count_in(counted, "kg", manager).base_unit_id == "kg"
+    assert _count_in(fresh, "L", manager).base_unit_id == "L"
 
 
 def test_a_stale_make_default_is_refused_before_anything_moves(

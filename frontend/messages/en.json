@@ -1795,7 +1795,8 @@
       "reason_required": "Write the reason.",
       "archived": "This product is archived. Bring it back first.",
       "not_archived": "This product isn't archived.",
-      "last_side": "A product is sold on one side at least. Archive it instead."
+      "last_side": "A product is sold on one side at least. Archive it instead.",
+      "base_unit_fixed": "The base unit can't change: this product already has selling units or a buying price."
     },
     "product_side": {
       "taken": "This product is already on this side.",

@@ -446,9 +446,10 @@
       ]
     },
     {
-      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount. Sent by CAT-4's form.",
+      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount; its base unit changed once a selling unit or a buying price counts in it (CAT-2). Sent by CAT-4's form.",
       "codes": [
         "product.archived",
+        "product.base_unit_fixed",
         "product.last_side",
         "product.name_blank",
         "product.name_taken",
