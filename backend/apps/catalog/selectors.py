@@ -15,7 +15,7 @@ import datetime as dt
 from apps.catalog.models import Price, Product, ProductCost, ProductTag, SellingUnit, Tag
 from apps.catalog.permissions import require_on_every_side
 from apps.core.permissions import Permission
-from apps.core.tenancy import ShopMismatch
+from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.people.models import StaffMember
 
 
@@ -42,9 +42,14 @@ def buying_price(product: Product, *, on: dt.date, by: StaffMember | None) -> Pr
     `by`: who asks, with cost.view on every side the product is sold on, as its buying price is the same on each (Jack,
     CAT-1: B); PermissionDenied without it, so a seller or a loader never reads one (spec §6). None for the system, as a
     sale's posting copies it (SALE-2). Read inside the product's shop."""
-    # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in the services.
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in the services. And the
+    # product's shop is the one open: read through the shop guard, another shop's product finds no row, which would
+    # say "unknown" quietly, and a sale's posting would keep a line with no buying price, unseen (ADR-0022).
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("buying_price was given a person of another shop.")
+    open_shop = current_shop()  # raises NoShopSelected when no shop is open
+    if open_shop is not ALL_SHOPS and open_shop != product.shop_id:
+        raise ShopMismatch("buying_price was given a product of another shop than the one open.")
     # Who may, before any row is read.
     require_on_every_side(by, product, keys=(Permission.COST_VIEW,))
     rows = ProductCost.objects.filter(product_id=product.pk, effective_from__lte=on)

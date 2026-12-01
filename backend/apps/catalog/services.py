@@ -64,7 +64,7 @@ from apps.core.changes import record_change, recording_changes
 from apps.core.editing import VersionConflict, editing
 from apps.core.models import ChangeOp
 from apps.core.permissions import Permission
-from apps.core.tenancy import ShopMismatch
+from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.people.models import StaffMember
 from apps.people.permissions import held_permissions, require
 from apps.shops.models import Shop, Side
@@ -433,6 +433,9 @@ def change_selling_unit(
     changes it, with product.manage on every side the product is sold on; None for the system or the superuser.
     Refuses an archived product (product.archived), archiving the default (selling_unit.default_archived: make another
     the default first), what add_selling_unit's table refuses, and a stale version. Returns the unit as saved."""
+    # T1, first, as in add_selling_unit: a person of another shop is a bug in the calling code, said as one even for a
+    # product on no side, where the key's check would answer permission_denied.
+    _check_person_of(unit.shop_id, by, "change_selling_unit")
     with recording_changes(unit.shop_id):
         # The product's row first, then this one (editing() locks it): the order every action here keeps.
         product = _lock(unit.product_id)
@@ -468,6 +471,7 @@ def make_default_unit(unit: SellingUnit, *, version: int, by: StaffMember | None
     does it, with product.manage on every side the product is sold on; None for the system or the superuser. Refuses an
     archived product (product.archived), an archived unit (selling_unit.archived: bring it back first), and a stale
     version. The default already: nothing changes. Returns the unit as saved."""
+    _check_person_of(unit.shop_id, by, "make_default_unit")
     with recording_changes(unit.shop_id):
         product = _lock(unit.product_id)
         require_on_every_side(by, product)
@@ -583,6 +587,9 @@ def set_cost(
     # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("set_cost was given a person of another shop.")
+    # And the product's shop is the one open, as recording_changes asks of every other action here: this one opens no
+    # such block, so it asks itself, before anything is read.
+    _check_shop_open(product.shop_id)
     # One transaction, so the product's lock holds until the row is saved. Not a recording_changes block: a buying
     # price writes no line in the change log, as no laptop may ever hold one (02 §17), as for a pay rate (set_pay_rate).
     with transaction.atomic():
@@ -665,6 +672,20 @@ def _check_active(product: Product) -> None:
     # brought back. Bring it back first.
     if product.status == ProductStatus.ARCHIVED:
         raise ValidationError("The product is archived. Bring it back first.", code="product.archived")
+
+
+def _check_person_of(shop_id: uuid.UUID, by: StaffMember | None, action: str) -> None:
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake: a server error.
+    if by is not None and by.shop_id != shop_id:
+        raise ShopMismatch(f"{action} was given a person of another shop.")
+
+
+def _check_shop_open(shop_id: uuid.UUID) -> None:
+    # T1, for an action that opens no recording_changes block, which asks the same: the row's shop is the one open, or
+    # every shop is (a system job). Another shop's row is a bug in the calling code, said loudly (ADR-0022).
+    open_shop = current_shop()  # raises NoShopSelected when no shop is open
+    if open_shop is not ALL_SHOPS and open_shop != shop_id:
+        raise ShopMismatch("The product belongs to another shop than the one open.")
 
 
 def _require_on(by: StaffMember | None, side: Side) -> None:

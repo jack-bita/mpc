@@ -311,14 +311,50 @@ def test_a_stale_make_default_is_refused_before_anything_moves(
     assert (_fresh(bag).is_default, _fresh(kilo).is_default) == (True, False)
 
 
-def test_units_stay_in_one_shop(shop_a: Shop, side_a: Side, staff_b: StaffMember) -> None:
-    # T1: a person of shop B on shop A's product is a bug in the calling code, never a person's mistake: a server error,
-    # before anything is written.
+def test_units_stay_in_one_shop(
+    shop_a: Shop, side_a: Side, shop_b: Shop, side_b: Side, staff_b: StaffMember, manager: StaffMember
+) -> None:
+    # T1: a person of shop B on shop A's unit, or shop B's product or unit while shop A is open, is a bug in the calling
+    # code, never a person's mistake: a server error, before anything is read or written, whichever action it is.
     pumba = _product(shop_a, side_a)
+    bag = _add(pumba, manager)
+    kilo = _kilo(pumba, manager)
     with pytest.raises(ShopMismatch):
         _add(pumba, staff_b)
+    with pytest.raises(ShopMismatch):
+        _change(bag, staff_b, name="Gunia")
+    with pytest.raises(ShopMismatch):
+        _make_default(kilo, staff_b)
+
+    theirs = _product(shop_b, side_b)
+    their_bag = _add(theirs, None)
     with shop_context(shop_a):
-        assert not SellingUnit.objects.exists()
+        with pytest.raises(ShopMismatch):
+            add_selling_unit(
+                theirs,
+                unit_id=uuid.uuid7(),
+                name="Kilo",
+                word_one="kilo",
+                word_many="kilo",
+                factor=Decimal("1"),
+                by=None,
+            )
+        with pytest.raises(ShopMismatch):
+            change_selling_unit(
+                their_bag,
+                version=their_bag.version,
+                name="Gunia",
+                word_one="gunia",
+                word_many="magunia",
+                is_weighed=False,
+                barcode="",
+                status=SellingUnitStatus.ACTIVE,
+                by=None,
+            )
+        with pytest.raises(ShopMismatch):
+            make_default_unit(their_bag, version=their_bag.version, by=None)
+        assert {unit.pk: unit.name for unit in SellingUnit.objects.all()} == {bag.pk: "Mfuko 50 kg", kilo.pk: "Kilo"}
+    assert _fresh(their_bag).name == "Mfuko 50 kg"
 
 
 def test_unit_saves_recorded_for_the_laptops(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:

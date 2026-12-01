@@ -367,14 +367,18 @@ def test_mistakes_said_together(shop_a: Shop, side_a: Side, manager: StaffMember
     assert refused.value.message_dict.keys() == {"effective_from", "jumla"}
 
 
-def test_prices_stay_in_one_shop(shop_a: Shop, side_a: Side, staff_b: StaffMember) -> None:
-    # T1: a person of shop B on shop A's unit is a bug in the calling code, never a person's mistake: a server error,
-    # before anything is written.
+def test_prices_stay_in_one_shop(shop_a: Shop, side_a: Side, shop_b: Shop, side_b: Side, staff_b: StaffMember) -> None:
+    # T1: a person of shop B on shop A's unit, or shop B's unit while shop A is open, is a bug in the calling code,
+    # never a person's mistake: a server error, before anything is written.
     bag = _bag(shop_a, side_a)
+    their_bag = _bag(shop_b, side_b)
     with pytest.raises(ShopMismatch):
         _set(bag, staff_b)
-    with shop_context(shop_a):
-        assert not Price.objects.exists()
+    with shop_context(shop_a), pytest.raises(ShopMismatch):
+        set_price(their_bag, price_id=uuid.uuid7(), retail=RETAIL, effective_from=shop_today(shop_b), by=None)
+    for shop in (shop_a, shop_b):
+        with shop_context(shop):
+            assert not Price.objects.exists()
 
 
 def test_price_rows_recorded_for_the_laptops(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:

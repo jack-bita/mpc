@@ -260,13 +260,22 @@ def test_system_reads_and_types_with_no_key(shop_a: Shop, side_a: Side) -> None:
     assert _seen(pumba, None) is not None
 
 
-def test_costs_stay_in_one_shop(shop_a: Shop, side_a: Side, staff_b: StaffMember) -> None:
-    # T1: a person of shop B on shop A's product is a bug in the calling code: a server error, before anything is read
-    # or written.
+def test_costs_stay_in_one_shop(shop_a: Shop, side_a: Side, shop_b: Shop, side_b: Side, staff_b: StaffMember) -> None:
+    # T1: a person of shop B on shop A's product, or shop B's product while shop A is open, is a bug in the calling
+    # code: a server error, before anything is read or written. Never a quiet "unknown" for the system's read, as a
+    # sale's posting that asked for the wrong shop's product would then keep a line with no buying price, unseen.
     pumba = _product(shop_a, side_a)
+    theirs = _product(shop_b, side_b)
+    _set(theirs, None)
     with pytest.raises(ShopMismatch):
         _set(pumba, staff_b)
     with pytest.raises(ShopMismatch):
         _seen(pumba, staff_b)
     with shop_context(shop_a):
+        with pytest.raises(ShopMismatch):
+            set_cost(theirs, cost_id=uuid.uuid7(), cost=COST, effective_from=shop_today(shop_b), by=None)
+        with pytest.raises(ShopMismatch):
+            buying_price(theirs, on=shop_today(shop_b), by=None)
         assert not ProductCost.objects.exists()
+    with shop_context(shop_b):
+        assert ProductCost.objects.count() == 1
