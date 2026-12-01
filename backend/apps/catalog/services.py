@@ -4,12 +4,14 @@ write_units puts the four units back (CAT-1). The migration writes them once on 
 wipe empties every table each morning, units too, so the seed calls this after it (DATA-1).
 
 The product's actions (CAT-1): add_product, change_product, archive_product and bring_back_product; a side's own row,
-put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Who may is one rule, 02 §6 (Jack,
-CAT-1: B): `product.manage` on the product's sides, never on the whole shop.
+put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Its selling units (CAT-2):
+add_selling_unit, change_selling_unit and make_default_unit. Who may is one rule, 02 §6 (Jack, CAT-1: B):
+`product.manage` on the product's sides, never on the whole shop.
 
     the action                                       the key on
     add a product, with its tags                     every side it starts on
     change it or its tags, archive it, bring back    every side it is sold on
+    add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
     put it on a new side                             the new side
     change one side's row (shelf, reorder, sold?)    that side
     add a tag (Kupe)                                 a side at least: a new word changes no product
@@ -20,10 +22,11 @@ Vyakula product, and not the mineral lick both sides sell. `by=None` is the syst
 sets a shop up: nobody's key is asked. Every action saves inside recording_changes and names each row, so the laptops'
 copy (CAT-6) gets every change from the first one.
 
-Locks: each action on a product, or on one of its sides' rows, locks the product's row first (FOR NO KEY UPDATE, as
-editing() does), and only then reads its sides. So the sides a change was checked on are the sides it lands on: a side
-put on, or taken off, while someone renames the product waits for the rename, or the rename waits for it. Always the
-product's row first, then a side's row, never the other way round, so two actions never wait for each other.
+Locks: each action on a product, or on one of its sides' rows or its units, locks the product's row first (FOR NO KEY
+UPDATE, as editing() does), and only then reads its sides. So the sides a change was checked on are the sides it lands
+on: a side put on, or taken off, while someone renames the product waits for the rename, or the rename waits for it.
+Always the product's row first, then a side's row or a unit's, never the other way round, so two actions never wait for
+each other. Every action on a unit holds its product's lock, so a product's units are read under it as they are.
 """
 
 import uuid
@@ -33,7 +36,17 @@ from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
 
-from apps.catalog.models import Product, ProductSide, ProductStatus, ProductTag, Tag, Unit, UnitCode
+from apps.catalog.models import (
+    Product,
+    ProductSide,
+    ProductStatus,
+    ProductTag,
+    SellingUnit,
+    SellingUnitStatus,
+    Tag,
+    Unit,
+    UnitCode,
+)
 from apps.control.models import AuditAction
 from apps.control.services import audit
 from apps.core.changes import record_change, recording_changes
@@ -333,6 +346,135 @@ def change_tag(tag: Tag, *, version: int, name: str, synonyms: Sequence[str], by
             _require_on_every_side_of_the_shop(by, fresh.shop_id)
             fresh.name = name
             fresh.synonyms = list(synonyms)
+        record_change(fresh)
+    return fresh
+
+
+def add_selling_unit(
+    product: Product,
+    *,
+    unit_id: uuid.UUID,
+    name: str,
+    word_one: str,
+    word_many: str,
+    factor: Decimal,
+    by: StaffMember | None,
+    is_weighed: bool = False,
+    barcode: str = "",
+) -> SellingUnit:
+    """Add a way of selling a product (02 §6, CAT-2): Pumba's "Mfuko 50 kg", words "mfuko" and "mifuko", `factor` 50 (kg
+    in one bag). `unit_id`: the client's (ADR-0007), so a form sent twice makes one unit (CreateOnceMixin, CAT-4). The
+    product's first unit is its default, the counter's first pick. `by`: who adds it, with product.manage on every side
+    the product is sold on, as the bag is sold on each of them; None for the system or the superuser. Refuses an
+    archived product (product.archived), and what the table refuses, each beside its box: a blank name or word
+    (selling_unit.name_blank, selling_unit.word_blank), a name another active unit of the product has
+    (selling_unit.name_taken), a size of 0 or less (selling_unit.factor_invalid). The size is kept as written from here
+    on (P1): a new size is a new unit. Returns the unit as saved."""
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
+    if by is not None and by.shop_id != product.shop_id:
+        raise ShopMismatch("add_selling_unit was given a person of another shop.")
+    with recording_changes(product.shop_id):
+        fresh = _lock(product.pk)
+        # Who may first, then the product's state, as in every action here.
+        _require_on_every_side(by, fresh)
+        _check_active(fresh)
+        # The first unit is the default: the counter always has a first pick. Read under the product's lock, which every
+        # action on a unit holds, so two units added at once can't both find no default.
+        has_default = SellingUnit.objects.filter(product_id=fresh.pk, is_default=True).exists()
+        unit = SellingUnit(
+            id=unit_id,
+            shop_id=fresh.shop_id,
+            product=fresh,
+            name=name,
+            word_one=word_one,
+            word_many=word_many,
+            factor=factor,
+            is_weighed=is_weighed,
+            barcode=barcode,
+            is_default=not has_default,
+            created_by=by,
+        )
+        # The table's checks first, so a person gets a code beside the box (ADR-0032); it trims the words. An INSERT,
+        # never an UPDATE: an id another row holds clashes, loudly (03 §5.4).
+        unit.full_clean()
+        unit.save(force_insert=True)
+        record_change(unit)
+    return unit
+
+
+def change_selling_unit(
+    unit: SellingUnit,
+    *,
+    version: int,
+    name: str,
+    word_one: str,
+    word_many: str,
+    is_weighed: bool,
+    barcode: str,
+    status: str,
+    by: StaffMember | None,
+) -> SellingUnit:
+    """Change a selling unit, all of it as the form sends it, unless someone else changed it since `version` was read
+    (02 §1): its name, its two words, whether it is weighed, its barcode, and its status, archived or active again. No
+    size: it is kept as first written (P1), and a size typed wrong is a new unit, the old one archived. No reason to
+    archive, as for a side switched off (Jack, CAT-1's review: B): the edit history keeps who and when. `by`: who
+    changes it, with product.manage on every side the product is sold on; None for the system or the superuser.
+    Refuses an archived product (product.archived), archiving the default (selling_unit.default_archived: make another
+    the default first), what add_selling_unit's table refuses, and a stale version. Returns the unit as saved."""
+    with recording_changes(unit.shop_id):
+        # The product's row first, then this one (editing() locks it): the order every action here keeps.
+        product = _lock(unit.product_id)
+        _require_on_every_side(by, product)
+        _check_active(product)
+        with editing(unit, version=version, by=by) as fresh:
+            # The default is the counter's first pick: archived, the counter would have none. Read from the copy under
+            # the lock, as a default moved a moment ago counts. Beside the status's box, before the table's own rule
+            # answers for the whole row.
+            if status == SellingUnitStatus.ARCHIVED and fresh.is_default:
+                raise ValidationError(
+                    {
+                        "status": ValidationError(
+                            "The default unit can't be archived. Make another the default first.",
+                            code="selling_unit.default_archived",
+                        )
+                    }
+                )
+            fresh.name = name
+            fresh.word_one = word_one
+            fresh.word_many = word_many
+            fresh.is_weighed = is_weighed
+            fresh.barcode = barcode
+            fresh.status = status
+        # After editing() ends, at the block's own level (apps/core/changes.py).
+        record_change(fresh)
+    return fresh
+
+
+def make_default_unit(unit: SellingUnit, *, version: int, by: StaffMember | None) -> SellingUnit:
+    """Make a unit its product's default, the counter's first pick (CAT-2): most customers buy pumba by the kilo, so the
+    kilo comes first. The old default stops being it in the same action, as the table keeps one per product. `by`: who
+    does it, with product.manage on every side the product is sold on; None for the system or the superuser. Refuses an
+    archived product (product.archived), an archived unit (selling_unit.archived: bring it back first), and a stale
+    version. The default already: nothing changes. Returns the unit as saved."""
+    with recording_changes(unit.shop_id):
+        product = _lock(unit.product_id)
+        _require_on_every_side(by, product)
+        _check_active(product)
+        # Every action on a unit holds its product's lock, so the units read here stay as read until the commit.
+        current = SellingUnit.objects.get(pk=unit.pk)
+        if current.status == SellingUnitStatus.ARCHIVED:
+            raise ValidationError("The unit is archived. Bring it back first.", code="selling_unit.archived")
+        if current.is_default:
+            # Nothing to move: no line, no new version, as a tag already on a product is left alone.
+            return current
+        # The old default first, at the block's own level, so the table's rule of one default never sees two. A refusal
+        # below (a stale version) takes it back with the rest.
+        for old in SellingUnit.objects.filter(product_id=product.pk, is_default=True):
+            with editing(old, version=old.version, by=by) as switched:
+                switched.is_default = False
+            record_change(switched)
+        with editing(unit, version=version, by=by) as fresh:
+            fresh.is_default = True
         record_change(fresh)
     return fresh
 

@@ -461,8 +461,9 @@
       ]
     },
     {
-      "note": "Selling units (CAT-2, apps/catalog/models.py): a unit's name or one of its two counting words typed blank, a name another active unit of the product has, a size of 0 or less, and archiving the default unit. Checked first by full_clean in the services, sent by CAT-4's form.",
+      "note": "Selling units (CAT-2, apps/catalog/models.py and services.py): a unit's name or one of its two counting words typed blank, a name another active unit of the product has, a size of 0 or less, archiving the default unit, and making an archived unit the default. Checked first by the services, sent by CAT-4's form.",
       "codes": [
+        "selling_unit.archived",
         "selling_unit.default_archived",
         "selling_unit.factor_invalid",
         "selling_unit.name_blank",
