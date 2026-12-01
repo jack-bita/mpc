@@ -17,8 +17,9 @@ kg, sold as "Mfuko 50 kg" (50) and "Kilo" (1) (E1, CAT-2). Its size and its prod
 Price is one of its dated prices, retail, jumla and floor, a ledger's row: a new price is a new row (rule 2, P2). A
 ProductCost is a dated buying price per base unit, seen only with cost.view and never sent to a laptop (02 §6, §17).
 
-Who may add or change any of them is apps/catalog/services.py's, on the product's sides (02 §6, Jack: B); the rules here
-are the ones the tables keep whoever writes, the last guard (03 §5.6).
+Who may add or change any of them, or read a buying price, is apps/catalog/permissions.py's, on the product's sides (02
+§6, Jack: B), asked by the services and by buying_price; the rules here are the ones the tables keep whoever writes, the
+last guard (03 §5.6).
 """
 
 from collections.abc import Collection

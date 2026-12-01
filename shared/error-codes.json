@@ -461,7 +461,7 @@
       ]
     },
     {
-      "note": "Selling units (CAT-2, apps/catalog/models.py and services.py): a unit's name or one of its two counting words typed blank, a name another active unit of the product has, a size of 0 or less, archiving the default unit, and making an archived unit the default. Checked first by the services, sent by CAT-4's form.",
+      "note": "Selling units (CAT-2, apps/catalog/models.py and services.py): a unit's name or one of its two counting words typed blank, a name another active unit of the product has, a size of 0 or less, archiving the default unit, and an archived unit made the default or given a price (set_price). Checked first by the services, sent by CAT-4's and CAT-5's forms.",
       "codes": [
         "selling_unit.archived",
         "selling_unit.default_archived",
@@ -551,7 +551,7 @@
       ]
     },
     {
-      "note": "Selling units' table rules (CAT-2), the last guard behind the services: a unit's status is set by its services from a yes or no, never typed; and making a unit the default switches the old default off in the same action, so two defaults never meet.",
+      "note": "Selling units' table rules (CAT-2), the last guard behind the services: a status other than active or archived is refused first by the field's own choices (invalid_choice), as a tag's group is; and making a unit the default switches the old default off in the same action, so two defaults never meet.",
       "codes": [
         "selling_unit.default_taken",
         "selling_unit.status_unknown"

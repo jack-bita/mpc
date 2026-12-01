@@ -392,7 +392,11 @@ $$;
 # - UPDATE only: a DELETE is another rule's, NoDeleteTrigger's, which a table that keeps its rows lists beside this.
 # - A column the table doesn't have is refused by PostgreSQL as the trigger is made, as for the frozen rule.
 # - A name per column, `fixed_<column>`, so a table may keep two (a unit's factor and its product), each taken off
-#   alone when its migration is undone. It sorts before `no_delete` and `record_edits`, so it speaks first.
+#   alone when its migration is undone. BEFORE, so a refused change is never written, and the edit history's trigger,
+#   which runs AFTER an update, never sees it; `no_delete` is for a DELETE, which this never meets.
+# - PostgreSQL refuses to change the type of a column a trigger's WHEN reads (ALTER COLUMN ... TYPE). A later
+#   migration that widens the column (an AlterField of the factor's digits) takes the trigger off first, with this
+#   step undone, and puts it back after, in the same migration.
 CREATE_FIXED_TRIGGER = """
 CREATE TRIGGER {trigger}
     BEFORE UPDATE ON {table}

@@ -8,7 +8,7 @@
 # Then four triggers: the edit history's (ADR-0036), under the type code `selling_unit` (apps/core/links.py), skipping no
 # column; one that refuses a DELETE (rule 7, NoDeleteTrigger); and one each that keeps the size and the product as first
 # written (P1, FixedColumnTrigger, apps/core/operations.py): a new size is a new unit. Undone, the triggers go first,
-# then the table. Control's latest migration is named for the history's rule, through catalog's 0002.
+# then the table. The history's rule comes with control's migration that catalog's 0002 names (0012), as it needs.
 
 import uuid
 

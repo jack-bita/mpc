@@ -24,7 +24,8 @@ buying price.
 A change to the product itself reaches every side it is sold on, so the Order writer on Vyakula alone may change a
 Vyakula product, and not the mineral lick both sides sell. `by=None` is the system or the superuser, as the demo seed
 sets a shop up: nobody's key is asked. Every action saves inside recording_changes and names each row, so the laptops'
-copy (CAT-6) gets every change from the first one.
+copy (CAT-6) gets every change from the first one: every action but set_cost, on purpose. A buying price must never
+reach a laptop (02 §17), so it writes no line in the change log at all, in a plain transaction; never "fix" it to match.
 
 Locks: each action on a product, or on one of its sides' rows or its units, locks the product's row first (FOR NO KEY
 UPDATE, as editing() does), and only then reads its sides. So the sides a change was checked on are the sides it lands
