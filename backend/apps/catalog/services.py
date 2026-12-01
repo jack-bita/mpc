@@ -130,7 +130,7 @@ def add_product(
     with recording_changes(shop):
         # First, so someone without the key on one of the sides writes nothing; read afresh, so a key taken away a
         # moment ago counts.
-        require_on_sides(by, [start.side for start in sides])
+        require_on_sides(by, [start.side for start in sides], keys=(Permission.PRODUCT_MANAGE,))
         product = Product(
             id=product_id,
             shop=shop,
@@ -192,7 +192,7 @@ def change_product(
         # after the block checks the row (full_clean) and saves it with the next version.
         with editing(product, version=version, by=by) as fresh:
             # Who may first, so someone without the key learns nothing about the product, not even that it is archived.
-            require_on_every_side(by, fresh)
+            require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
             _check_active(fresh)
             # Pumba counted in kg has "Mfuko 50 kg", 50 of them, and a buying price per kg: switched to litres, the bag
             # would silently be 50 L and the price per litre (Jack: A, CAT-2's review). So once a unit, archived ones
@@ -406,7 +406,7 @@ def add_selling_unit(
     with recording_changes(product.shop_id):
         fresh = _lock(product.pk)
         # Who may first, then the product's state, as in every action here.
-        require_on_every_side(by, fresh)
+        require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
         _check_active(fresh)
         # The first unit is the default: the counter always has a first pick. Read under the product's lock, which every
         # action on a unit holds, so two units added at once can't both find no default.
@@ -457,7 +457,7 @@ def change_selling_unit(
     with recording_changes(unit.shop_id):
         # The product's row first, then this one (editing() locks it): the order every action here keeps.
         product = _lock(unit.product_id)
-        require_on_every_side(by, product)
+        require_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,))
         _check_active(product)
         with editing(unit, version=version, by=by) as fresh:
             # The default is the counter's first pick: archived, the counter would have none. Read from the copy under
@@ -492,7 +492,7 @@ def make_default_unit(unit: SellingUnit, *, version: int, by: StaffMember | None
     _check_person_of(unit.shop_id, by, "make_default_unit")
     with recording_changes(unit.shop_id):
         product = _lock(unit.product_id)
-        require_on_every_side(by, product)
+        require_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,))
         _check_active(product)
         # Every action on a unit holds its product's lock, so the units read here stay as read until the commit.
         current = SellingUnit.objects.get(pk=unit.pk)
@@ -658,7 +658,7 @@ def _set_status(
             # Who may first, so someone without the key learns nothing about the product: not its status, nor that a
             # reason is missing. Asked on the sides it is sold on now: an archived product keeps its rows as they were,
             # so bringing it back asks the same sides archiving did.
-            require_on_every_side(by, fresh)
+            require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
             if fresh.status != was:
                 # An archived product archived again, or an active one brought back: a line for nothing.
                 code = "product.archived" if was == ProductStatus.ACTIVE else "product.not_archived"
@@ -759,4 +759,4 @@ def _require_on_every_side_of_the_shop(by: StaffMember | None, shop_id: uuid.UUI
     # where a plain read would bring shop B's sides too, and asking for a key there is refused as a bug (ShopMismatch).
     if by is None:
         return
-    require_on_sides(by, Side.objects.filter(shop_id=shop_id).order_by("pk"))
+    require_on_sides(by, Side.objects.filter(shop_id=shop_id).order_by("pk"), keys=(Permission.PRODUCT_MANAGE,))

@@ -19,14 +19,13 @@ from apps.people.permissions import held_permissions
 from apps.shops.models import Side
 
 
-def require_on_sides(
-    by: StaffMember | None, sides: Iterable[Side], keys: Sequence[Permission] = (Permission.PRODUCT_MANAGE,)
-) -> None:
-    # Each of `keys` on each of `sides`: product.manage unless the action names its own, as a price asks price.change
-    # (CAT-2). From one read of the person's keys (held_permissions, two queries), not one per side as require() would:
-    # a shop with five sides costs what one with two does. The same two checks require() makes, through the one
-    # calculation of what a person holds on a side (HeldPermissions.on, PPL-5): T1 first, a side of another shop being a
-    # bug in the calling code, then the keys. Nothing asked of the system or the superuser.
+def require_on_sides(by: StaffMember | None, sides: Iterable[Side], *, keys: Sequence[Permission]) -> None:
+    # Each of `keys` on each of `sides`, named by every caller: no key is asked by default, so a new caller that forgot
+    # to say which key would fail at once, never let product.manage holders through to a price or a buying price
+    # (CAT-2's review). From one read of the person's keys (held_permissions, two queries), not one per side as
+    # require() would: a shop with five sides costs what one with two does. The same two checks require() makes,
+    # through the one calculation of what a person holds on a side (HeldPermissions.on, PPL-5): T1 first, a side of
+    # another shop being a bug in the calling code, then the keys. Nothing asked of the system or the superuser.
     if by is None:
         return
     held = held_permissions(by)
@@ -39,12 +38,11 @@ def require_on_sides(
                 raise PermissionDenied(f"This person may not {key} here.")
 
 
-def require_on_every_side(
-    by: StaffMember | None, product: Product, keys: Sequence[Permission] = (Permission.PRODUCT_MANAGE,)
-) -> None:
-    # Jack's B (02 §6): each of `keys` on every side the product is sold on, product.manage unless the action names its
-    # own (price.change for a price, CAT-2). A service that writes holds the product's lock, so no side is put on or
-    # taken off while it asks; a read (buying_price) takes the sides as they are at that moment.
+def require_on_every_side(by: StaffMember | None, product: Product, *, keys: Sequence[Permission]) -> None:
+    # Jack's B (02 §6): each of `keys` on every side the product is sold on, named by every caller: product.manage for
+    # the product and its units, price.change for a price, cost.view (and price.change) for a buying price (CAT-2). A
+    # service that writes holds the product's lock, so no side is put on or taken off while it asks; a read
+    # (buying_price) takes the sides as they are at that moment.
     if by is None:
         return
     sides = list(
@@ -58,4 +56,4 @@ def require_on_every_side(
     # on, which asks the key on that side alone. English for the logs; the screens show permission_denied's words.
     if not sides:
         raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
-    require_on_sides(by, sides, keys)
+    require_on_sides(by, sides, keys=keys)
