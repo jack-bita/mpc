@@ -1810,6 +1810,15 @@
       "default_archived": "The main unit can't be archived. Make another unit the main one first.",
       "archived": "This unit is archived. Bring it back first."
     },
+    "price": {
+      "retail_invalid": "The retail price must be whole shillings, more than zero.",
+      "jumla_invalid": "The jumla price must be whole shillings, more than zero.",
+      "floor_invalid": "The lowest price must be whole shillings, more than zero.",
+      "jumla_above_retail": "The jumla price can't be more than the retail price.",
+      "floor_above_jumla": "The lowest price can't be more than the jumla price.",
+      "floor_above_retail": "The lowest price can't be more than the retail price.",
+      "date_past": "A new price can't start before today."
+    },
     "tag": {
       "name_blank": "Write the tag's name, such as Kupe.",
       "name_taken": "This group already has a tag with this name."

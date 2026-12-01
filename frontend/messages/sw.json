@@ -1810,6 +1810,15 @@
       "default_archived": "Kipimo kikuu hakiwezi kuondolewa. Fanya kipimo kingine kuwa kikuu kwanza.",
       "archived": "Kipimo hiki kimeondolewa. Kirudishe kwanza."
     },
+    "price": {
+      "retail_invalid": "Bei ya rejareja lazima iwe shilingi kamili, zaidi ya sifuri.",
+      "jumla_invalid": "Bei ya jumla lazima iwe shilingi kamili, zaidi ya sifuri.",
+      "floor_invalid": "Bei ya chini kabisa lazima iwe shilingi kamili, zaidi ya sifuri.",
+      "jumla_above_retail": "Bei ya jumla haiwezi kuzidi bei ya rejareja.",
+      "floor_above_jumla": "Bei ya chini kabisa haiwezi kuzidi bei ya jumla.",
+      "floor_above_retail": "Bei ya chini kabisa haiwezi kuzidi bei ya rejareja.",
+      "date_past": "Bei mpya haiwezi kuanza kabla ya leo."
+    },
     "tag": {
       "name_blank": "Andika jina la neno, kwa mfano Kupe.",
       "name_taken": "Kundi hili tayari lina neno lenye jina hili."

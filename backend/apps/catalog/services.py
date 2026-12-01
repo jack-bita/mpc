@@ -5,13 +5,14 @@ wipe empties every table each morning, units too, so the seed calls this after i
 
 The product's actions (CAT-1): add_product, change_product, archive_product and bring_back_product; a side's own row,
 put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Its selling units (CAT-2):
-add_selling_unit, change_selling_unit and make_default_unit. Who may is one rule, 02 §6 (Jack, CAT-1: B):
-`product.manage` on the product's sides, never on the whole shop.
+add_selling_unit, change_selling_unit and make_default_unit; and their dated prices, set_price. Who may is one rule,
+02 §6 (Jack, CAT-1: B): `product.manage` on the product's sides, never on the whole shop; `price.change` for a price.
 
     the action                                       the key on
     add a product, with its tags                     every side it starts on
     change it or its tags, archive it, bring back    every side it is sold on
     add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
+    set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
     put it on a new side                             the new side
     change one side's row (shelf, reorder, sold?)    that side
     add a tag (Kupe)                                 a side at least: a new word changes no product
@@ -29,6 +30,7 @@ Always the product's row first, then a side's row or a unit's, never the other w
 each other. Every action on a unit holds its product's lock, so a product's units are read under it as they are.
 """
 
+import datetime as dt
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -37,6 +39,7 @@ from decimal import Decimal
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from apps.catalog.models import (
+    Price,
     Product,
     ProductSide,
     ProductStatus,
@@ -57,6 +60,7 @@ from apps.core.tenancy import ShopMismatch
 from apps.people.models import StaffMember
 from apps.people.permissions import held_permissions, require
 from apps.shops.models import Shop, Side
+from apps.shops.selectors import shop_today
 
 
 def write_units() -> None:
@@ -479,6 +483,75 @@ def make_default_unit(unit: SellingUnit, *, version: int, by: StaffMember | None
     return fresh
 
 
+def set_price(
+    unit: SellingUnit,
+    *,
+    price_id: uuid.UUID,
+    retail: Decimal,
+    effective_from: dt.date,
+    by: StaffMember | None,
+    jumla: Decimal | None = None,
+    floor: Decimal | None = None,
+    note: str = "",
+) -> Price:
+    """Give a selling unit a new price from the day `effective_from` on: one new Price row (02 §6, CAT-2), E2's bag at
+    65,000 retail, 62,000 jumla, floor 60,000. A raise is a new row from its day; a price typed wrong is mended by a new
+    one for the same day, which counts, as the row written last (price_on). `jumla` None: no jumla price; `floor` None:
+    no bargaining. `price_id`: the client's (ADR-0007), so a form sent twice makes one row (CAT-5). `by`: who sets it,
+    with price.change on every side the product is sold on, as one price serves every side (spec §6; Jack, CAT-1: B);
+    None for the system or the superuser. Refuses an archived product (product.archived) or unit
+    (selling_unit.archived); then, all together, each beside its box: a day before the shop's today (price.date_past),
+    an amount that isn't whole shillings above 0, and floor ≤ jumla ≤ retail broken (P2). Returns the price as saved."""
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
+    if by is not None and by.shop_id != unit.shop_id:
+        raise ShopMismatch("set_price was given a person of another shop.")
+    with recording_changes(unit.shop_id):
+        # The product's row first, as every action here: the sides the key is asked on stay the sides it is sold on
+        # until the price is saved.
+        product = _lock(unit.product_id)
+        # Who may first, then the product's state and the unit's, as in every action here.
+        _require_on_every_side(by, product, keys=(Permission.PRICE_CHANGE,))
+        _check_active(product)
+        # Read under the product's lock, which every action on a unit holds, so it can't be archived meanwhile.
+        if SellingUnit.objects.get(pk=unit.pk).status == SellingUnitStatus.ARCHIVED:
+            raise ValidationError("The unit is archived. Bring it back first.", code="selling_unit.archived")
+        row = Price(
+            id=price_id,
+            shop_id=unit.shop_id,
+            selling_unit_id=unit.pk,
+            retail=retail,
+            jumla=jumla,
+            floor=floor,
+            effective_from=effective_from,
+            # Spaces around a note say nothing, and "  " is no note.
+            note=note.strip(),
+            created_by=by,
+        )
+        # The service's own rule, then the row's, so a person who made several mistakes sees them all at once, each
+        # beside its box (ADR-0040), as set_setting does.
+        errors: dict[str, list[ValidationError]] = {}
+        # Never before the shop's today: a row for a day gone by would say the bag cost what it never cost that day.
+        # The sales of that day kept their own price anyway (T4). Today is still open: a mistake made this morning is
+        # fixed with one more row for today, which wins (03 §9). The shop's today, not the server's, which runs in UTC.
+        if effective_from < shop_today(product.shop):
+            errors["effective_from"] = [
+                ValidationError("A new price can't start before today.", code="price.date_past")
+            ]
+        try:
+            # Price.clean() holds the amounts' own checks, which a plain save skips: only full_clean asks them.
+            row.full_clean()
+        except ValidationError as refused:
+            for field, field_errors in refused.error_dict.items():
+                errors.setdefault(field, []).extend(field_errors)
+        if errors:
+            raise ValidationError(errors)
+        # An INSERT, never an UPDATE: an id another row holds clashes, loudly (03 §5.4); the table refuses an UPDATE
+        # anyway (AppendOnly). Its line tells the laptops at their next pull, and they switch on its day (03 §5.8).
+        row.save(force_insert=True)
+        record_change(row)
+    return row
+
+
 def _set_status(
     product: Product,
     *,
@@ -536,25 +609,32 @@ def _require_on(by: StaffMember | None, side: Side) -> None:
         require(by, Permission.PRODUCT_MANAGE, side)
 
 
-def _require_on_sides(by: StaffMember | None, sides: Iterable[Side]) -> None:
-    # product.manage on each of `sides`, from one read of the person's keys (held_permissions, two queries), not one
-    # per side as require() would: a shop with five sides costs what one with two does. The same two checks require()
-    # makes, through the one calculation of what a person holds on a side (HeldPermissions.on, PPL-5): T1 first, a
-    # side of another shop being a bug in the calling code, then the key. Nothing asked of the system or the superuser.
+def _require_on_sides(
+    by: StaffMember | None, sides: Iterable[Side], keys: Sequence[Permission] = (Permission.PRODUCT_MANAGE,)
+) -> None:
+    # Each of `keys` on each of `sides`: product.manage unless the action names its own, as a price asks price.change
+    # (CAT-2). From one read of the person's keys (held_permissions, two queries), not one per side as require() would:
+    # a shop with five sides costs what one with two does. The same two checks require() makes, through the one
+    # calculation of what a person holds on a side (HeldPermissions.on, PPL-5): T1 first, a side of another shop being a
+    # bug in the calling code, then the keys. Nothing asked of the system or the superuser.
     if by is None:
         return
     held = held_permissions(by)
     for side in sides:
         if side.shop_id != by.shop_id:
             raise ShopMismatch("The side belongs to another shop than the person.")
-        if Permission.PRODUCT_MANAGE not in held.on(side.pk):
-            # English for the logs; the screens translate the code (ADR-0032), as require's own refusal.
-            raise PermissionDenied(f"This person may not {Permission.PRODUCT_MANAGE} here.")
+        for key in keys:
+            if key not in held.on(side.pk):
+                # English for the logs; the screens translate the code (ADR-0032), as require's own refusal.
+                raise PermissionDenied(f"This person may not {key} here.")
 
 
-def _require_on_every_side(by: StaffMember | None, product: Product) -> None:
-    # Jack's B (02 §6): product.manage on every side the product is sold on. The caller holds the product's lock, so no
-    # side is put on or taken off while it asks.
+def _require_on_every_side(
+    by: StaffMember | None, product: Product, keys: Sequence[Permission] = (Permission.PRODUCT_MANAGE,)
+) -> None:
+    # Jack's B (02 §6): each of `keys` on every side the product is sold on, product.manage unless the action names its
+    # own (price.change for a price, CAT-2). The caller holds the product's lock, so no side is put on or taken off
+    # while it asks.
     if by is None:
         return
     sides = list(
@@ -568,7 +648,7 @@ def _require_on_every_side(by: StaffMember | None, product: Product) -> None:
     # on, which asks the key on that side alone. English for the logs; the screens show permission_denied's words.
     if not sides:
         raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
-    _require_on_sides(by, sides)
+    _require_on_sides(by, sides, keys)
 
 
 def _check_tags_of(shop_id: uuid.UUID, tags: Sequence[Tag]) -> None:

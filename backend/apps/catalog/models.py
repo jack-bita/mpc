@@ -13,20 +13,22 @@ A Tag is one of the shop's words, in one of four groups, with its synonyms: Kupe
 tick medicine (CAT-3, CAT-7). A ProductTag puts a tag on a product; taken off, it is switched off, never deleted.
 
 A SellingUnit is a way of selling a product, its size counted in the product's base unit: Pumba ya mahindi, counted in
-kg, sold as "Mfuko 50 kg" (50) and "Kilo" (1) (E1, CAT-2). Its size and its product are kept as first written (P1).
+kg, sold as "Mfuko 50 kg" (50) and "Kilo" (1) (E1, CAT-2). Its size and its product are kept as first written (P1). A
+Price is one of its dated prices, retail, jumla and floor, a ledger's row: a new price is a new row (rule 2, P2).
 
 Who may add or change any of them is apps/catalog/services.py's, on the product's sides (02 §6, Jack: B); the rules here
 are the ones the tables keep whoever writes, the last guard (03 §5.6).
 """
 
 from collections.abc import Collection
+from decimal import Decimal
 
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models.functions import Lower
+from django.db.models.functions import Floor, Lower
 
-from apps.core.models import Editable
+from apps.core.models import AppendOnly, Editable
 
 
 class UnitCode(models.TextChoices):
@@ -425,5 +427,119 @@ class SellingUnit(Editable):
         for field in ("word_one", "word_many"):
             if not getattr(self, field):
                 errors[field] = ValidationError("A unit needs its counting word.", code="selling_unit.word_blank")
+        if errors:
+            raise ValidationError(errors)
+
+
+def whole_above_zero(amount: object) -> bool:
+    # A price's amount as the shop's money is: whole shillings above 0 (Jack, 16 Nov 2026). Anything else, a number that
+    # isn't one (NaN) included, is not, so a comparison never meets it.
+    return isinstance(amount, Decimal) and amount.is_finite() and amount > 0 and amount == amount.to_integral_value()
+
+
+class Price(AppendOnly):
+    # One dated price of a selling unit (02 §6, CAT-2): "from 1 Dec, the bag is 65,000 retail, 62,000 jumla, floor
+    # 60,000" (E2). A dated rule, so a ledger (rule 2), as a Setting is: a new price is a new row from its day, and the
+    # old one stays, so the history says what the bag cost on any day. AppendOnly (CORE-3) refuses a second save() and
+    # any delete() in Python, and the trigger in this table's migration refuses the same in PostgreSQL (ADR-0021). Of
+    # two rows on one day, the one written last counts (price_on, apps/catalog/selectors.py): a typo made this morning
+    # is fixed with one more row for today (03 §9). Who set it is the row's `created_by` (02 v1.7). Written only by
+    # set_price (apps/catalog/services.py), which asks who may and refuses a day gone by. On the laptops too (CAT-6),
+    # the ones to come included, so they switch on their day, offline (03 §5.8). A sale copies the price it used onto
+    # its line (T4), so a new price never changes a sale made before it.
+
+    # Whose price: a unit, as the bag and the kilo have prices of their own. PROTECT: nothing is deleted. No index of
+    # its own: the lookup below leads with `shop`, then the unit.
+    selling_unit = models.ForeignKey(SellingUnit, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # Money, so numeric(14,2) and a Decimal, never a float (rule 3, 03 §9); in whole shillings above 0, as clean() and
+    # the rules below hold. Retail is what a customer pays; jumla, the wholesale price for a jumla customer or sale,
+    # empty when the unit has none; floor, the lowest a seller may bargain down to alone (E2), empty when nobody may
+    # bargain on it.
+    retail = models.DecimalField(max_digits=14, decimal_places=2)
+    jumla = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    floor = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    # The shop's day the price starts on: a business date, not a moment (02 §1). Today or a day to come; never a day
+    # gone by, which set_price checks, as it knows the shop's today.
+    effective_from = models.DateField()
+    # Why the price changed, in the shop's own words ("Bei mpya ya msambazaji"); optional.
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta(AppendOnly.Meta):
+        # Built on AppendOnly.Meta, so `objects`, with the shop guard, stays the default manager (CORE-2). Each rule
+        # carries the code clean() files beside its box; the database holds the same for whatever writes past it. An
+        # empty jumla or floor passes each rule that reads it, as PostgreSQL passes a rule it can't answer (NULL), and
+        # Django's own check of a row does the same: empty is "none", never 0.
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(retail__gt=0, retail=Floor("retail")),
+                name="catalog_price_retail_whole_above_zero",
+                violation_error_code="price.retail_invalid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(jumla__gt=0, jumla=Floor("jumla")),
+                name="catalog_price_jumla_whole_above_zero",
+                violation_error_code="price.jumla_invalid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(floor__gt=0, floor=Floor("floor")),
+                name="catalog_price_floor_whole_above_zero",
+                violation_error_code="price.floor_invalid",
+            ),
+            # P2, floor ≤ jumla ≤ retail (02 §16, a default): jumla dearer than retail, or a floor a seller would
+            # bargain up to, is a typo. Three rules, one per pair, so each says which two disagree; floor against
+            # retail matters when there is no jumla.
+            models.CheckConstraint(
+                condition=models.Q(jumla__lte=models.F("retail")),
+                name="catalog_price_jumla_not_above_retail",
+                violation_error_code="price.jumla_above_retail",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(floor__lte=models.F("jumla")),
+                name="catalog_price_floor_not_above_jumla",
+                violation_error_code="price.floor_above_jumla",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(floor__lte=models.F("retail")),
+                name="catalog_price_floor_not_above_retail",
+                violation_error_code="price.floor_above_retail",
+            ),
+        ]
+        indexes = [
+            # price_on's question: this unit's rows from a day back, newest day first; and a unit's history, newest
+            # first (CAT-5). Leads with `shop`, as every index does (03 §9).
+            models.Index(fields=["shop", "selling_unit", "effective_from"], name="catalog_price_lookup"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.retail} from {self.effective_from}"
+
+    def clean(self) -> None:
+        # full_clean runs this after each field's own checks and before the rules in Meta. Each mistake beside its own
+        # box, with its code (ADR-0032); filed under its field, the rules in Meta that read that field are then
+        # skipped: one code per mistake, not two. The order is asked only of amounts that are amounts.
+        super().clean()
+        errors: dict[str, ValidationError] = {}
+        for field, code in (
+            ("retail", "price.retail_invalid"),
+            ("jumla", "price.jumla_invalid"),
+            ("floor", "price.floor_invalid"),
+        ):
+            amount = getattr(self, field)
+            # Retail is never empty (its field says so first); jumla and floor may be.
+            if amount is not None and not whole_above_zero(amount):
+                errors[field] = ValidationError("A price is a whole amount above 0.", code=code)
+        if errors:
+            raise ValidationError(errors)
+        if self.retail is None:
+            # No retail at all: its field has said so already ("null"), and there is no order to ask.
+            return
+        # Every amount is an amount by now: the order, P2, one pair at a time. The floor is held against jumla when
+        # there is one, as jumla ≤ retail then holds too; with no jumla, against retail.
+        if self.jumla is not None and self.jumla > self.retail:
+            errors["jumla"] = ValidationError("Jumla can't be above retail.", code="price.jumla_above_retail")
+        elif self.floor is not None and self.jumla is not None and self.floor > self.jumla:
+            errors["floor"] = ValidationError("The floor can't be above jumla.", code="price.floor_above_jumla")
+        elif self.floor is not None and self.jumla is None and self.floor > self.retail:
+            errors["floor"] = ValidationError("The floor can't be above retail.", code="price.floor_above_retail")
         if errors:
             raise ValidationError(errors)
