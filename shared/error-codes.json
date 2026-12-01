@@ -446,9 +446,10 @@
       ]
     },
     {
-      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount. Sent by CAT-4's form.",
+      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount; its base unit changed once a selling unit or a buying price counts in it (CAT-2). Sent by CAT-4's form.",
       "codes": [
         "product.archived",
+        "product.base_unit_fixed",
         "product.last_side",
         "product.name_blank",
         "product.name_taken",
@@ -458,6 +459,36 @@
         "product_side.reorder_level_negative",
         "product_side.reorder_qty_not_positive",
         "product_side.taken"
+      ]
+    },
+    {
+      "note": "Selling units (CAT-2, apps/catalog/models.py and services.py): a unit's name or one of its two counting words typed blank, a name another active unit of the product has, a size of 0 or less, archiving the default unit, and an archived unit made the default or given a price (set_price). Checked first by the services, sent by CAT-4's and CAT-5's forms.",
+      "codes": [
+        "selling_unit.archived",
+        "selling_unit.default_archived",
+        "selling_unit.factor_invalid",
+        "selling_unit.name_blank",
+        "selling_unit.name_taken",
+        "selling_unit.word_blank"
+      ]
+    },
+    {
+      "note": "Prices (CAT-2, apps/catalog/models.py and services.py): retail, jumla or the floor not whole shillings above 0; P2's order broken, jumla above retail or the floor above either; a day before the shop's today. Checked by set_price, each beside its box, sent by CAT-4's and CAT-5's forms.",
+      "codes": [
+        "price.date_past",
+        "price.floor_above_jumla",
+        "price.floor_above_retail",
+        "price.floor_invalid",
+        "price.jumla_above_retail",
+        "price.jumla_invalid",
+        "price.retail_invalid"
+      ]
+    },
+    {
+      "note": "Buying prices typed by hand (CAT-2, apps/catalog/services.py set_cost): an amount that isn't whole shillings above 0, a day before the shop's today. Sent by CAT-5's form.",
+      "codes": [
+        "product_cost.amount_invalid",
+        "product_cost.date_past"
       ]
     },
     {
@@ -518,6 +549,19 @@
         "product_tag.taken",
         "tag.group_unknown",
         "unit.unknown"
+      ]
+    },
+    {
+      "note": "Selling units' table rules (CAT-2), the last guard behind the services: a status other than active or archived is refused first by the field's own choices (invalid_choice), as a tag's group is; and making a unit the default switches the old default off in the same action, so two defaults never meet.",
+      "codes": [
+        "selling_unit.default_taken",
+        "selling_unit.status_unknown"
+      ]
+    },
+    {
+      "note": "Buying prices' table rule (CAT-2): where one came from is set by the service that writes it (set_cost, a delivery, the import), never typed.",
+      "codes": [
+        "product_cost.source_unknown"
       ]
     },
     {

@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.79 · 30 Nov 2026 · Portion 2 of the planning pack
+**Version:** 1.81 · 1 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,10 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.81** (1 Dec 2026, CAT-2's review): §6, a product's base unit is kept once a selling unit or a buying price counts in it, as switching Pumba from kg to litres would make its 50 kg bag 50 litres (Jack: A); P1 reads "frozen from the moment it is saved" (04 v1.240). Marked **(v1.81)**.
+
+**Changes in v1.80** (1 Dec 2026, CAT-2's card): §6, a selling unit keeps its word for one and for many (`word_one`, `word_many`: "mfuko", "mifuko"), and its factor and product are fixed once it is saved, a new size being a new unit (P1); a price and a buying price are whole shillings and start today or later, and of two rows on one day the one written last counts, so a typo is fixed the same day; who may add or change a selling unit, a price and a buying price (04 v1.238). Marked **(v1.80)**.
 
 **Changes in v1.79** (30 Nov 2026, CAT-1's review): §6, taking a product off one side, or a tag off a product, asks no reason: who and when are kept in the row's history (Jack: B) (04 v1.236). Marked **(v1.79)**.
 
@@ -396,6 +400,7 @@ A full diagram for GitHub is in Appendix A.
 
 **Product** [R1] → Shop — one product list per shop.
 - `name`, `other_names` (search words in Swahili and English), `kind`: `goods` | `service` (R2), `base_unit`
+- `base_unit` is kept once a selling unit (archived ones too) or a buying price counts in it: switched from kg to litres, Pumba's "Mfuko 50 kg" would be 50 litres and its buying price a price per litre (Jack, CAT-2's review: A) **(v1.81)**.
 - `tags`, `barcodes` (scanning Later), `tracks_batches` (drugs), `prescription_only`
 - `status`: `active` ⇄ `archived` (with a reason and a name)
 
@@ -403,20 +408,24 @@ A full diagram for GitHub is in Appendix A.
 
 **ProductSide** [R1] → Product, Side — the product on one side: `sold_here`, `shelf_label`, `reorder_level`, `reorder_qty`.
 
-**Who may add or change a product** **(v1.77)**: someone with `product.manage`, checked on the product's sides, never on the whole shop (Jack, CAT-1: B). Adding a product needs it on every side the product starts on, so an Order writer on one side may add that side's products. Changing a product's own fields or its tags, archiving it or bringing it back needs it on every side the product is sold on: a change to a product on both sides reaches both, so a writer on one side alone can't rename or hide it. A side's own row (`ProductSide`) needs it on that side alone, and putting the product on a new side needs it on the new side. A product is sold on one side at least: taking it off its last side is refused, and it is archived instead. Taking it off one side asks no reason: who and when are kept in the row's history (Jack, CAT-1's review: B) **(v1.79)**. `price.change` follows the same rule (CAT-2).
+**Who may add or change a product** **(v1.77)**: someone with `product.manage`, checked on the product's sides, never on the whole shop (Jack, CAT-1: B). Adding a product needs it on every side the product starts on, so an Order writer on one side may add that side's products. Changing a product's own fields or its tags, archiving it or bringing it back needs it on every side the product is sold on: a change to a product on both sides reaches both, so a writer on one side alone can't rename or hide it. A side's own row (`ProductSide`) needs it on that side alone, and putting the product on a new side needs it on the new side. A product is sold on one side at least: taking it off its last side is refused, and it is archived instead. Taking it off one side asks no reason: who and when are kept in the row's history (Jack, CAT-1's review: B) **(v1.79)**. `price.change` follows the same rule (CAT-2). A selling unit is part of the product: adding or changing one needs `product.manage` on every side the product is sold on; a price, `price.change` on every one; a buying price is read with `cost.view` on every one, and typed with `cost.view` and `price.change` both (CAT-2) **(v1.80)**.
 
 **Who may add or change a tag** **(v1.78)** *(default)*: a tag is the whole shop's, one list of words for both sides' searches. Adding one needs `product.manage` on a side at least, as a new word changes no product; changing one, its name or its synonyms, needs it on each side of the shop, as it changes how every product carrying it is found. A product's tags are a change to the product: the rule above. A tag taken off a product stays as a link switched off, never deleted, and asks no reason, as for a side (Jack: B) **(v1.79)** (CAT-1).
 
 **SellingUnit** [R1] → Product — a way of selling: "Mfuko 50 kg", "Kilo", "Chupa 100 ml".
 - `name`, `factor` (base units in one: 50, 1, 0.1), `is_weighed` (decimal quantities), `barcode`, `is_default`, `status`
+- `word_one` and `word_many`: the words stock is written with, "mfuko 1", "mifuko 26", both typed by the shop, as no rule turns one into the other ("chupa", "chupa") **(v1.80)**.
+- The factor and the product are fixed once the unit is saved (P1): a new size is a new unit, the old one archived. One default per product, the first added; the default is never archived **(v1.80)**.
 
 **Price** [R1] → SellingUnit — a dated price row.
 - `retail`, `jumla` (empty = none), `floor` (empty = no bargaining), `effective_from` (can be in the future), `note`. Who set it is the row's `created_by` (§1) **(v1.7)**.
-- Current price = the latest row with `effective_from` ≤ now.
+- Current price = the latest row with `effective_from` ≤ now. Of two rows on one day, the one written last counts, so a typo made this morning is fixed with one more row for today, as a setting is (§4) **(v1.80)**.
+- Whole shillings above 0, as the shop's money has no cents (§4); from today or a day to come, never a day gone by **(v1.80)**.
 
 **ProductCost** [R1] → Product — a dated buying price per base unit.
 - `cost`, `effective_from`, `source`: `delivery` | `opening_count` | `manual` | `import`
 - Only `cost.view` sees it. No row = unknown.
+- Whole shillings above 0, dated as a price is, the same-day fix included **(v1.80)**.
 
 **Services** [R2] are products of kind `service`, base unit kg, one selling unit "kg" priced per kg. They never have stock.
 
@@ -767,7 +776,7 @@ These become database constraints and automated tests.
 - **T4** Copied values (price, floor, factor, cost, rate, rules, formula version) never change once the record is confirmed.
 
 **Products and stock**
-- **P1** A selling unit's factor is above zero and frozen once used; a new size is a new selling unit.
+- **P1** A selling unit's factor is above zero and frozen from the moment it is saved (CAT-2) **(v1.80, v1.81)**; a new size is a new selling unit.
 - **P2** floor ≤ jumla ≤ retail *(default)*. Only `price.change` adds price rows, and rows are never edited.
 - **S1** Stock = the sum of movements, and `StockBalance` always equals it.
 - **S2** Movements use the product's base unit; selling units convert by their factor.

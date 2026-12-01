@@ -1,5 +1,5 @@
-"""apps/core/operations.py — migration operations that make PostgreSQL refuse edits to ledgers (ADR-0021), and to a row
-that may change no more (A3).
+"""apps/core/operations.py — migration operations that make PostgreSQL refuse edits to ledgers (ADR-0021), to a row
+that may change no more (A3), and to a column that is kept as it was first written (P1).
 
 A ledger keeps history (T2). The ledgers are listed in 03 §5.6: stock movements, balance entries,
 allocations, payments, money movements, meal money, advances, pay runs, payslips, their lines and their
@@ -10,13 +10,14 @@ SQL typed by hand would go straight past them. So each ledger's migration puts a
 rule stored in PostgreSQL that runs before every change, however it is sent, and refuses it.
 The database is the last line of defence (03 §5.6).
 
-Four rules, one operation each. AppendOnlyTrigger refuses every UPDATE and DELETE. VoidStampTrigger is for
+Five rules, one operation each. AppendOnlyTrigger refuses every UPDATE and DELETE. VoidStampTrigger is for
 payments, money movements, meal money, advances, payslip payments and attendance events: it allows one change,
 filling the void stamp once, and then refuses everything, as the other does. NoDeleteTrigger is not for a
 ledger: it refuses only a DELETE, on an office table whose rows are changed but never deleted, and that no
 other row links to, so PROTECT can't guard it either (rule 7): a closure (ATT-8). FrozenTrigger is not for a
 ledger either: it lets a row change freely until one of its columns is filled, and then never again: an
-attendance day, once a payslip paid it (A3, WAGE-3).
+attendance day, once a payslip paid it (A3, WAGE-3). FixedColumnTrigger keeps one column as it was first
+written, while the rest of the row changes: a selling unit's size and its product (P1, CAT-2).
 
 Later migrations meet the trigger too. Django fills a column that becomes NOT NULL with an UPDATE, and
 a RunPython fix updates rows: on a ledger with rows, both are refused. A migration that truly needs
@@ -366,3 +367,100 @@ class FrozenTrigger(AppendOnlyTrigger):
 
     def describe(self) -> str:
         return f"Frozen trigger on {self.model_name}, once {self.field_name} is filled"
+
+
+# The fixed rule (CAT-2), for one column kept as it was first written, while the rest of the row changes freely. A
+# selling unit's size: "Mfuko 50 kg" read later as 25 kg would take the wrong kilos out of stock and leave every price
+# of the bag wrong, so a new size is a new unit (P1); and its product, as its prices belong to that product. The
+# services never change either, but a bulk update() or SQL typed by hand would. Like the frozen rule, the function has
+# nothing to check: the trigger calls it only for a change of the column. TG_ARGV[0] is the column's name, for the
+# message to say which.
+FIXED_FUNCTION = """
+CREATE OR REPLACE FUNCTION core_fixed_column() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'UPDATE on % refused: its % is kept as it was first written', TG_TABLE_NAME, TG_ARGV[0]
+        USING ERRCODE = 'restrict_violation';
+END;
+$$;
+"""
+
+# Puts the rule on one table, for one column.
+# - WHEN compares NEW with OLD, so the rest of the row changes freely, and so does a save() that writes the column
+#   again as it is, as Django's does with every column. IS DISTINCT FROM, never <>: an empty column filled later is a
+#   change, where <> would answer "unknown" and let it through. "As first written" holds empty too.
+# - UPDATE only: a DELETE is another rule's, NoDeleteTrigger's, which a table that keeps its rows lists beside this.
+# - A column the table doesn't have is refused by PostgreSQL as the trigger is made, as for the frozen rule.
+# - A name per column, `fixed_<column>`, so a table may keep two (a unit's factor and its product), each taken off
+#   alone when its migration is undone. BEFORE, so a refused change is never written, and the edit history's trigger,
+#   which runs AFTER an update, never sees it; `no_delete` is for a DELETE, which this never meets.
+# - PostgreSQL refuses to change the type of a column a trigger's WHEN reads (ALTER COLUMN ... TYPE). A later
+#   migration that widens the column (an AlterField of the factor's digits) takes the trigger off first, with this
+#   step undone, and puts it back after, in the same migration.
+CREATE_FIXED_TRIGGER = """
+CREATE TRIGGER {trigger}
+    BEFORE UPDATE ON {table}
+    FOR EACH ROW WHEN (NEW.{column} IS DISTINCT FROM OLD.{column})
+    EXECUTE FUNCTION core_fixed_column({name});
+"""
+
+# Takes one column's trigger off its table, when its migration is undone. The function stays, as the others do.
+DROP_FIXED_TRIGGER = "DROP TRIGGER {trigger} ON {table};"
+
+
+class FixedColumnTrigger(AppendOnlyTrigger):
+    # The step a table's migration lists after the column is there: FixedColumnTrigger("sellingunit", "factor"), the
+    # model and the field, as Django writes them in migrations. The parent's plumbing (the table's real name, a step
+    # that adds no column), with its own rule, its own undo and a trigger name per column.
+
+    def __init__(self, model_name: str, field_name: str) -> None:
+        super().__init__(model_name)
+        self.field_name = field_name
+
+    def database_forwards(
+        self,
+        app_label: str,
+        schema_editor: BaseDatabaseSchemaEditor,
+        from_state: ProjectState,
+        to_state: ProjectState,
+    ) -> None:
+        # Write the rule, then put it on the table. params=None: the message holds % signs.
+        table = self._table(app_label, schema_editor, to_state)
+        column = self._column(app_label, to_state)
+        schema_editor.execute(FIXED_FUNCTION, params=None)
+        schema_editor.execute(
+            # The column's name three ways: inside the trigger's own name, in double quotes as PostgreSQL's name for
+            # the column, and as text for the message. It comes from our own models, never from outside.
+            CREATE_FIXED_TRIGGER.format(
+                trigger=self._trigger(schema_editor, column),
+                table=table,
+                column=schema_editor.quote_name(column),
+                name=f"'{column}'",
+            ),
+            params=None,
+        )
+
+    def database_backwards(
+        self,
+        app_label: str,
+        schema_editor: BaseDatabaseSchemaEditor,
+        from_state: ProjectState,
+        to_state: ProjectState,
+    ) -> None:
+        # Take this column's trigger off, from the picture in which the table is known, as the parent does; another
+        # column's stays.
+        table = self._table(app_label, schema_editor, from_state)
+        trigger = self._trigger(schema_editor, self._column(app_label, from_state))
+        schema_editor.execute(DROP_FIXED_TRIGGER.format(trigger=trigger, table=table), params=None)
+
+    def describe(self) -> str:
+        return f"Fixed-column trigger on {self.model_name}, keeping {self.field_name} as first written"
+
+    def _column(self, app_label: str, state: ProjectState) -> str:
+        # The column's real name ("product" → product_id) from the migration's own picture of the model, which refuses
+        # a field it doesn't have (FieldDoesNotExist), as the frozen rule's step does.
+        column: str = state.apps.get_model(app_label, self.model_name)._meta.get_field(self.field_name).column
+        return column
+
+    def _trigger(self, schema_editor: BaseDatabaseSchemaEditor, column: str) -> str:
+        return schema_editor.quote_name(f"fixed_{column}")

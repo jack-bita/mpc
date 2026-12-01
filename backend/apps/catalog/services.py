@@ -4,12 +4,18 @@ write_units puts the four units back (CAT-1). The migration writes them once on 
 wipe empties every table each morning, units too, so the seed calls this after it (DATA-1).
 
 The product's actions (CAT-1): add_product, change_product, archive_product and bring_back_product; a side's own row,
-put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Who may is one rule, 02 §6 (Jack,
-CAT-1: B): `product.manage` on the product's sides, never on the whole shop.
+put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Its selling units (CAT-2):
+add_selling_unit, change_selling_unit and make_default_unit; their dated prices, set_price; and the product's dated
+buying prices, set_cost. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py: `product.manage`
+on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and `price.change` for a
+buying price.
 
     the action                                       the key on
     add a product, with its tags                     every side it starts on
     change it or its tags, archive it, bring back    every side it is sold on
+    add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
+    set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
+    type a buying price (cost.view and price.change) every side it is sold on: seeing it and setting prices both
     put it on a new side                             the new side
     change one side's row (shelf, reorder, sold?)    that side
     add a tag (Kupe)                                 a side at least: a new word changes no product
@@ -18,32 +24,51 @@ CAT-1: B): `product.manage` on the product's sides, never on the whole shop.
 A change to the product itself reaches every side it is sold on, so the Order writer on Vyakula alone may change a
 Vyakula product, and not the mineral lick both sides sell. `by=None` is the system or the superuser, as the demo seed
 sets a shop up: nobody's key is asked. Every action saves inside recording_changes and names each row, so the laptops'
-copy (CAT-6) gets every change from the first one.
+copy (CAT-6) gets every change from the first one: every action but set_cost, on purpose. A buying price must never
+reach a laptop (02 §17), so it writes no line in the change log at all, in a plain transaction; never "fix" it to match.
 
-Locks: each action on a product, or on one of its sides' rows, locks the product's row first (FOR NO KEY UPDATE, as
-editing() does), and only then reads its sides. So the sides a change was checked on are the sides it lands on: a side
-put on, or taken off, while someone renames the product waits for the rename, or the rename waits for it. Always the
-product's row first, then a side's row, never the other way round, so two actions never wait for each other.
+Locks: each action on a product, or on one of its sides' rows or its units, locks the product's row first (FOR NO KEY
+UPDATE, as editing() does), and only then reads its sides. So the sides a change was checked on are the sides it lands
+on: a side put on, or taken off, while someone renames the product waits for the rename, or the rename waits for it.
+Always the product's row first, then a side's row or a unit's, never the other way round, so two actions never wait for
+each other. Every action on a unit holds its product's lock, so a product's units are read under it as they are.
 """
 
+import datetime as dt
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 
-from apps.catalog.models import Product, ProductSide, ProductStatus, ProductTag, Tag, Unit, UnitCode
+from apps.catalog.models import (
+    CostSource,
+    Price,
+    Product,
+    ProductCost,
+    ProductSide,
+    ProductStatus,
+    ProductTag,
+    SellingUnit,
+    SellingUnitStatus,
+    Tag,
+    Unit,
+    UnitCode,
+)
+from apps.catalog.permissions import require_on_every_side, require_on_sides
 from apps.control.models import AuditAction
 from apps.control.services import audit
 from apps.core.changes import record_change, recording_changes
-from apps.core.editing import editing
+from apps.core.editing import VersionConflict, editing
 from apps.core.models import ChangeOp
 from apps.core.permissions import Permission
-from apps.core.tenancy import ShopMismatch
+from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.people.models import StaffMember
 from apps.people.permissions import held_permissions, require
 from apps.shops.models import Shop, Side
+from apps.shops.selectors import shop_today
 
 
 def write_units() -> None:
@@ -105,7 +130,7 @@ def add_product(
     with recording_changes(shop):
         # First, so someone without the key on one of the sides writes nothing; read afresh, so a key taken away a
         # moment ago counts.
-        _require_on_sides(by, [start.side for start in sides])
+        require_on_sides(by, [start.side for start in sides], keys=(Permission.PRODUCT_MANAGE,))
         product = Product(
             id=product_id,
             shop=shop,
@@ -158,16 +183,34 @@ def change_product(
     since `version` was read (02 §1). `tags`: every tag it carries from now on; a tag left out is switched off, never
     deleted (rule 7). `by`: who changes it, with product.manage on every side it is sold on (Jack, CAT-1: B), as a tag
     changes how every side's counter finds it; None for the system or the superuser. Refuses an archived product
-    (product.archived), and what add_product's tables refuse. The unit and the batches change freely until the stock
-    moves: STK-1 freezes them (S2, S3). Returns the product as saved."""
+    (product.archived), and what add_product's tables refuse. The base unit is kept once a selling unit or a buying
+    price counts in it (product.base_unit_fixed; Jack: A, CAT-2's review); the batches change freely until the stock
+    moves, and STK-1 freezes both then (S2, S3). Returns the product as saved."""
     _check_tags_of(product.shop_id, tags)
     with recording_changes(product.shop_id):
         # editing() checks who acts belongs to the shop (T1), locks the product's row, refuses a stale version, and
         # after the block checks the row (full_clean) and saves it with the next version.
         with editing(product, version=version, by=by) as fresh:
             # Who may first, so someone without the key learns nothing about the product, not even that it is archived.
-            _require_on_every_side(by, fresh)
+            require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
             _check_active(fresh)
+            # Pumba counted in kg has "Mfuko 50 kg", 50 of them, and a buying price per kg: switched to litres, the bag
+            # would silently be 50 L and the price per litre (Jack: A, CAT-2's review). So once a unit, archived ones
+            # too, whose old prices still say "per bag of 50 kg", or a buying price counts in it, it stays. Read under
+            # the product's lock, which every action that adds either holds, so none comes between. The same unit sent
+            # again is no change.
+            if base_unit != fresh.base_unit_id and (
+                SellingUnit.objects.filter(product_id=fresh.pk).exists()
+                or ProductCost.objects.filter(product_id=fresh.pk).exists()
+            ):
+                raise ValidationError(
+                    {
+                        "base_unit": ValidationError(
+                            "The base unit is kept once a selling unit or a buying price counts in it.",
+                            code="product.base_unit_fixed",
+                        )
+                    }
+                )
             fresh.name = name
             fresh.other_names = list(other_names)
             fresh.base_unit_id = base_unit
@@ -337,6 +380,267 @@ def change_tag(tag: Tag, *, version: int, name: str, synonyms: Sequence[str], by
     return fresh
 
 
+def add_selling_unit(
+    product: Product,
+    *,
+    unit_id: uuid.UUID,
+    name: str,
+    word_one: str,
+    word_many: str,
+    factor: Decimal,
+    by: StaffMember | None,
+    is_weighed: bool = False,
+    barcode: str = "",
+) -> SellingUnit:
+    """Add a way of selling a product (02 §6, CAT-2): Pumba's "Mfuko 50 kg", words "mfuko" and "mifuko", `factor` 50 (kg
+    in one bag). `unit_id`: the client's (ADR-0007), so a form sent twice makes one unit (CreateOnceMixin, CAT-4). The
+    product's first unit is its default, the counter's first pick. `by`: who adds it, with product.manage on every side
+    the product is sold on, as the bag is sold on each of them; None for the system or the superuser. Refuses an
+    archived product (product.archived), and what the table refuses: beside its box, a blank name or word
+    (selling_unit.name_blank, selling_unit.word_blank) and a size of 0 or less (selling_unit.factor_invalid); for the
+    whole row, as a product's taken name is, a name another active unit of the product has (selling_unit.name_taken).
+    The size is kept as written from here on (P1): a new size is a new unit. Returns the unit as saved."""
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
+    if by is not None and by.shop_id != product.shop_id:
+        raise ShopMismatch("add_selling_unit was given a person of another shop.")
+    with recording_changes(product.shop_id):
+        fresh = _lock(product.pk)
+        # Who may first, then the product's state, as in every action here.
+        require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+        _check_active(fresh)
+        # The first unit is the default: the counter always has a first pick. Read under the product's lock, which every
+        # action on a unit holds, so two units added at once can't both find no default.
+        has_default = SellingUnit.objects.filter(product_id=fresh.pk, is_default=True).exists()
+        unit = SellingUnit(
+            id=unit_id,
+            shop_id=fresh.shop_id,
+            product=fresh,
+            name=name,
+            word_one=word_one,
+            word_many=word_many,
+            factor=factor,
+            is_weighed=is_weighed,
+            barcode=barcode,
+            is_default=not has_default,
+            created_by=by,
+        )
+        # The table's checks first, so a person gets a code beside the box (ADR-0032); it trims the words. An INSERT,
+        # never an UPDATE: an id another row holds clashes, loudly (03 §5.4).
+        unit.full_clean()
+        unit.save(force_insert=True)
+        record_change(unit)
+    return unit
+
+
+def change_selling_unit(
+    unit: SellingUnit,
+    *,
+    version: int,
+    name: str,
+    word_one: str,
+    word_many: str,
+    is_weighed: bool,
+    barcode: str,
+    status: str,
+    by: StaffMember | None,
+) -> SellingUnit:
+    """Change a selling unit, all of it as the form sends it, unless someone else changed it since `version` was read
+    (02 §1): its name, its two words, whether it is weighed, its barcode, and its status, archived or active again. No
+    size: it is kept as first written (P1), and a size typed wrong is a new unit, the old one archived. No reason to
+    archive, as for a side switched off (Jack, CAT-1's review: B): the edit history keeps who and when. `by`: who
+    changes it, with product.manage on every side the product is sold on; None for the system or the superuser.
+    Refuses an archived product (product.archived), archiving the default (selling_unit.default_archived: make another
+    the default first), what add_selling_unit's table refuses, and a stale version. Returns the unit as saved."""
+    # T1, first, as in add_selling_unit: a person of another shop is a bug in the calling code, said as one even for a
+    # product on no side, where the key's check would answer permission_denied.
+    _check_person_of(unit.shop_id, by, "change_selling_unit")
+    with recording_changes(unit.shop_id):
+        # The product's row first, then this one (editing() locks it): the order every action here keeps.
+        product = _lock(unit.product_id)
+        require_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,))
+        _check_active(product)
+        with editing(unit, version=version, by=by) as fresh:
+            # The default is the counter's first pick: archived, the counter would have none. Read from the copy under
+            # the lock, as a default moved a moment ago counts. Beside the status's box, before the table's own rule
+            # answers for the whole row.
+            if status == SellingUnitStatus.ARCHIVED and fresh.is_default:
+                raise ValidationError(
+                    {
+                        "status": ValidationError(
+                            "The default unit can't be archived. Make another the default first.",
+                            code="selling_unit.default_archived",
+                        )
+                    }
+                )
+            fresh.name = name
+            fresh.word_one = word_one
+            fresh.word_many = word_many
+            fresh.is_weighed = is_weighed
+            fresh.barcode = barcode
+            fresh.status = status
+        # After editing() ends, at the block's own level (apps/core/changes.py).
+        record_change(fresh)
+    return fresh
+
+
+def make_default_unit(unit: SellingUnit, *, version: int, by: StaffMember | None) -> SellingUnit:
+    """Make a unit its product's default, the counter's first pick (CAT-2): most customers buy pumba by the kilo, so the
+    kilo comes first. The old default stops being it in the same action, as the table keeps one per product. `by`: who
+    does it, with product.manage on every side the product is sold on; None for the system or the superuser. Refuses an
+    archived product (product.archived), an archived unit (selling_unit.archived: bring it back first), and a stale
+    version. The default already: nothing changes. Returns the unit as saved."""
+    _check_person_of(unit.shop_id, by, "make_default_unit")
+    with recording_changes(unit.shop_id):
+        product = _lock(unit.product_id)
+        require_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,))
+        _check_active(product)
+        # Every action on a unit holds its product's lock, so the units read here stay as read until the commit.
+        current = SellingUnit.objects.get(pk=unit.pk)
+        # A stale copy refused before anything is written (02 §1), the old default included: the person read the unit
+        # before someone else changed it, so they may be choosing from what they no longer see. editing() below asks the
+        # same again, which then always passes.
+        if current.version != version:
+            raise VersionConflict()
+        if current.status == SellingUnitStatus.ARCHIVED:
+            raise ValidationError("The unit is archived. Bring it back first.", code="selling_unit.archived")
+        if current.is_default:
+            # Nothing to move: no line, no new version, as a tag already on a product is left alone.
+            return current
+        # The old default first, at the block's own level, so the table's rule of one default never sees two.
+        for old in SellingUnit.objects.filter(product_id=product.pk, is_default=True):
+            with editing(old, version=old.version, by=by) as switched:
+                switched.is_default = False
+            record_change(switched)
+        with editing(unit, version=version, by=by) as fresh:
+            fresh.is_default = True
+        record_change(fresh)
+    return fresh
+
+
+def set_price(
+    unit: SellingUnit,
+    *,
+    price_id: uuid.UUID,
+    retail: Decimal,
+    effective_from: dt.date,
+    by: StaffMember | None,
+    jumla: Decimal | None = None,
+    floor: Decimal | None = None,
+    note: str = "",
+) -> Price:
+    """Give a selling unit a new price from the day `effective_from` on: one new Price row (02 §6, CAT-2), E2's bag at
+    65,000 retail, 62,000 jumla, floor 60,000. A raise is a new row from its day; a price typed wrong is mended by a new
+    one for the same day, which counts, as the row written last (price_on). `jumla` None: no jumla price; `floor` None:
+    no bargaining. `price_id`: the client's (ADR-0007), so a form sent twice makes one row (CAT-5). `by`: who sets it,
+    with price.change on every side the product is sold on, as one price serves every side (spec §6; Jack, CAT-1: B);
+    None for the system or the superuser. Refuses an archived product (product.archived) or unit
+    (selling_unit.archived); then, all together, each beside its box: a day before the shop's today (price.date_past),
+    an amount that isn't whole shillings above 0, and floor ≤ jumla ≤ retail broken (P2). Returns the price as saved."""
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
+    if by is not None and by.shop_id != unit.shop_id:
+        raise ShopMismatch("set_price was given a person of another shop.")
+    with recording_changes(unit.shop_id):
+        # The product's row first, as every action here: the sides the key is asked on stay the sides it is sold on
+        # until the price is saved.
+        product = _lock(unit.product_id)
+        # Who may first, then the product's state and the unit's, as in every action here.
+        require_on_every_side(by, product, keys=(Permission.PRICE_CHANGE,))
+        _check_active(product)
+        # Read under the product's lock, which every action on a unit holds, so it can't be archived meanwhile.
+        if SellingUnit.objects.get(pk=unit.pk).status == SellingUnitStatus.ARCHIVED:
+            raise ValidationError("The unit is archived. Bring it back first.", code="selling_unit.archived")
+        row = Price(
+            id=price_id,
+            shop_id=unit.shop_id,
+            selling_unit_id=unit.pk,
+            retail=retail,
+            jumla=jumla,
+            floor=floor,
+            effective_from=effective_from,
+            # Spaces around a note say nothing, and "  " is no note.
+            note=note.strip(),
+            created_by=by,
+        )
+        # The service's own rule, then the row's, so a person who made several mistakes sees them all at once, each
+        # beside its box (ADR-0040), as set_setting does.
+        errors: dict[str, list[ValidationError]] = {}
+        # Never before the shop's today: a row for a day gone by would say the bag cost what it never cost that day.
+        # The sales of that day kept their own price anyway (T4). Today is still open: a mistake made this morning is
+        # fixed with one more row for today, which wins (03 §9). The shop's today, not the server's, which runs in UTC.
+        if effective_from < shop_today(product.shop):
+            errors["effective_from"] = [
+                ValidationError("A new price can't start before today.", code="price.date_past")
+            ]
+        try:
+            # Price.clean() holds the amounts' own checks, which a plain save skips: only full_clean asks them.
+            row.full_clean()
+        except ValidationError as refused:
+            for field, field_errors in refused.error_dict.items():
+                errors.setdefault(field, []).extend(field_errors)
+        if errors:
+            raise ValidationError(errors)
+        # An INSERT, never an UPDATE: an id another row holds clashes, loudly (03 §5.4); the table refuses an UPDATE
+        # anyway (AppendOnly). Its line tells the laptops at their next pull, and they switch on its day (03 §5.8).
+        row.save(force_insert=True)
+        record_change(row)
+    return row
+
+
+def set_cost(
+    product: Product,
+    *,
+    cost_id: uuid.UUID,
+    cost: Decimal,
+    effective_from: dt.date,
+    by: StaffMember | None,
+) -> ProductCost:
+    """Type a product's buying price by hand, per base unit, from the day `effective_from` on: one new ProductCost row
+    (02 §6, CAT-2), pumba at 1,100 a kg. A delivery (STK-3) and the import (DATA-4) write theirs through services of
+    their own. A price typed wrong is mended by a new one for the same day, which counts. `cost_id`: the client's
+    (ADR-0007). `by`: who types it, with both cost.view and price.change on every side the product is sold on, as
+    seeing pay needs both keys (WAGE-1): typing what one can't see, or seeing without the key to set prices, is not
+    enough; None for the system or the superuser. Refuses an archived product (product.archived); then, together,
+    each beside its box: a day before the shop's today (product_cost.date_past), an amount that isn't whole shillings
+    above 0 (product_cost.amount_invalid). Returns the buying price as saved."""
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
+    if by is not None and by.shop_id != product.shop_id:
+        raise ShopMismatch("set_cost was given a person of another shop.")
+    # And the product's shop is the one open, as recording_changes asks of every other action here: this one opens no
+    # such block, so it asks itself, before anything is read.
+    _check_shop_open(product.shop_id)
+    # One transaction, so the product's lock holds until the row is saved. Not a recording_changes block: a buying
+    # price writes no line in the change log, as no laptop may ever hold one (02 §17), as for a pay rate (set_pay_rate).
+    with transaction.atomic():
+        fresh = _lock(product.pk)
+        require_on_every_side(by, fresh, keys=(Permission.COST_VIEW, Permission.PRICE_CHANGE))
+        _check_active(fresh)
+        row = ProductCost(
+            id=cost_id,
+            shop_id=fresh.shop_id,
+            product=fresh,
+            cost=cost,
+            effective_from=effective_from,
+            source=CostSource.MANUAL,
+            created_by=by,
+        )
+        errors: dict[str, list[ValidationError]] = {}
+        # Never before the shop's today: a buying price for a day gone by would change the profit of sales already
+        # made, which copied theirs (SALE-2, T4), so a report would no longer match them.
+        if effective_from < shop_today(fresh.shop):
+            errors["effective_from"] = [
+                ValidationError("A new buying price can't start before today.", code="product_cost.date_past")
+            ]
+        try:
+            row.full_clean()
+        except ValidationError as refused:
+            for field, field_errors in refused.error_dict.items():
+                errors.setdefault(field, []).extend(field_errors)
+        if errors:
+            raise ValidationError(errors)
+        row.save(force_insert=True)
+    return row
+
+
 def _set_status(
     product: Product,
     *,
@@ -354,7 +658,7 @@ def _set_status(
             # Who may first, so someone without the key learns nothing about the product: not its status, nor that a
             # reason is missing. Asked on the sides it is sold on now: an archived product keeps its rows as they were,
             # so bringing it back asks the same sides archiving did.
-            _require_on_every_side(by, fresh)
+            require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
             if fresh.status != was:
                 # An archived product archived again, or an active one brought back: a line for nothing.
                 code = "product.archived" if was == ProductStatus.ACTIVE else "product.not_archived"
@@ -388,45 +692,24 @@ def _check_active(product: Product) -> None:
         raise ValidationError("The product is archived. Bring it back first.", code="product.archived")
 
 
+def _check_person_of(shop_id: uuid.UUID, by: StaffMember | None, action: str) -> None:
+    # T1: a person of another shop is a bug in the calling code, never a person's mistake: a server error.
+    if by is not None and by.shop_id != shop_id:
+        raise ShopMismatch(f"{action} was given a person of another shop.")
+
+
+def _check_shop_open(shop_id: uuid.UUID) -> None:
+    # T1, for an action that opens no recording_changes block, which asks the same: the row's shop is the one open, or
+    # every shop is (a system job). Another shop's row is a bug in the calling code, said loudly (ADR-0022).
+    open_shop = current_shop()  # raises NoShopSelected when no shop is open
+    if open_shop is not ALL_SHOPS and open_shop != shop_id:
+        raise ShopMismatch("The product belongs to another shop than the one open.")
+
+
 def _require_on(by: StaffMember | None, side: Side) -> None:
     # product.manage on one side; nothing asked of the system or the superuser (by=None).
     if by is not None:
         require(by, Permission.PRODUCT_MANAGE, side)
-
-
-def _require_on_sides(by: StaffMember | None, sides: Iterable[Side]) -> None:
-    # product.manage on each of `sides`, from one read of the person's keys (held_permissions, two queries), not one
-    # per side as require() would: a shop with five sides costs what one with two does. The same two checks require()
-    # makes, through the one calculation of what a person holds on a side (HeldPermissions.on, PPL-5): T1 first, a
-    # side of another shop being a bug in the calling code, then the key. Nothing asked of the system or the superuser.
-    if by is None:
-        return
-    held = held_permissions(by)
-    for side in sides:
-        if side.shop_id != by.shop_id:
-            raise ShopMismatch("The side belongs to another shop than the person.")
-        if Permission.PRODUCT_MANAGE not in held.on(side.pk):
-            # English for the logs; the screens translate the code (ADR-0032), as require's own refusal.
-            raise PermissionDenied(f"This person may not {Permission.PRODUCT_MANAGE} here.")
-
-
-def _require_on_every_side(by: StaffMember | None, product: Product) -> None:
-    # Jack's B (02 §6): product.manage on every side the product is sold on. The caller holds the product's lock, so no
-    # side is put on or taken off while it asks.
-    if by is None:
-        return
-    sides = list(
-        Side.objects.filter(
-            pk__in=ProductSide.objects.filter(product_id=product.pk, sold_here=True).values("side_id")
-        ).order_by("pk")
-    )
-    # The services keep a product sold on one side at least (add_product, change_product_side), but a row switched off
-    # by hand or by an import would leave none, and "every side of none" asks nobody's key: an open door. Refused
-    # instead, whoever asks, as the tenancy guard fails closed (ADR-0022). The way back is a side's own row switched
-    # on, which asks the key on that side alone. English for the logs; the screens show permission_denied's words.
-    if not sides:
-        raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
-    _require_on_sides(by, sides)
 
 
 def _check_tags_of(shop_id: uuid.UUID, tags: Sequence[Tag]) -> None:
@@ -471,9 +754,9 @@ def _require_somewhere(by: StaffMember | None) -> None:
 
 def _require_on_every_side_of_the_shop(by: StaffMember | None, shop_id: uuid.UUID) -> None:
     # product.manage on each side of the tag's own shop, side by side, as a product on every side asks
-    # (_require_on_every_side): someone given the key on Dawa and on Vyakula, each by a role of its own, holds it on
+    # (require_on_every_side): someone given the key on Dawa and on Vyakula, each by a role of its own, holds it on
     # both. Filtered by the shop, never read whole: a nightly job or a command opens every shop (system_context()),
     # where a plain read would bring shop B's sides too, and asking for a key there is refused as a bug (ShopMismatch).
     if by is None:
         return
-    _require_on_sides(by, Side.objects.filter(shop_id=shop_id).order_by("pk"))
+    require_on_sides(by, Side.objects.filter(shop_id=shop_id).order_by("pk"), keys=(Permission.PRODUCT_MANAGE,))

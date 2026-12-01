@@ -1795,12 +1795,34 @@
       "reason_required": "Andika sababu.",
       "archived": "Bidhaa hii imeondolewa. Irudishe kwanza.",
       "not_archived": "Bidhaa hii haijaondolewa.",
-      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake."
+      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake.",
+      "base_unit_fixed": "Kipimo cha msingi hakiwezi kubadilishwa: bidhaa hii tayari ina vipimo vya kuuza au bei ya kununulia."
     },
     "product_side": {
       "taken": "Bidhaa hii tayari iko upande huu.",
       "reorder_level_negative": "Kiwango cha kuagiza tena hakiwezi kuwa chini ya sifuri.",
       "reorder_qty_not_positive": "Kiasi cha kuagiza lazima kiwe zaidi ya sifuri."
+    },
+    "selling_unit": {
+      "name_blank": "Andika jina la kipimo, kwa mfano Mfuko 50 kg.",
+      "word_blank": "Andika neno la kuhesabu, kwa mfano mfuko na mifuko.",
+      "name_taken": "Kipimo kingine cha bidhaa hii tayari kina jina hili.",
+      "factor_invalid": "Ukubwa wa kipimo lazima uwe zaidi ya sifuri.",
+      "default_archived": "Kipimo kikuu hakiwezi kuondolewa. Fanya kipimo kingine kuwa kikuu kwanza.",
+      "archived": "Kipimo hiki kimeondolewa. Kirudishe kwanza."
+    },
+    "price": {
+      "retail_invalid": "Bei ya rejareja lazima iwe shilingi kamili, zaidi ya sifuri.",
+      "jumla_invalid": "Bei ya jumla lazima iwe shilingi kamili, zaidi ya sifuri.",
+      "floor_invalid": "Bei ya chini kabisa lazima iwe shilingi kamili, zaidi ya sifuri.",
+      "jumla_above_retail": "Bei ya jumla haiwezi kuzidi bei ya rejareja.",
+      "floor_above_jumla": "Bei ya chini kabisa haiwezi kuzidi bei ya jumla.",
+      "floor_above_retail": "Bei ya chini kabisa haiwezi kuzidi bei ya rejareja.",
+      "date_past": "Bei mpya haiwezi kuanza kabla ya leo."
+    },
+    "product_cost": {
+      "amount_invalid": "Bei ya kununulia lazima iwe shilingi kamili, zaidi ya sifuri.",
+      "date_past": "Bei mpya ya kununulia haiwezi kuanza kabla ya leo."
     },
     "tag": {
       "name_blank": "Andika jina la neno, kwa mfano Kupe.",

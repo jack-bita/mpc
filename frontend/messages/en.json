@@ -1795,12 +1795,34 @@
       "reason_required": "Write the reason.",
       "archived": "This product is archived. Bring it back first.",
       "not_archived": "This product isn't archived.",
-      "last_side": "A product is sold on one side at least. Archive it instead."
+      "last_side": "A product is sold on one side at least. Archive it instead.",
+      "base_unit_fixed": "The base unit can't change: this product already has selling units or a buying price."
     },
     "product_side": {
       "taken": "This product is already on this side.",
       "reorder_level_negative": "The reorder level can't be below zero.",
       "reorder_qty_not_positive": "The amount to order must be more than zero."
+    },
+    "selling_unit": {
+      "name_blank": "Write the unit's name, such as Mfuko 50 kg.",
+      "word_blank": "Write the counting word, such as mfuko and mifuko.",
+      "name_taken": "Another unit of this product has this name.",
+      "factor_invalid": "A unit's size must be more than zero.",
+      "default_archived": "The main unit can't be archived. Make another unit the main one first.",
+      "archived": "This unit is archived. Bring it back first."
+    },
+    "price": {
+      "retail_invalid": "The retail price must be whole shillings, more than zero.",
+      "jumla_invalid": "The jumla price must be whole shillings, more than zero.",
+      "floor_invalid": "The lowest price must be whole shillings, more than zero.",
+      "jumla_above_retail": "The jumla price can't be more than the retail price.",
+      "floor_above_jumla": "The lowest price can't be more than the jumla price.",
+      "floor_above_retail": "The lowest price can't be more than the retail price.",
+      "date_past": "A new price can't start before today."
+    },
+    "product_cost": {
+      "amount_invalid": "The buying price must be whole shillings, more than zero.",
+      "date_past": "A new buying price can't start before today."
     },
     "tag": {
       "name_blank": "Write the tag's name, such as Kupe.",
