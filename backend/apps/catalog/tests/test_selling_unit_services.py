@@ -291,6 +291,26 @@ def test_a_stale_copy_is_refused(shop_a: Shop, side_a: Side, manager: StaffMembe
         )
 
 
+def test_a_stale_make_default_is_refused_before_anything_moves(
+    shop_a: Shop, side_a: Side, manager: StaffMember
+) -> None:
+    # The manager read the kilo, then someone renamed it. Their "make it the default" is refused (409) before anything
+    # is written: the bag stays the default. A stale copy of the unit that is the default already is refused too, as
+    # the docstring says, not passed over as "nothing to do".
+    pumba = _product(shop_a, side_a)
+    bag = _add(pumba, manager)
+    kilo = _kilo(pumba, manager)
+    stale_kilo, stale_bag = _fresh(kilo), _fresh(bag)
+    _change(kilo, manager, name="Kilo moja")
+    _change(bag, manager, name="Mfuko wa kilo 50")
+    with shop_context(shop_a):
+        with pytest.raises(VersionConflict):
+            make_default_unit(stale_kilo, version=stale_kilo.version, by=manager)
+        with pytest.raises(VersionConflict):
+            make_default_unit(stale_bag, version=stale_bag.version, by=manager)
+    assert (_fresh(bag).is_default, _fresh(kilo).is_default) == (True, False)
+
+
 def test_units_stay_in_one_shop(shop_a: Shop, side_a: Side, staff_b: StaffMember) -> None:
     # T1: a person of shop B on shop A's product is a bug in the calling code, never a person's mistake: a server error,
     # before anything is written.

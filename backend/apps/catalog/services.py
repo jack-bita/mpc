@@ -61,7 +61,7 @@ from apps.catalog.permissions import require_on_every_side, require_on_sides
 from apps.control.models import AuditAction
 from apps.control.services import audit
 from apps.core.changes import record_change, recording_changes
-from apps.core.editing import editing
+from apps.core.editing import VersionConflict, editing
 from apps.core.models import ChangeOp
 from apps.core.permissions import Permission
 from apps.core.tenancy import ShopMismatch
@@ -474,13 +474,17 @@ def make_default_unit(unit: SellingUnit, *, version: int, by: StaffMember | None
         _check_active(product)
         # Every action on a unit holds its product's lock, so the units read here stay as read until the commit.
         current = SellingUnit.objects.get(pk=unit.pk)
+        # A stale copy refused before anything is written (02 §1), the old default included: the person read the unit
+        # before someone else changed it, so they may be choosing from what they no longer see. editing() below asks the
+        # same again, which then always passes.
+        if current.version != version:
+            raise VersionConflict()
         if current.status == SellingUnitStatus.ARCHIVED:
             raise ValidationError("The unit is archived. Bring it back first.", code="selling_unit.archived")
         if current.is_default:
             # Nothing to move: no line, no new version, as a tag already on a product is left alone.
             return current
-        # The old default first, at the block's own level, so the table's rule of one default never sees two. A refusal
-        # below (a stale version) takes it back with the rest.
+        # The old default first, at the block's own level, so the table's rule of one default never sees two.
         for old in SellingUnit.objects.filter(product_id=product.pk, is_default=True):
             with editing(old, version=old.version, by=by) as switched:
                 switched.is_default = False
