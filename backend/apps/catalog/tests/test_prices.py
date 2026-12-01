@@ -184,6 +184,29 @@ def test_p2_floor_jumla_retail_in_order(shop_a: Shop, side_a: Side) -> None:
                 _row(bag, **wrong).save()
 
 
+def test_each_price_mistake_beside_its_own_box(shop_a: Shop, side_a: Side) -> None:
+    # Two mistakes at once are both said beside their own boxes, never one of them at the top of the form with no box
+    # (CAT-5's form): jumla and the floor both above retail; or a jumla of 0 and a floor above retail. Nothing is left
+    # for the table's own rules to say for the whole row (`__all__`).
+    bag = _bag(shop_a, side_a)
+    above = Decimal("66000")
+    with shop_context(shop_a):
+        for wrong, said in (
+            (
+                {"jumla": above, "floor": above},
+                {"jumla": {"price.jumla_above_retail"}, "floor": {"price.floor_above_retail"}},
+            ),
+            (
+                {"jumla": Decimal("0"), "floor": Decimal("70000")},
+                {"jumla": {"price.jumla_invalid"}, "floor": {"price.floor_above_retail"}},
+            ),
+        ):
+            with pytest.raises(ValidationError) as refused:
+                _row(bag, **wrong).full_clean()
+            codes = {field: {e.code for e in errors} for field, errors in refused.value.error_dict.items()}
+            assert codes == said
+
+
 def test_prices_whole_shillings_above_zero(shop_a: Shop, side_a: Side) -> None:
     # The shop's money has no cents (Jack, 16 Nov 2026): 65,000.50 is a typo, and every screen writes money without
     # them. Nothing is sold for 0 or less. Each amount refused beside its own box.

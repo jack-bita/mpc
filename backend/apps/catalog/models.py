@@ -517,7 +517,8 @@ class Price(AppendOnly):
     def clean(self) -> None:
         # full_clean runs this after each field's own checks and before the rules in Meta. Each mistake beside its own
         # box, with its code (ADR-0032); filed under its field, the rules in Meta that read that field are then
-        # skipped: one code per mistake, not two. The order is asked only of amounts that are amounts.
+        # skipped, so a rule in Meta never speaks for the whole row (`__all__`), which a form shows with no box. So
+        # each of the six rules in Meta has its twin here, asked of every pair whose two amounts are good.
         super().clean()
         errors: dict[str, ValidationError] = {}
         for field, code in (
@@ -526,22 +527,24 @@ class Price(AppendOnly):
             ("floor", "price.floor_invalid"),
         ):
             amount = getattr(self, field)
-            # Retail is never empty (its field says so first); jumla and floor may be.
+            # Retail is never empty (its field says so first, "null"); jumla and floor may be.
             if amount is not None and not whole_above_zero(amount):
                 errors[field] = ValidationError("A price is a whole amount above 0.", code=code)
-        if errors:
-            raise ValidationError(errors)
-        if self.retail is None:
-            # No retail at all: its field has said so already ("null"), and there is no order to ask.
-            return
-        # Every amount is an amount by now: the order, P2, one pair at a time. The floor is held against jumla when
-        # there is one, as jumla ≤ retail then holds too; with no jumla, against retail.
-        if self.jumla is not None and self.jumla > self.retail:
+        # The amounts that are good: whole, above 0, and there. A bad one is already filed, and asks nothing more, as
+        # the rules in Meta that read it are skipped too.
+        retail, jumla, floor = (
+            None if field in errors else getattr(self, field) for field in ("retail", "jumla", "floor")
+        )
+        # P2, one pair at a time, each pair on its own, so two mistakes are both said. Jumla against retail.
+        if jumla is not None and retail is not None and jumla > retail:
             errors["jumla"] = ValidationError("Jumla can't be above retail.", code="price.jumla_above_retail")
-        elif self.floor is not None and self.jumla is not None and self.floor > self.jumla:
-            errors["floor"] = ValidationError("The floor can't be above jumla.", code="price.floor_above_jumla")
-        elif self.floor is not None and self.jumla is None and self.floor > self.retail:
-            errors["floor"] = ValidationError("The floor can't be above retail.", code="price.floor_above_retail")
+        # The floor against jumla, then against retail: one code for the floor's box, the first it breaks. Against
+        # retail even when there is a jumla, as a jumla above retail lets a floor between them through the first.
+        if floor is not None and "floor" not in errors:
+            if jumla is not None and floor > jumla:
+                errors["floor"] = ValidationError("The floor can't be above jumla.", code="price.floor_above_jumla")
+            elif retail is not None and floor > retail:
+                errors["floor"] = ValidationError("The floor can't be above retail.", code="price.floor_above_retail")
         if errors:
             raise ValidationError(errors)
 
