@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.80 · 1 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.81 · 1 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.81** (1 Dec 2026, CAT-2's review): §6, a product's base unit is kept once a selling unit or a buying price counts in it, as switching Pumba from kg to litres would make its 50 kg bag 50 litres (Jack: A); P1 reads "frozen from the moment it is saved" (04 v1.240). Marked **(v1.81)**.
 
 **Changes in v1.80** (1 Dec 2026, CAT-2's card): §6, a selling unit keeps its word for one and for many (`word_one`, `word_many`: "mfuko", "mifuko"), and its factor and product are fixed once it is saved, a new size being a new unit (P1); a price and a buying price are whole shillings and start today or later, and of two rows on one day the one written last counts, so a typo is fixed the same day; who may add or change a selling unit, a price and a buying price (04 v1.238). Marked **(v1.80)**.
 
@@ -398,6 +400,7 @@ A full diagram for GitHub is in Appendix A.
 
 **Product** [R1] → Shop — one product list per shop.
 - `name`, `other_names` (search words in Swahili and English), `kind`: `goods` | `service` (R2), `base_unit`
+- `base_unit` is kept once a selling unit (archived ones too) or a buying price counts in it: switched from kg to litres, Pumba's "Mfuko 50 kg" would be 50 litres and its buying price a price per litre (Jack, CAT-2's review: A) **(v1.81)**.
 - `tags`, `barcodes` (scanning Later), `tracks_batches` (drugs), `prescription_only`
 - `status`: `active` ⇄ `archived` (with a reason and a name)
 
@@ -773,7 +776,7 @@ These become database constraints and automated tests.
 - **T4** Copied values (price, floor, factor, cost, rate, rules, formula version) never change once the record is confirmed.
 
 **Products and stock**
-- **P1** A selling unit's factor is above zero and frozen once used, from the moment it is saved (CAT-2) **(v1.80)**; a new size is a new selling unit.
+- **P1** A selling unit's factor is above zero and frozen from the moment it is saved (CAT-2) **(v1.80, v1.81)**; a new size is a new selling unit.
 - **P2** floor ≤ jumla ≤ retail *(default)*. Only `price.change` adds price rows, and rows are never edited.
 - **S1** Stock = the sum of movements, and `StockBalance` always equals it.
 - **S2** Movements use the product's base unit; selling units convert by their factor.
