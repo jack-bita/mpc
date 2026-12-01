@@ -15,10 +15,11 @@ them as plain SQL or as bulk update() and delete() calls: the paths no Python ch
 database can stop them.
 
 Then the rule of a row that changes freely until one of its columns is filled, and then never again
-(FrozenTrigger, WAGE-3): an attendance day, once a payslip paid it (A3).
+(FrozenTrigger, WAGE-3): an attendance day, once a payslip paid it (A3). And the rule of one column kept as it
+was first written, while the rest of the row changes (FixedColumnTrigger, CAT-2): a selling unit's size (P1).
 
 The tables are test-only (backend/tests/probe/): Entry refuses every change, VoidableEntry allows the
-void stamp once, and Note takes the frozen rule here, inside each test. The shop and the staff member
+void stamp once, and Note takes the frozen rule or the fixed one here, inside each test. The shop and the staff member
 come from backend/conftest.py and are typed as plain models: `core` may not name `Shop` or
 `StaffMember`, not even for types (ADR-0035).
 """
@@ -37,7 +38,7 @@ from django.db.models import Model
 from django.utils import timezone
 
 from apps.core import operations
-from apps.core.operations import AppendOnlyTrigger, FrozenTrigger, VoidStampTrigger
+from apps.core.operations import AppendOnlyTrigger, FixedColumnTrigger, FrozenTrigger, VoidStampTrigger
 from apps.core.tenancy import shop_context
 from tests.probe.models import Entry, Note, VoidableEntry
 
@@ -249,6 +250,91 @@ def test_the_frozen_step_says_what_it_does() -> None:
     assert FROZEN.deconstruct() == ("FrozenTrigger", ("note", "created_by"), {})
 
 
+# The fixed rule's columns in these tests: Note's `text` stands for a selling unit's size ("50" kg in a bag), and its
+# `created_by` for a column first written empty.
+FIXED_TEXT = FixedColumnTrigger("note", "text")
+FIXED_CREATED_BY = FixedColumnTrigger("note", "created_by")
+
+
+def test_a_fixed_column_never_changes(shop_a: Model, staff_a: Model) -> None:
+    # "Mfuko 50 kg" saved with 50: the size is kept, however the change is sent, while the rest of the row still
+    # changes freely, as a unit's name or its default mark does (CAT-2).
+    put_on(FIXED_TEXT)
+    note = Note(shop_id=shop_a.pk, text="50")
+    note.save()
+    with shop_context(shop_a):
+        rows = Note.objects.filter(pk=note.pk)
+        # The rest of the row: allowed, and so is writing the column again as it is, which is no change.
+        rows.update(created_by=staff_a)
+        rows.update(text="50")
+        # The column itself: refused through Django, and through SQL typed by hand.
+        with pytest.raises(IntegrityError, match="text is kept as it was first written"), transaction.atomic():
+            rows.update(text="25")
+    with (
+        pytest.raises(IntegrityError, match="text is kept as it was first written"),
+        transaction.atomic(),
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(f"UPDATE {Note._meta.db_table} SET text = %s WHERE id = %s", ["25", note.pk])
+    note.refresh_from_db()
+    assert (note.text, note.created_by_id) == ("50", staff_a.pk)
+
+
+def test_a_column_first_written_empty_stays_empty(shop_a: Model, staff_a: Model) -> None:
+    # "As first written" means empty too: filling it later is a change like any other, and refused.
+    put_on(FIXED_CREATED_BY)
+    note = Note(shop_id=shop_a.pk, text="50")
+    note.save()
+    with (
+        shop_context(shop_a),
+        pytest.raises(IntegrityError, match="created_by_id is kept as it was first written"),
+        transaction.atomic(),
+    ):
+        Note.objects.filter(pk=note.pk).update(created_by=staff_a)
+    note.refresh_from_db()
+    assert note.created_by_id is None
+
+
+def test_two_fixed_columns_on_one_table(shop_a: Model, staff_a: Model) -> None:
+    # A selling unit keeps two (its size and its product), each with a trigger of its own name: both hold, and taking
+    # one off when its migration is undone leaves the other in place.
+    put_on(FIXED_TEXT)
+    put_on(FIXED_CREATED_BY)
+    note = Note(shop_id=shop_a.pk, text="50")
+    note.save()
+    state = ProjectState.from_apps(apps)
+    with connection.schema_editor() as editor:
+        FIXED_TEXT.database_backwards("probe", editor, state, state)
+    with shop_context(shop_a):
+        rows = Note.objects.filter(pk=note.pk)
+        rows.update(text="25")
+        with pytest.raises(IntegrityError, match="created_by_id is kept"), transaction.atomic():
+            rows.update(created_by=staff_a)
+    note.refresh_from_db()
+    assert (note.text, note.created_by_id) == ("25", None)
+
+
+def test_the_fixed_rule_leaves_a_delete_to_others(shop_a: Model) -> None:
+    # Only changes: a table that keeps its rows says so with NoDeleteTrigger beside it, as a selling unit does.
+    put_on(FIXED_TEXT)
+    note = Note(shop_id=shop_a.pk, text="50")
+    note.save()
+    with shop_context(shop_a):
+        Note.objects.filter(pk=note.pk).delete()
+        assert not Note.objects.filter(pk=note.pk).exists()
+
+
+def test_a_fixed_rule_for_a_column_there_is_not_is_refused() -> None:
+    # A slip of the field's name stops the migration, never leaves a column unguarded without a word.
+    with pytest.raises(FieldDoesNotExist):
+        put_on(FixedColumnTrigger("note", "txt"))
+
+
+def test_the_fixed_step_says_what_it_does() -> None:
+    assert FIXED_TEXT.describe() == "Fixed-column trigger on note, keeping text as first written"
+    assert FIXED_TEXT.deconstruct() == ("FixedColumnTrigger", ("note", "text"), {})
+
+
 # The fingerprint (SHA-256) of each SQL string the trigger operations run. Change one letter of a
 # string and its fingerprint changes completely, so the test below notices any edit.
 PINNED_SQL = {
@@ -265,6 +351,10 @@ PINNED_SQL = {
     "FROZEN_FUNCTION": "742e5771e5b86f3f6eb8f6500b37b85e7c115f03c480cae31e8f36899e96d33d",
     "CREATE_FROZEN_TRIGGER": "c1d08fa02bbd31c8568b3508c842c62bbf94fd20358a21856b00b512fbeb9028",
     "DROP_FROZEN_TRIGGER": "31865397cb41ee79d7b6f50c8229b33fa0cf63c5f3b95c2696db09df79fa1699",
+    # The fixed rule (CAT-2), pinned from its first commit too.
+    "FIXED_FUNCTION": "9dd12388191be76b2767edaf8e32f75c7baefb080f34e53d963aad90d0b4d372",
+    "CREATE_FIXED_TRIGGER": "c38b7609d237c8c5731959912727e6670d3a70f0a139f0a465a795a3e16b2a0e",
+    "DROP_FIXED_TRIGGER": "fdaea649aead70c7af674cc51e0b3600f89d39e45acb9510bb01417dc675c6ed",
 }
 
 
