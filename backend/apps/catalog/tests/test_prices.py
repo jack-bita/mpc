@@ -38,7 +38,7 @@ from apps.core.models import Change, ChangeOp
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context
 from apps.people.models import StaffMember
-from apps.people.services import grant_permission
+from apps.people.services import grant_permission, suspend
 from apps.shops.models import Shop, Side
 from apps.shops.selectors import shop_today
 from apps.shops.services import add_side
@@ -225,8 +225,8 @@ def test_prices_whole_shillings_above_zero(shop_a: Shop, side_a: Side) -> None:
                 others: dict[str, Decimal | None] = {"retail": RETAIL, "jumla": None, "floor": None}
                 with pytest.raises(ValidationError) as refused:
                     _row(bag, **{**others, field: amount}).full_clean()
-                assert refused.value.message_dict.keys() >= {field}
-                assert code in _code(refused)
+                assert refused.value.message_dict.keys() == {field}
+                assert _code(refused) == {code}
                 with pytest.raises(IntegrityError, match=f"catalog_price_{field}"), transaction.atomic():
                     _row(bag, **{**others, field: amount}).save()
             # NaN, which PostgreSQL counts above every number, its floor equal to itself: Django refuses it before any
@@ -281,6 +281,16 @@ def test_the_key_asked_is_price_change(shop_a: Shop, foods_a: Side, staff_a: Sta
     with shop_context(shop_a):
         grant_permission(staff_a, Permission.PRICE_CHANGE, side=foods_a, by=None)
     _set(bag, staff_a)
+
+
+def test_a_suspended_manager_sets_no_price(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
+    # X2: a person suspended holds no key anywhere, so the manager suspended this morning sets no price, as their keys
+    # are read afresh at each action, never kept from before.
+    bag = _bag(shop_a, side_a)
+    with shop_context(shop_a):
+        suspend(manager, by=None, reason="Uchunguzi")
+    with pytest.raises(PermissionDenied):
+        _set(bag, manager)
 
 
 def test_price_from_a_day_to_come_waits(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:

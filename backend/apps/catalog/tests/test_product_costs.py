@@ -28,11 +28,12 @@ from apps.catalog.models import CostSource, Product, ProductCost
 from apps.catalog.selectors import buying_price
 from apps.catalog.services import StartingSide, add_product, archive_product, set_cost
 from apps.catalog.tests.sql_by_hand import insert_copy
+from apps.core.links import UnknownLinkType, link_type_of
 from apps.core.models import Change
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context
 from apps.people.models import StaffMember
-from apps.people.services import grant_permission
+from apps.people.services import grant_permission, suspend
 from apps.shops.models import Shop, Side
 from apps.shops.selectors import shop_today
 from apps.shops.services import add_side
@@ -168,6 +169,26 @@ def test_cost_never_in_the_change_log(shop_a: Shop, side_a: Side, manager: Staff
     _set(pumba, manager)
     with shop_context(shop_a):
         assert Change.objects.count() == lines
+
+
+def test_buying_prices_have_no_type_code() -> None:
+    # The change log, the edit history and the audit trail name a row by its table's type code (apps/core/links.py).
+    # A buying price has none, on purpose: no line in any of them can ever name one, so none can carry it to a laptop.
+    with pytest.raises(UnknownLinkType):
+        link_type_of(ProductCost())
+
+
+def test_a_suspended_manager_sees_and_types_no_buying_price(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
+    # X2: suspended, the manager holds no key anywhere: what the shop paid is closed to them, read or typed, from the
+    # moment of the suspension, as keys are read afresh at each action.
+    pumba = _product(shop_a, side_a)
+    _set(pumba, manager)
+    with shop_context(shop_a):
+        suspend(manager, by=None, reason="Uchunguzi")
+    with pytest.raises(PermissionDenied):
+        _seen(pumba, manager)
+    with pytest.raises(PermissionDenied):
+        _set(pumba, manager)
 
 
 def test_latest_cost_wins_and_none_is_unknown(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:

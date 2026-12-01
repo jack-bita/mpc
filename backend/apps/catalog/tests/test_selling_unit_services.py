@@ -244,6 +244,20 @@ def test_a_size_typed_wrong_is_added_again(shop_a: Shop, side_a: Side, manager: 
     assert _change(right, manager, name="Mfuko").factor == Decimal("50")
 
 
+def test_bringing_back_a_unit_whose_name_is_taken_is_refused(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
+    # The bag saved as 5 kg was archived and added again, right, under its name. Bringing the wrong one back would put
+    # two "Mfuko 50 kg" on the counter: refused, and the right one stays alone.
+    pumba = _product(shop_a, side_a)
+    _kilo(pumba, manager)
+    wrong = _add(pumba, manager, factor="5")
+    _change(wrong, manager, status=SellingUnitStatus.ARCHIVED)
+    _add(pumba, manager)
+    with pytest.raises(ValidationError) as refused:
+        _change(wrong, manager, status=SellingUnitStatus.ACTIVE)
+    assert _code(refused) == {"selling_unit.name_taken"}
+    assert _fresh(wrong).status == SellingUnitStatus.ARCHIVED
+
+
 def test_archived_product_gets_no_unit(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
     # An archived product is off every list: a unit added or changed there would reach no counter. Bring it back first.
     pumba = _product(shop_a, side_a)
