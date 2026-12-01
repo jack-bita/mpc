@@ -11,6 +11,7 @@ These tests write rows directly, to prove the database's own rules (03 §5.6): t
 works inside `shop_context(shop)`, as a visit does (CORE-2).
 """
 
+import uuid
 from collections.abc import Callable
 from decimal import Decimal
 
@@ -19,6 +20,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from apps.catalog.models import Product, SellingUnit, SellingUnitStatus
+from apps.catalog.tests.sql_by_hand import insert_copy
 from apps.core.tenancy import shop_context
 from apps.shops.models import Shop
 
@@ -71,6 +73,12 @@ def test_factor_above_zero(shop_a: Shop, product_of: Callable[..., Product]) -> 
             assert _codes(refused) == {"selling_unit.factor_invalid"}
             with pytest.raises(IntegrityError, match="catalog_sellingunit_factor_above_zero"), transaction.atomic():
                 bag(pumba, factor=factor).save()
+        # NaN, "not a number", which PostgreSQL counts above every number: Django refuses it before any save, but SQL
+        # typed by hand doesn't, and the table refuses it all the same.
+        litre = bag(pumba, name="Chupa 1 L", factor=Decimal("1"))
+        litre.save()
+        with pytest.raises(IntegrityError, match="catalog_sellingunit_factor_above_zero"), transaction.atomic():
+            insert_copy(litre, id=uuid.uuid7(), name="Chupa NaN", factor=Decimal("NaN"))
 
 
 def test_p1_factor_fixed_once_saved(shop_a: Shop, product_of: Callable[..., Product]) -> None:

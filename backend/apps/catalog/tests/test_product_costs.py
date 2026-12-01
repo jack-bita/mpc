@@ -27,6 +27,7 @@ from django.db import IntegrityError, transaction
 from apps.catalog.models import CostSource, Product, ProductCost
 from apps.catalog.selectors import buying_price
 from apps.catalog.services import StartingSide, add_product, archive_product, set_cost
+from apps.catalog.tests.sql_by_hand import insert_copy
 from apps.core.models import Change
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context
@@ -206,6 +207,12 @@ def test_cost_whole_shillings_above_zero(shop_a: Shop, side_a: Side, manager: St
             assert _code(refused) == {"product_cost.amount_invalid"}
             with pytest.raises(IntegrityError, match="catalog_productcost_whole_above_zero"), transaction.atomic():
                 _row(pumba, cost=amount).save()
+        # NaN, which PostgreSQL counts above every number: Django refuses it before any save, but SQL typed by hand
+        # doesn't, and the table refuses it all the same.
+        saved = _row(pumba)
+        saved.save()
+        with pytest.raises(IntegrityError, match="catalog_productcost_whole_above_zero"), transaction.atomic():
+            insert_copy(saved, id=uuid.uuid7(), cost=Decimal("NaN"))
     with pytest.raises(ValidationError) as refused:
         _set(pumba, manager, Decimal("1166.66"))
     assert _code(refused) == {"product_cost.amount_invalid"}

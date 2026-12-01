@@ -72,6 +72,16 @@ class ProductStatus(models.TextChoices):
     ARCHIVED = "archived", "Archived"
 
 
+# Each column's own top, one above the largest number it holds: numeric(14,3) holds less than 10^11, numeric(14,2) less
+# than 10^12. No real value reaches it, but NaN ("not a number") does: PostgreSQL's numeric holds NaN, and counts it
+# above every number, its floor equal to itself, so NaN alone passes "above 0" and "whole", the rules of a size, a
+# price and a buying price. "Below the top" refuses it. Django refuses NaN before any save (DecimalField), so only SQL
+# typed by hand could send one: the last guard (03 §5.6). Not "<> NaN": Python's NaN is never equal to itself, so
+# Django would see such a rule as changed at every makemigrations.
+QUANTITY_TOP = Decimal("100000000000")
+MONEY_TOP = Decimal("1000000000000")
+
+
 def tidy_words(words: list[str]) -> list[str]:
     # A list of words a person types, as it is kept: each trimmed, the empty ones dropped, and a word kept once whatever
     # its letter case, the first spelling typed. The search ignores case (CAT-3, CAT-7), so "Bran" beside "bran" would
@@ -367,7 +377,7 @@ class SellingUnit(Editable):
             ),
             # P1: a bag of 0 kg would take nothing out of the stock, and one below 0 would put kilos back.
             models.CheckConstraint(
-                condition=models.Q(factor__gt=0),
+                condition=models.Q(factor__gt=0, factor__lt=QUANTITY_TOP),
                 name="catalog_sellingunit_factor_above_zero",
                 violation_error_code="selling_unit.factor_invalid",
             ),
@@ -477,17 +487,17 @@ class Price(AppendOnly):
         # Django's own check of a row does the same: empty is "none", never 0.
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(retail__gt=0, retail=Floor("retail")),
+                condition=models.Q(retail__gt=0, retail__lt=MONEY_TOP, retail=Floor("retail")),
                 name="catalog_price_retail_whole_above_zero",
                 violation_error_code="price.retail_invalid",
             ),
             models.CheckConstraint(
-                condition=models.Q(jumla__gt=0, jumla=Floor("jumla")),
+                condition=models.Q(jumla__gt=0, jumla__lt=MONEY_TOP, jumla=Floor("jumla")),
                 name="catalog_price_jumla_whole_above_zero",
                 violation_error_code="price.jumla_invalid",
             ),
             models.CheckConstraint(
-                condition=models.Q(floor__gt=0, floor=Floor("floor")),
+                condition=models.Q(floor__gt=0, floor__lt=MONEY_TOP, floor=Floor("floor")),
                 name="catalog_price_floor_whole_above_zero",
                 violation_error_code="price.floor_invalid",
             ),
@@ -585,7 +595,7 @@ class ProductCost(AppendOnly):
     class Meta(AppendOnly.Meta):
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(cost__gt=0, cost=Floor("cost")),
+                condition=models.Q(cost__gt=0, cost__lt=MONEY_TOP, cost=Floor("cost")),
                 name="catalog_productcost_whole_above_zero",
                 violation_error_code="product_cost.amount_invalid",
             ),

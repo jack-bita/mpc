@@ -33,6 +33,7 @@ from apps.catalog.services import (
     change_selling_unit,
     set_price,
 )
+from apps.catalog.tests.sql_by_hand import insert_copy
 from apps.core.models import Change, ChangeOp
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context
@@ -228,6 +229,12 @@ def test_prices_whole_shillings_above_zero(shop_a: Shop, side_a: Side) -> None:
                 assert code in _code(refused)
                 with pytest.raises(IntegrityError, match=f"catalog_price_{field}"), transaction.atomic():
                     _row(bag, **{**others, field: amount}).save()
+            # NaN, which PostgreSQL counts above every number, its floor equal to itself: Django refuses it before any
+            # save, but SQL typed by hand doesn't, and the table refuses it all the same.
+            saved = _row(bag, retail=RETAIL, jumla=None, floor=None)
+            saved.save()
+            with pytest.raises(IntegrityError, match=f"catalog_price_{field}"), transaction.atomic():
+                insert_copy(saved, id=uuid.uuid7(), **{field: Decimal("NaN")})
 
 
 def test_price_rows_never_changed_or_deleted(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
