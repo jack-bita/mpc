@@ -1802,6 +1802,13 @@
       "reorder_level_negative": "Kiwango cha kuagiza tena hakiwezi kuwa chini ya sifuri.",
       "reorder_qty_not_positive": "Kiasi cha kuagiza lazima kiwe zaidi ya sifuri."
     },
+    "selling_unit": {
+      "name_blank": "Andika jina la kipimo, kwa mfano Mfuko 50 kg.",
+      "word_blank": "Andika neno la kuhesabu, kwa mfano mfuko na mifuko.",
+      "name_taken": "Kipimo kingine cha bidhaa hii tayari kina jina hili.",
+      "factor_invalid": "Ukubwa wa kipimo lazima uwe zaidi ya sifuri.",
+      "default_archived": "Kipimo kikuu hakiwezi kuondolewa. Fanya kipimo kingine kuwa kikuu kwanza."
+    },
     "tag": {
       "name_blank": "Andika jina la neno, kwa mfano Kupe.",
       "name_taken": "Kundi hili tayari lina neno lenye jina hili."

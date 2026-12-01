@@ -1802,6 +1802,13 @@
       "reorder_level_negative": "The reorder level can't be below zero.",
       "reorder_qty_not_positive": "The amount to order must be more than zero."
     },
+    "selling_unit": {
+      "name_blank": "Write the unit's name, such as Mfuko 50 kg.",
+      "word_blank": "Write the counting word, such as mfuko and mifuko.",
+      "name_taken": "Another unit of this product has this name.",
+      "factor_invalid": "A unit's size must be more than zero.",
+      "default_archived": "The main unit can't be archived. Make another unit the main one first."
+    },
     "tag": {
       "name_blank": "Write the tag's name, such as Kupe.",
       "name_taken": "This group already has a tag with this name."

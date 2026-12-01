@@ -74,6 +74,9 @@ LINK_TYPES: dict[str, str] = {
     # and the change log's lines the laptops pull (CAT-1, CAT-6).
     "tag": "catalog.Tag",
     "product_tag": "catalog.ProductTag",
+    # A way of selling a product, such as "Mfuko 50 kg": the history of its edits, such as a new name or a new default,
+    # and the change log's lines the laptops pull (CAT-2, CAT-6).
+    "selling_unit": "catalog.SellingUnit",
 }
 
 

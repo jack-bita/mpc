@@ -12,6 +12,9 @@ shelf label, and when to buy more.
 A Tag is one of the shop's words, in one of four groups, with its synonyms: Kupe (a use), so "dawa ya kupe" finds every
 tick medicine (CAT-3, CAT-7). A ProductTag puts a tag on a product; taken off, it is switched off, never deleted.
 
+A SellingUnit is a way of selling a product, its size counted in the product's base unit: Pumba ya mahindi, counted in
+kg, sold as "Mfuko 50 kg" (50) and "Kilo" (1) (E1, CAT-2). Its size and its product are kept as first written (P1).
+
 Who may add or change any of them is apps/catalog/services.py's, on the product's sides (02 §6, Jack: B); the rules here
 are the ones the tables keep whoever writes, the last guard (03 §5.6).
 """
@@ -296,3 +299,131 @@ class ProductTag(Editable):
 
     def __str__(self) -> str:
         return f"{self.product_id} tagged {self.tag_id}"
+
+
+class SellingUnitStatus(models.TextChoices):
+    # Active ⇄ archived, as a product's (02 §6). An archived unit leaves the counter and keeps its history: its prices
+    # name it, and a sale's line will. Archived with no reason, as a product taken off a side (Jack, CAT-1's review: B):
+    # its edit history keeps who and when.
+    ACTIVE = "active", "Active"
+    ARCHIVED = "archived", "Archived"
+
+
+class SellingUnit(Editable):
+    # A way of selling a product (02 §6, CAT-2): "Mfuko 50 kg", "Kilo", "Chupa 100 ml". Editable, as Product is. Its
+    # prices are dated rows of their own (Price, CAT-2). Its size (`factor`) and its product are kept as first written,
+    # by triggers in its migration (FixedColumnTrigger, P1): a new size is a new unit, the old one archived. Never
+    # deleted (rule 7).
+
+    # T1: the product belongs to the row's shop; the services check it. PROTECT: nothing is deleted (rule 7).
+    # db_index=False: the index in Meta leads with `shop`, then the product.
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # The counter's label, the shop's own words: "Mfuko 50 kg". blank=True for clean()'s own code, as on a product's
+    # name.
+    name = models.CharField(max_length=40, blank=True)
+    # The words the stock is written with, beside each count (UI-1's formatStock, STK-2): "mfuko 1", "mifuko 26". Two,
+    # both typed by the shop, as no rule turns one into the other in Swahili; the same word twice where it doesn't
+    # change ("chupa", "chupa"). The name can't serve: "Mfuko 50 kg 26" reads wrong. blank=True for clean()'s code.
+    word_one = models.CharField(max_length=20, blank=True)
+    word_many = models.CharField(max_length=20, blank=True)
+    # Base units in one: 50 kg in a bag, 1 in a kilo, 0.1 L in a bottle of 100 ml (S2: a sale of 2 bags takes 100 kg out
+    # of the stock). An exact decimal with 3 places, as every quantity is (ADR-0024). Above 0, kept as first written.
+    factor = models.DecimalField(max_digits=14, decimal_places=3)
+    # Sold by weight, so a count may have decimals: 2.5 kilo. A bag is counted whole.
+    is_weighed = models.BooleanField(default=False)
+    # The code printed on this size's packet. Kept now, read when scanning comes (Later); until then nothing checks that
+    # two units don't share one, as for a product's barcodes.
+    barcode = models.CharField(max_length=40, blank=True)
+    # The counter's first pick for this product: one per product (the rule below), the first unit added; the services
+    # move it when another is made the default (CAT-2).
+    is_default = models.BooleanField(default=False)
+    status = models.CharField(max_length=10, choices=SellingUnitStatus, default=SellingUnitStatus.ACTIVE)
+
+    class Meta(Editable.Meta):
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=SellingUnitStatus.values),
+                name="catalog_sellingunit_status_known",
+                violation_error_code="selling_unit.status_unknown",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name=""),
+                name="catalog_sellingunit_name_not_blank",
+                violation_error_code="selling_unit.name_blank",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(word_one=""),
+                name="catalog_sellingunit_word_one_not_blank",
+                violation_error_code="selling_unit.word_blank",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(word_many=""),
+                name="catalog_sellingunit_word_many_not_blank",
+                violation_error_code="selling_unit.word_blank",
+            ),
+            # P1: a bag of 0 kg would take nothing out of the stock, and one below 0 would put kilos back.
+            models.CheckConstraint(
+                condition=models.Q(factor__gt=0),
+                name="catalog_sellingunit_factor_above_zero",
+                violation_error_code="selling_unit.factor_invalid",
+            ),
+            # One active unit per name on a product, whatever the letter case: "Mfuko 50 kg" and "MFUKO 50 KG" would be
+            # one choice to a seller, with two prices. An archived one frees the name, so a size typed wrong is added
+            # again under its name. Over the name in small letters, an expression, so Django uses this rule's own code,
+            # as on a product's name.
+            models.UniqueConstraint(
+                models.F("shop"),
+                models.F("product"),
+                Lower("name"),
+                condition=models.Q(status=SellingUnitStatus.ACTIVE),
+                name="catalog_sellingunit_name_unique",
+                violation_error_code="selling_unit.name_taken",
+                violation_error_message="Another unit of this product has this name.",
+            ),
+            # One default per product: two would leave the counter guessing which to show first. The services move it,
+            # switching the old one off in the same action, so no person meets this rule. The message is there for the
+            # code's sake, as on ProductSide's rule.
+            models.UniqueConstraint(
+                fields=["shop", "product"],
+                condition=models.Q(is_default=True),
+                name="catalog_sellingunit_one_default",
+                violation_error_code="selling_unit.default_taken",
+                violation_error_message="Another unit of this product is the default.",
+            ),
+            # The default is on the counter, so never archived: make another the default first.
+            models.CheckConstraint(
+                condition=models.Q(is_default=False) | models.Q(status=SellingUnitStatus.ACTIVE),
+                name="catalog_sellingunit_default_active",
+                violation_error_code="selling_unit.default_archived",
+            ),
+        ]
+        indexes = [
+            # A product's units, archived ones too: the services read them to add, archive and move the default, and
+            # the laptops' copy (CAT-6) by product. Leads with `shop`, as every index does (03 §9).
+            models.Index(fields=["shop", "product"], name="catalog_sellingunit_product"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def clean_fields(self, exclude: Collection[str] | None = None) -> None:
+        # The name, the words and the barcode, trimmed before the fields' own checks, so the spaces a person typed
+        # around one never count against its length, as on a product's name (Product.clean_fields).
+        self.name = (self.name or "").strip()
+        self.word_one = (self.word_one or "").strip()
+        self.word_many = (self.word_many or "").strip()
+        self.barcode = (self.barcode or "").strip()
+        super().clean_fields(exclude=exclude)
+
+    def clean(self) -> None:
+        # Blanks (spaces alone are "" by now) refused beside their boxes, each with its code; filed under its field, the
+        # rule that reads it is then skipped: one code, not two, as on a product's name.
+        super().clean()
+        errors: dict[str, ValidationError] = {}
+        if not self.name:
+            errors["name"] = ValidationError("A unit needs a name.", code="selling_unit.name_blank")
+        for field in ("word_one", "word_many"):
+            if not getattr(self, field):
+                errors[field] = ValidationError("A unit needs its counting word.", code="selling_unit.word_blank")
+        if errors:
+            raise ValidationError(errors)
