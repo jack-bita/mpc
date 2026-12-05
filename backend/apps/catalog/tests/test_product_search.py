@@ -135,6 +135,14 @@ def test_search_ignores_case_and_accents(shop: Shop, typed: str) -> None:
     assert _search(shop, typed) == ({AMITRAZ}, False)
 
 
+def test_a_products_own_accents_never_hide_it(shop: Shop, side_a: Side) -> None:
+    # The accents typed into the product itself, not only into the search: folded the same way, both sides meet.
+    _add(shop, "Asali ya Ñyuki", side_a, "miél")
+    assert _search(shop, "nyuki") == ({"Asali ya Ñyuki"}, False)
+    assert _search(shop, "miel") == ({"Asali ya Ñyuki"}, False)
+    assert _search(shop, "ÑYUKI") == ({"Asali ya Ñyuki"}, False)
+
+
 def test_search_tolerates_a_small_typo(shop: Shop) -> None:
     # A letter missing: nothing holds "pmba", so the close pass runs, and says it did.
     assert _search(shop, "pmba") == ({PUMBA}, True)
