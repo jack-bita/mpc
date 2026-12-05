@@ -1,5 +1,6 @@
 // products.ts — made-up answers of GET /api/v1/catalog/products/ for Bidhaa's tests (CAT-3): a box of the list, a page
-// of it, and a seller who may open it. Tests only. Fake data: the made-up MPC of devices.ts, its sides, made-up products.
+// of it, and a seller who may open it. Tests only. Fake data: the made-up MPC of devices.ts, its sides, made-up
+// products.
 import type { components } from "@/api/schema";
 
 import { DAWA, whoIsHere } from "./devices";

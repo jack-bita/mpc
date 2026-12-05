@@ -1,5 +1,5 @@
-// products.ts — the shop's products as the office reads them (CAT-3, 03 §5.10): who may open Bidhaa, the list's place in
-// the store of server answers, and the list read a page at a time, with the server's search.
+// products.ts — the shop's products as the office reads them (CAT-3, 03 §5.10): who may open Bidhaa, the list's place
+// in the store of server answers, and the list read a page at a time, with the server's search.
 //
 // GET /api/v1/catalog/products/?q=… answers the active products the person sees, A to Z, 50 at a time: those sold on a
 // side they work on, each with its sides, its default unit and today's price; and whether the search only came close
@@ -31,8 +31,8 @@ export const SEARCH_PARAM = "q";
 /** The longest search the server takes, as long as a product's name (ProductsQuery, 400 max_length past it). */
 export const SEARCH_MOST = 100;
 
-/** Whether the person may open Bidhaa: they work on a side. Seeing the products asks no key of its own: whoever works on
- * a side sees what is sold there, as the counter shows every seller the same names and prices (CAT-3). */
+/** Whether the person may open Bidhaa: they work on a side. Seeing the products asks no key of its own: whoever works
+ * on a side sees what is sold there, as the counter shows every seller the same names and prices (CAT-3). */
 export function mayOpenProducts(me: WhoIsHere): boolean {
   return me.permissions.sides.length > 0;
 }

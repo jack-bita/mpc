@@ -3,8 +3,8 @@
 // "pmba" and gets Pumba ya mahindi, said to come close. Through the real server: the demo seed's products
 // (backend/apps/demo/products.py), the search's two passes and its indexes, the route, and the page.
 //
-// No test changes a product yet (CAT-4 will), so the seed's list is what every test of the shared database (the-shop.ts)
-// sees. No other file reads the products.
+// No test changes a product yet (CAT-4 will), so the seed's list is what every test of the shared database
+// (the-shop.ts) sees. No other file reads the products.
 import sw from "../messages/sw.json";
 
 import {

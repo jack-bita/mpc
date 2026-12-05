@@ -1,4 +1,5 @@
-// products-screen.test.tsx — Bidhaa shows the shop's products as boxes, and asks the server as someone searches (CAT-3).
+// products-screen.test.tsx — Bidhaa shows the shop's products as boxes, and asks the server as someone searches
+// (CAT-3).
 //
 //     a box        Pumba ya mahindi / pumba, bran / Vyakula / Mfuko 50 kg / TSh 65,000
 //     no price     Sabuni ya mbwa / … / Kipande / Bado haina bei

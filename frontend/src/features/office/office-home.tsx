@@ -4,10 +4,10 @@
 // Where a manager lands after logging in on their own phone (Jack, 7 Nov 2026): big buttons are easy to
 // tap, and the page grows a button as each office screen comes (products, prices, reports…). Today there
 // are ten. Bidhaa, first, is for anyone who works on a side: they see what is sold there, as the counter shows every
-// seller the same names and prices (CAT-3). Two are for whoever holds device.manage on some side: Vifaa, as its Sajili kifaa is theirs
-// (UI-3), and Hali ya vifaa, as keeping the devices working is theirs too (SYNC-14). Mipangilio ya duka is
-// for anyone who works on a side: reading the shop's rules needs no key, and changing one is the owner's,
-// which the page itself asks for (SHOP-5). Wafanyakazi is for whoever holds staff.manage on the whole shop,
+// seller the same names and prices (CAT-3). Two are for whoever holds device.manage on some side: Vifaa, as its
+// Sajili kifaa is theirs (UI-3), and Hali ya vifaa, as keeping the devices working is theirs too (SYNC-14).
+// Mipangilio ya duka is for anyone who works on a side: reading the shop's rules needs no key, and changing one is the
+// owner's, which the page itself asks for (SHOP-5). Wafanyakazi is for whoever holds staff.manage on the whole shop,
 // as even reading the workers is behind it (PPL-6). Mahudhurio ya mwezi is for whoever holds attendance.manage on
 // the whole shop, the owner and the managers, as its route asks (ATT-5). Hela ya chakula is for whoever the owner gave
 // meals.record on the whole shop (WAGE-7). Advansi is for whoever may give a worker money before payday, with

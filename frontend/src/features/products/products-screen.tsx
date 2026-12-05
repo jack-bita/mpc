@@ -4,9 +4,9 @@
 // selling unit and today's price, or "Bado haina bei". A to Z, 50 at a time, with Onyesha zaidi.
 //
 // The search asks the server (03 §5.14), once the typing pauses (use-settled.ts), never at every key; it is kept in
-// the address (?q=kupe), so coming back finds it; `/` reaches it on a laptop (search-key.ts). When nothing holds what was
-// typed, the server sends what comes close, and the page says so above it, so "pmba" bringing Pumba is never taken for
-// an exact match.
+// the address (?q=kupe), so coming back finds it; `/` reaches it on a laptop (search-key.ts). When nothing holds what
+// was typed, the server sends what comes close, and the page says so above it, so "pmba" bringing Pumba is never taken
+// for an exact match.
 //
 // Nothing opens on a box yet: a product's own page, Ongeza and archiving come with CAT-4, its photo with CAT-8.
 //
@@ -81,7 +81,8 @@ export function ProductsScreen() {
       {/* Not logged in ("Ingia kwanza"), no network, or the server's own problem. */}
       <ApiErrorAlert error={who.error} />
       {/* Drawn once the server has said who is here: the box reads the address, which the page built ahead of time
-          has none of (tab-in-address.ts), so drawn sooner, the built page and the browser's first draw would differ. */}
+          has none of (tab-in-address.ts), so drawn sooner, the built page and the browser's first draw would
+          differ. */}
       {here ? (
         <>
           <div role="search" className="grid max-w-md gap-2">
@@ -166,8 +167,9 @@ function ProductList({
 
   return (
     <div className="grid gap-4">
-      {/* A failed read shows above the boxes, not in their place: a search that fails keeps those last read, with the
-          reason above them. A first read refused shows the reason alone. */}
+      {/* A failed read shows its reason above the boxes. The same search asked again (the tab back in view) that fails
+          keeps the boxes it read before, under the reason. A new search that fails shows the reason alone: the last
+          search's boxes under it would read as its answer (TanStack keeps a placeholder only while a read waits). */}
       <ApiErrorAlert error={error} />
       {products === undefined ? null : products.length === 0 ? (
         <p>
