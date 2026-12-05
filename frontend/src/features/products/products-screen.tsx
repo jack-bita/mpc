@@ -94,7 +94,9 @@ export function ProductsScreen() {
           </div>
           <ProductList
             products={list.data?.pages.flatMap((page) => page.results)}
-            asked={asked}
+            // The search the boxes on show answer: while a new one goes, the last answer stays (keepPreviousData), and
+            // "Zinazokaribia" above Pumba must name "pmba", which it came close to, never the "pumba" on its way.
+            asked={list.data?.pages[0]?.asked ?? asked}
             close={list.data?.pages[0]?.close ?? false}
             error={list.isFetchNextPageError ? null : list.error}
             moreError={list.isFetchNextPageError ? list.error : null}
@@ -120,7 +122,8 @@ function ProductList({
   showMore,
 }: {
   products: ProductLine[] | undefined;
-  /** The search these products answer, "" for none: what an empty list, or a close one, says it was. */
+  /** The search these products answer, "" for none: what an empty list, or a close one, says it was. Theirs, not the
+   * search on its way. */
   asked: string;
   /** Nothing held the search, and these only come close. */
   close: boolean;

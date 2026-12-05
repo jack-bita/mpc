@@ -204,6 +204,27 @@ describe("Bidhaa", () => {
     expect(await boxes()).toHaveLength(1);
   });
 
+  it("names the search its boxes answer, while a new one is on its way", async () => {
+    // "pmba" came close to Pumba; corrected to "pumba", the server takes its time (a demo waking up). Meanwhile Pumba
+    // still shows, so the line above it must still say "pmba", never "pumba", which Pumba does match.
+    window.history.replaceState(null, "", "/products/?q=pmba");
+    answer("GET", ME, { status: 200, body: SELLER });
+    answer("GET", PRODUCTS_ROUTE, (request) =>
+      new URL(request.url).searchParams.get("q") === "pmba"
+        ? Response.json(productsPage([productLine()], { close: true }))
+        : new Promise<Response>(() => undefined),
+    );
+
+    render(<ProductsScreen />);
+    const closeToPmba = "Hakuna inayolingana na “pmba”. Zinazokaribia:";
+    await screen.findByText(closeToPmba);
+    fireEvent.change(searchBox(), { target: { value: "pumba" } });
+
+    await waitFor(() => expect(searchesAsked()).toContain("pumba"));
+    expect(screen.getByText(closeToPmba)).toBeTruthy();
+    expect(screen.queryByText(/“pumba”/)).toBeNull();
+  });
+
   it("shows more with Onyesha zaidi, and moves the keyboard to the first new box", async () => {
     theShopSells({
       "": productsPage([productLine({ name: "Amitraz" })], {

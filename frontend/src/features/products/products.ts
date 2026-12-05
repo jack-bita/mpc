@@ -14,7 +14,10 @@ import type { components } from "@/api/schema";
 import type { WhoIsHere } from "@/features/people/who-is-here";
 
 export type ProductLine = components["schemas"]["ProductLine"];
-type ProductsAnswer = components["schemas"]["PaginatedProductLineList"];
+/** A page of the server's answer, and the search it answers. */
+type ProductsPage = components["schemas"]["PaginatedProductLineList"] & {
+  asked: string;
+};
 
 /** Bidhaa, the list. */
 export const PRODUCTS_PAGE = "/products/";
@@ -36,12 +39,13 @@ export function mayOpenProducts(me: WhoIsHere): boolean {
 
 /** The products a search finds, a page at a time; every product the person sees for an empty one. Asked once the page
  * knows who is here (`on`). While a new search goes, the last answer stays on the screen (keepPreviousData), so the
- * boxes don't vanish and come back at each pause in the typing. */
+ * boxes don't vanish and come back at each pause in the typing; each page keeps the search it answers (`asked`), so
+ * what the page says about the boxes on show names their search, not the one on its way (CAT-3's review). */
 export function useProducts(asked: string, on: boolean) {
   return useInfiniteQuery({
     queryKey: [...PRODUCTS, "list", asked],
-    queryFn: ({ pageParam }): Promise<ProductsAnswer> =>
-      answerOf(
+    queryFn: async ({ pageParam }): Promise<ProductsPage> => ({
+      ...(await answerOf(
         api.GET("/api/v1/catalog/products/", {
           params: {
             query: {
@@ -50,7 +54,9 @@ export function useProducts(asked: string, on: boolean) {
             },
           },
         }),
-      ),
+      )),
+      asked,
+    }),
     initialPageParam: null as string | null,
     // The next page's address, in full; only its cursor is ours to send back.
     getNextPageParam: (last) =>
