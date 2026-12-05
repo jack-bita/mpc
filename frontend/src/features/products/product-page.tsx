@@ -1,0 +1,186 @@
+// product-page.tsx — one product's own page, opened by a tap on its box's name on Bidhaa, or by Bidhaa mpya's Hifadhi
+// (CAT-4, 03 §5.10), as Jack pictured it (5 Dec 2026):
+//
+//   ←  Pumba ya mahindi
+//      pumba, bran
+//   Taarifa zake
+//     Upande:             Vyakula
+//     Inahesabiwa kwa:    kg
+//     Lebo:               Ng'ombe
+//     Bechi na tarehe:    Hapana
+//     Cheti cha daktari:  Hapana
+//   Vipimo na bei za leo
+//     Mfuko 50 kg   TSh 65,000 · jumla 62,000 · chini 60,000
+//     Kilo          TSh 1,400
+//
+// At /products/view/?id=…, as the app has no [id] pages (ADR-0016): the page around it reads the id from the address.
+// No button yet: Badilisha and Acha kuuza come with CAT-9, which also says on the page when a product is no longer sold.
+// Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
+//
+// An office screen: it asks the server through the store of server answers (rule 5). The server keeps it to the sides
+// the product is sold on: one sold on no side the person sees is "not found", said as any refusal is.
+//
+// "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
+"use client";
+
+import { type ReactNode, useId } from "react";
+import { useTranslations } from "use-intl";
+
+import { ApiErrorAlert } from "@/components/api-error-alert";
+import { Card, CardContent } from "@/components/design/card";
+import { PageHeader } from "@/components/design/page-header";
+import { CardHeading } from "@/features/workers/card-heading";
+import { useWhoIsHere } from "@/features/people/who-is-here";
+import { Decimal } from "@/lib/decimal";
+import { formatAmount, formatMoney } from "@/lib/format";
+
+import { type Product, PRODUCTS_PAGE, useProduct } from "./products";
+
+/** The four units a product is counted in (02 §6), by their codes: their words come from the books (ADR-0040). */
+export const UNIT_CODES = ["kg", "L", "pcs", "m"] as const;
+type UnitCode = (typeof UNIT_CODES)[number];
+
+export function ProductScreen({ id }: { id: string | null }) {
+  const t = useTranslations("products");
+  // The PIN login's book, for its "Subiri kidogo…", which the office says the same way.
+  const loginWords = useTranslations("login");
+  const who = useWhoIsHere();
+  const answer = useProduct(id);
+  const waiting = who.isPending || (id !== null && answer.isPending);
+  const product = answer.data;
+
+  return (
+    <div className="grid max-w-2xl gap-6">
+      {/* Its name as the title once the server says it, and the words customers say under it, in grey, as on its box;
+          until then, what the page is. */}
+      <PageHeader
+        title={product === undefined ? t("title") : product.name}
+        intro={
+          product === undefined || product.other_names.length === 0
+            ? undefined
+            : product.other_names.join(", ")
+        }
+        fallback={PRODUCTS_PAGE}
+      />
+      <p role="status" className={waiting ? "text-lg" : "sr-only"}>
+        {waiting ? loginWords("waiting") : null}
+      </p>
+      {/* An address with no id names none: the page says so, and asks nothing. */}
+      {id === null ? <p>{t("page.none")}</p> : null}
+      {/* Not logged in, no network, the server's own problem; or "not found": another shop's, or sold on no side the
+          person sees. A refresh that fails keeps what was last read, with the reason above it. */}
+      <ApiErrorAlert error={who.error} />
+      <ApiErrorAlert error={answer.error} />
+      {who.data && product && !answer.isPending ? (
+        <>
+          <Details product={product} />
+          <Units product={product} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** Taarifa zake: what the product is, as label and value pairs, which a screen reader reads as pairs. */
+function Details({ product }: { product: Product }) {
+  const t = useTranslations("products");
+  const titleId = useId();
+  const yesOrNo = (yes: boolean) => (yes ? t("page.yes") : t("page.no"));
+  return (
+    <Card>
+      <CardContent>
+        <section aria-labelledby={titleId} className="grid gap-4">
+          <CardHeading id={titleId} title={t("page.details")} />
+          <dl className="grid gap-4">
+            {/* The sides it is sold on that the person sees, as the shop names them, as on its box. */}
+            <Pair label={t("page.sides")}>
+              {product.sides.map((side) => side.name).join(", ")}
+            </Pair>
+            <Pair label={t("page.baseUnit")}>
+              {t(`units.${product.base_unit as UnitCode}`)}
+            </Pair>
+            {/* Its tags, by group, then by name, as the server sends them; none yet said in a word. */}
+            <Pair label={t("page.tags")}>
+              {product.tags.length === 0
+                ? t("page.noTags")
+                : product.tags.map((tag) => tag.name).join(", ")}
+            </Pair>
+            <Pair label={t("page.batches")}>
+              {yesOrNo(product.tracks_batches)}
+            </Pair>
+            <Pair label={t("page.prescription")}>
+              {yesOrNo(product.prescription_only)}
+            </Pair>
+          </dl>
+        </section>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Vipimo na bei za leo: each way it is sold, the counter's first pick first, with today's three prices. */
+function Units({ product }: { product: Product }) {
+  const t = useTranslations("products");
+  const titleId = useId();
+  return (
+    <Card>
+      <CardContent>
+        <section aria-labelledby={titleId} className="grid gap-4">
+          <CardHeading id={titleId} title={t("page.units")} />
+          {/* A list, so a screen reader says how many there are. role="list" written out, as on Bidhaa: Safari with
+              VoiceOver stops calling a <ul> a list once its bullets are styled away. */}
+          <ul role="list" className="grid gap-3">
+            {product.units.map((unit) => (
+              <li key={unit.id} className="grid gap-1 sm:grid-cols-[12rem_1fr]">
+                <span className="font-semibold">{unit.name}</span>
+                <span>
+                  {unit.retail === null ? (
+                    // A unit with no price today, as one priced from a later day (CAT-5): the counter can't sell it.
+                    <span className="text-muted-foreground">
+                      {t("noPrice")}
+                    </span>
+                  ) : (
+                    <Prices
+                      retail={unit.retail}
+                      jumla={unit.jumla}
+                      floor={unit.floor}
+                    />
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** "TSh 65,000 · jumla 62,000 · chini 60,000": jumla and the floor only when the shop set them (CAT-2). Whole
+ * shillings, as every price is (formatMoney refuses cents, loudly). */
+function Prices({
+  retail,
+  jumla,
+  floor,
+}: {
+  retail: string;
+  jumla: string | null;
+  floor: string | null;
+}) {
+  const t = useTranslations("products");
+  const parts = [formatMoney(new Decimal(retail))];
+  if (jumla !== null)
+    parts.push(t("page.jumla", { amount: formatAmount(new Decimal(jumla)) }));
+  if (floor !== null)
+    parts.push(t("page.floor", { amount: formatAmount(new Decimal(floor)) }));
+  return <>{parts.join(" · ")}</>;
+}
+
+function Pair({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold">{children}</dd>
+    </div>
+  );
+}

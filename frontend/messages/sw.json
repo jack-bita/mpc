@@ -1344,7 +1344,28 @@
       "found": "Hakuna bidhaa inayolingana na “{typed}”."
     },
     "close": "Hakuna inayolingana na “{typed}”. Zinazokaribia:",
-    "more": "Onyesha zaidi"
+    "more": "Onyesha zaidi",
+    "page": {
+      "none": "Hakuna bidhaa iliyochaguliwa.",
+      "details": "Taarifa zake",
+      "sides": "Upande",
+      "baseUnit": "Inahesabiwa kwa",
+      "tags": "Lebo",
+      "noTags": "Hakuna",
+      "batches": "Bechi na tarehe",
+      "prescription": "Cheti cha daktari",
+      "yes": "Ndiyo",
+      "no": "Hapana",
+      "units": "Vipimo na bei za leo",
+      "jumla": "jumla {amount}",
+      "floor": "chini {amount}"
+    },
+    "units": {
+      "kg": "kg",
+      "L": "lita",
+      "pcs": "kipande",
+      "m": "mita"
+    }
   },
   "needsAttention": {
     "title": "Kumbukumbu zilizokataliwa na seva",

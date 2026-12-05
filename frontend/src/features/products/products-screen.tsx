@@ -8,7 +8,8 @@
 // was typed, the server sends what comes close, and the page says so above it, so "pmba" bringing Pumba is never taken
 // for an exact match.
 //
-// Nothing opens on a box yet: a product's own page, Ongeza and archiving come with CAT-4, its photo with CAT-8.
+// A box's name opens the product's own page (product-page.tsx, CAT-4). Ongeza comes with Bidhaa mpya (CAT-4),
+// archiving with CAT-9, a photo with CAT-8.
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The server keeps the products to the sides the person works on.
@@ -30,6 +31,7 @@ import {
 } from "@/components/design/card";
 import { Input } from "@/components/design/input";
 import { PageHeader } from "@/components/design/page-header";
+import { TextLink } from "@/components/design/text-link";
 import { useSlashToSearch } from "@/components/search-key";
 import { useWordInAddress } from "@/components/tab-in-address";
 import { useSettled } from "@/components/use-settled";
@@ -39,6 +41,7 @@ import { formatMoney } from "@/lib/format";
 
 import {
   type ProductLine,
+  productPage,
   SEARCH_MOST,
   SEARCH_PARAM,
   useProducts,
@@ -225,7 +228,9 @@ function ProductBox({ product }: { product: ProductLine }) {
           {/* A heading, so a screen reader can go box by box; reached from code only (tabIndex -1), as Onyesha zaidi
               moves the keyboard to the first new one. */}
           <h2 tabIndex={-1} className="outline-none">
-            {product.name}
+            {/* The name opens its own page (CAT-4): a link, as a worker's name on Wafanyakazi is, so the move stays
+                in the app and the page's arrow comes back here, to the same search. */}
+            <TextLink href={productPage(product.id)}>{product.name}</TextLink>
           </h2>
         </CardTitle>
         {/* The words customers say, in the pale grey. A comma between, as the shop types them and Jack's picture shows,

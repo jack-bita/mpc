@@ -89,6 +89,21 @@ describe("Bidhaa", () => {
     expect(lick!.textContent).toContain("jiwe la chumvi, mineral lick");
   });
 
+  it("opens a product's own page from its name", async () => {
+    // A link, not a button: the move stays in the app, and the page's arrow comes back to this search (CAT-4).
+    const pumba = productLine();
+    theShopSells({ "": productsPage([pumba]) });
+
+    render(<ProductsScreen />);
+
+    const [box] = await boxes();
+    const name = within(box!).getByRole("link", { name: "Pumba ya mahindi" });
+    // The slash before "?" as the built app writes it (trailingSlash); Next.js's link in a test leaves it out.
+    expect(name.getAttribute("href")).toMatch(
+      new RegExp(`^/products/view/?\\?id=${pumba.id}$`),
+    );
+  });
+
   it("says when a product has no price yet, or nothing to sell by", async () => {
     theShopSells({
       "": productsPage([

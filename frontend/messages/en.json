@@ -1344,7 +1344,28 @@
       "found": "No product matches “{typed}”."
     },
     "close": "Nothing matches “{typed}”. These come close:",
-    "more": "Show more"
+    "more": "Show more",
+    "page": {
+      "none": "No product chosen.",
+      "details": "Its details",
+      "sides": "Sides",
+      "baseUnit": "Counted in",
+      "tags": "Tags",
+      "noTags": "None",
+      "batches": "Batches and expiry dates",
+      "prescription": "Prescription only",
+      "yes": "Yes",
+      "no": "No",
+      "units": "Selling units and today's prices",
+      "jumla": "wholesale {amount}",
+      "floor": "lowest {amount}"
+    },
+    "units": {
+      "kg": "kg",
+      "L": "litres",
+      "pcs": "pieces",
+      "m": "metres"
+    }
   },
   "needsAttention": {
     "title": "Records the server refused",
