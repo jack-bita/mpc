@@ -67,6 +67,18 @@ def test_active_name_unique_whatever_the_case(shop_a: Shop, product_of: Callable
             Product.objects.create(shop=shop_a, name="PUMBA", base_unit_id="kg")
 
 
+def test_a_taken_name_is_said_beside_the_name(shop_a: Shop, product_of: Callable[..., Product]) -> None:
+    # The rule reads the name in small letters, an expression, which Django would say for the whole row; the form shows
+    # it beside the name's box instead, as add_product says it when two adds race past the check (CAT-4).
+    product_of("Pumba")
+
+    with shop_context(shop_a), pytest.raises(ValidationError) as refused:
+        Product(shop=shop_a, name="PUMBA", base_unit_id="kg").full_clean()
+    assert {field: [error.code for error in errors] for field, errors in refused.value.error_dict.items()} == {
+        "name": ["product.name_taken"]
+    }
+
+
 def test_archived_product_frees_its_name(shop_a: Shop, shop_b: Shop, product_of: Callable[..., Product]) -> None:
     # An archived product frees its name, as a shop may stop one brand and start another under the old name; another
     # shop has a "Pumba" of its own.
