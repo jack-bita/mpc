@@ -2,7 +2,8 @@
 
 Thin: they describe fields and check their shape. The products are found and read by the selectors
 (apps/catalog/selectors.py). The list takes a search (ProductsQuery) and answers a box per product
-(ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4).
+(ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4). One
+product as its own page shows it (ProductSerializer, CAT-4).
 """
 
 from typing import Any
@@ -47,3 +48,45 @@ class TagSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField()
     group = serializers.CharField(help_text="animal, use, brand or type.")
     name = serializers.CharField()
+
+
+class SideSeenSerializer(serializers.Serializer[Any]):
+    # A side the product is sold on that the person sees (SideSeen).
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+
+
+class UnitTodaySerializer(serializers.Serializer[Any]):
+    # One active kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
+    # (ADR-0024): the size with three decimals, as a quantity is kept, the money whole shillings (CAT-2).
+    id = serializers.UUIDField()
+    name = serializers.CharField(help_text='The counter\'s label: "Mfuko 50 kg".')
+    word_one = serializers.CharField(help_text='Its word for one: "mfuko".')
+    word_many = serializers.CharField(help_text='Its word for many: "mifuko".')
+    factor = serializers.DecimalField(max_digits=14, decimal_places=3, help_text="Base units in one: 50 kg in a bag.")
+    is_weighed = serializers.BooleanField(help_text="Sold by the scale, with decimals: a kilo.")
+    is_default = serializers.BooleanField(help_text="The counter's first pick.")
+    retail = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="Today's retail price; none while none has started."
+    )
+    jumla = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="Today's jumla price; none: no jumla price."
+    )
+    floor = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="Today's lowest price; none: no bargaining."
+    )
+
+
+class ProductSerializer(serializers.Serializer[Any]):
+    # One product as its own page shows it (ProductInFull, CAT-4). Never a buying price (02 §17).
+    id = serializers.UUIDField()
+    version = serializers.IntegerField(help_text="What an edit sends back (02 §1).")
+    name = serializers.CharField()
+    other_names = serializers.ListField(child=serializers.CharField(), help_text="The words customers say for it.")
+    base_unit = serializers.CharField(help_text="What its stock is counted in: kg, L, pcs or m.")
+    tracks_batches = serializers.BooleanField(help_text="Kept by batch, with an expiry date (drugs).")
+    prescription_only = serializers.BooleanField(help_text="Sold only on a vet's or a doctor's paper.")
+    status = serializers.CharField(help_text="active or archived.")
+    sides = SideSeenSerializer(many=True, help_text="The sides it is sold on that the person sees.")
+    tags = TagSerializer(many=True)
+    units = UnitTodaySerializer(many=True, help_text="Its active kipimo, the default first.")

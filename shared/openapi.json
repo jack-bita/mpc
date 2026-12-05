@@ -623,6 +623,53 @@
                 }
             }
         },
+        "/api/v1/catalog/products/{id}/": {
+            "get": {
+                "operationId": "catalog_products_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/catalog/tags/": {
             "get": {
                 "operationId": "catalog_tags_list",
@@ -7596,6 +7643,78 @@
                     "staff"
                 ]
             },
+            "Product": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "description": "What an edit sends back (02 §1)."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "other_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The words customers say for it."
+                    },
+                    "base_unit": {
+                        "type": "string",
+                        "description": "What its stock is counted in: kg, L, pcs or m."
+                    },
+                    "tracks_batches": {
+                        "type": "boolean",
+                        "description": "Kept by batch, with an expiry date (drugs)."
+                    },
+                    "prescription_only": {
+                        "type": "boolean",
+                        "description": "Sold only on a vet's or a doctor's paper."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "active or archived."
+                    },
+                    "sides": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SideSeen"
+                        },
+                        "description": "The sides it is sold on that the person sees."
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Tag"
+                        }
+                    },
+                    "units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UnitToday"
+                        },
+                        "description": "Its active kipimo, the default first."
+                    }
+                },
+                "required": [
+                    "base_unit",
+                    "id",
+                    "name",
+                    "other_names",
+                    "prescription_only",
+                    "sides",
+                    "status",
+                    "tags",
+                    "tracks_batches",
+                    "units",
+                    "version"
+                ]
+            },
             "ProductLine": {
                 "type": "object",
                 "properties": {
@@ -8631,6 +8750,22 @@
                     "sale_flow"
                 ]
             },
+            "SideSeen": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
             "Staff": {
                 "type": "object",
                 "properties": {
@@ -9215,6 +9350,74 @@
                     "quiet_laptops",
                     "still_clocked_in",
                     "waiting"
+                ]
+            },
+            "UnitToday": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The counter's label: \"Mfuko 50 kg\"."
+                    },
+                    "word_one": {
+                        "type": "string",
+                        "description": "Its word for one: \"mfuko\"."
+                    },
+                    "word_many": {
+                        "type": "string",
+                        "description": "Its word for many: \"mifuko\"."
+                    },
+                    "factor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "description": "Base units in one: 50 kg in a bag."
+                    },
+                    "is_weighed": {
+                        "type": "boolean",
+                        "description": "Sold by the scale, with decimals: a kilo."
+                    },
+                    "is_default": {
+                        "type": "boolean",
+                        "description": "The counter's first pick."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Today's retail price; none while none has started."
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Today's jumla price; none: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Today's lowest price; none: no bargaining."
+                    }
+                },
+                "required": [
+                    "factor",
+                    "floor",
+                    "id",
+                    "is_default",
+                    "is_weighed",
+                    "jumla",
+                    "name",
+                    "retail",
+                    "word_many",
+                    "word_one"
                 ]
             },
             "VoidAdvanceRequest": {

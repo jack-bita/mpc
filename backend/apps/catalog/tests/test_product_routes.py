@@ -31,14 +31,16 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from apps.catalog.api.pagination import ProductPage
-from apps.catalog.models import Product, ProductSide, SellingUnit, Tag, TagGroup
+from apps.catalog.models import Product, ProductSide, SellingUnit, SellingUnitStatus, Tag, TagGroup
 from apps.catalog.services import (
     StartingSide,
     add_product,
     add_selling_unit,
     add_tag,
     archive_product,
+    change_product,
     change_product_side,
+    change_selling_unit,
     set_cost,
     set_price,
 )
@@ -339,5 +341,155 @@ def test_the_list_costs_the_same_queries_for_many(shop_a: Shop, side_a: Side, fo
     for_one = queries()
     for number in range(1, 11):
         priced(unit(product(shop_a, f"Bidhaa {number}", side_a, foods), "Kipande"), "1000")
+
+    assert queries() == for_one
+
+
+# --- A product's own page (CAT-4): GET /api/v1/catalog/products/{id}/
+
+
+def page(client: APIClient, name: str, *, shop: Shop) -> Any:
+    # The page of the product named, asked by its id, as a tap on its box asks.
+    with shop_context(shop):
+        product_id = Product.objects.get(name=name).pk
+    return client.get(f"{PRODUCTS}{product_id}/")
+
+
+def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMember) -> None:
+    # Pumba as its page shows it: its words, its side, its tags, and each kipimo with today's prices, the default first.
+    # Its version, which CAT-9's Badilisha sends back. Money and sizes as strings (ADR-0024).
+    with shop_context(stock):
+        ngombe = add_tag(stock, tag_id=uuid.uuid7(), group=TagGroup.ANIMAL, name="Ng'ombe", by=None)
+        pumba = Product.objects.get(name=PUMBA)
+        bag = SellingUnit.objects.get(name="Mfuko 50 kg")
+        change_product(
+            pumba,
+            version=pumba.version,
+            name=PUMBA,
+            other_names=["bran"],
+            base_unit="kg",
+            barcodes=[],
+            tracks_batches=False,
+            prescription_only=False,
+            tags=[ngombe],
+            by=None,
+        )
+        set_price(
+            bag,
+            price_id=uuid.uuid7(),
+            retail=Decimal(65000),
+            jumla=Decimal(62000),
+            floor=Decimal(60000),
+            effective_from=shop_today(stock),
+            by=None,
+        )
+        pumba.refresh_from_db()
+
+    answer = page(client_for(baba), PUMBA, shop=stock)
+
+    assert answer.status_code == 200, answer.json()
+    found = answer.json()
+    assert {key: found[key] for key in found if key not in {"sides", "tags", "units"}} == {
+        "id": str(pumba.pk),
+        "version": pumba.version,
+        "name": PUMBA,
+        "other_names": ["bran"],
+        "base_unit": "kg",
+        "tracks_batches": False,
+        "prescription_only": False,
+        "status": "active",
+    }
+    assert [side["name"] for side in found["sides"]] == ["Vyakula"]
+    assert found["tags"] == [{"id": str(ngombe.pk), "group": "animal", "name": "Ng'ombe"}]
+    assert [
+        (unit["name"], unit["factor"], unit["is_default"], unit["retail"], unit["jumla"], unit["floor"])
+        for unit in found["units"]
+    ] == [
+        ("Mfuko 50 kg", "50.000", True, "65000.00", "62000.00", "60000.00"),
+        ("Kilo", "1.000", False, "1400.00", None, None),
+    ]
+    assert set(found["units"][0]) == {
+        "id",
+        "name",
+        "word_one",
+        "word_many",
+        "factor",
+        "is_weighed",
+        "is_default",
+        "retail",
+        "jumla",
+        "floor",
+    }
+
+
+def test_a_page_keeps_to_the_sides_a_person_sees(stock: Shop, asha: StaffMember, baraka: StaffMember) -> None:
+    # A Dawa-only product is not found for a Vyakula seller, as if it were not there (03 §5.4), and a Vyakula one for a
+    # Dawa seller; the lick both sides sell is found by both, naming only the side each sees (PPL-5).
+    assert page(client_for(baraka), AMITRAZ, shop=stock).status_code == 404
+    assert page(client_for(asha), PUMBA, shop=stock).status_code == 404
+    assert [side["name"] for side in page(client_for(asha), LICK, shop=stock).json()["sides"]] == ["Dawa"]
+    assert [side["name"] for side in page(client_for(baraka), LICK, shop=stock).json()["sides"]] == ["Vyakula"]
+
+
+def test_a_page_shows_active_kipimo_and_todays_prices_only(stock: Shop, side_a: Side, baba: StaffMember) -> None:
+    # The kilo archived leaves the page; the bag's price from tomorrow waits for its day; a kipimo with no price yet
+    # shows none.
+    with shop_context(stock):
+        bag = SellingUnit.objects.get(name="Mfuko 50 kg")
+        kilo = SellingUnit.objects.get(name="Kilo")
+        change_selling_unit(
+            kilo,
+            version=kilo.version,
+            name=kilo.name,
+            word_one=kilo.word_one,
+            word_many=kilo.word_many,
+            is_weighed=kilo.is_weighed,
+            barcode=kilo.barcode,
+            status=SellingUnitStatus.ARCHIVED,
+            by=None,
+        )
+    priced(bag, "70000", starts=shop_today(stock) + dt.timedelta(days=1))
+    unit(product(stock, "Pumba ya ngano", side_a), "Mfuko 25 kg", "25")
+
+    units = page(client_for(baba), PUMBA, shop=stock).json()["units"]
+    assert [(unit["name"], unit["retail"]) for unit in units] == [("Mfuko 50 kg", "65000.00")]
+    assert page(client_for(baba), "Pumba ya ngano", shop=stock).json()["units"][0]["retail"] is None
+
+
+def test_a_page_never_holds_a_buying_price(stock: Shop, baba: StaffMember) -> None:
+    # The owner holds cost.view, and still the page carries no buying price: it is CAT-5's, behind its own key.
+    with shop_context(stock):
+        pumba = Product.objects.get(name=PUMBA)
+        set_cost(pumba, cost_id=uuid.uuid7(), cost=Decimal("1137"), effective_from=shop_today(stock), by=None)
+    assert "1137" not in page(client_for(baba), PUMBA, shop=stock).content.decode()
+
+
+def test_a_suspended_person_finds_no_page(stock: Shop, asha: StaffMember) -> None:
+    with shop_context(stock):
+        suspend(asha, by=None, reason="Hakuja kazini siku 3")
+    assert page(client_for(asha), AMITRAZ, shop=stock).status_code == 404
+
+
+def test_another_shops_product_is_not_found(stock: Shop, staff_b: StaffMember, give_role: GiveRole) -> None:
+    # Shop B's owner, asking for shop A's Pumba by its id: not found, as an id no shop has (03 §5.4).
+    give_role(staff_b, RoleTemplate.OWNER, None)
+    assert page(client_for(staff_b), PUMBA, shop=stock).status_code == 404
+
+
+def test_a_page_costs_the_same_queries_for_many_kipimo(
+    shop_a: Shop, side_a: Side, foods: Side, baba: StaffMember
+) -> None:
+    # A few queries for the product, its sides, its tags, its units and their prices, never one per kipimo.
+    item = product(shop_a, "Chumvi", side_a, foods)
+    priced(unit(item, "Kipimo 0"), "1000")
+
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as asked:
+            assert client_for(baba).get(f"{PRODUCTS}{item.pk}/").status_code == 200
+        return len(asked)
+
+    for_one = queries()
+    for number in range(1, 6):
+        priced(unit(item, f"Kipimo {number}", str(number + 1)), "1000")
 
     assert queries() == for_one

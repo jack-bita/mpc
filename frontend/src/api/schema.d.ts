@@ -244,6 +244,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalog_products_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/tags/": {
         parameters: {
             query?: never;
@@ -2552,6 +2568,28 @@ export interface components {
             staff: string;
             pin: string;
         };
+        Product: {
+            /** Format: uuid */
+            id: string;
+            /** @description What an edit sends back (02 §1). */
+            version: number;
+            name: string;
+            /** @description The words customers say for it. */
+            other_names: string[];
+            /** @description What its stock is counted in: kg, L, pcs or m. */
+            base_unit: string;
+            /** @description Kept by batch, with an expiry date (drugs). */
+            tracks_batches: boolean;
+            /** @description Sold only on a vet's or a doctor's paper. */
+            prescription_only: boolean;
+            /** @description active or archived. */
+            status: string;
+            /** @description The sides it is sold on that the person sees. */
+            sides: components["schemas"]["SideSeen"][];
+            tags: components["schemas"]["Tag"][];
+            /** @description Its active kipimo, the default first. */
+            units: components["schemas"]["UnitToday"][];
+        };
         ProductLine: {
             /** Format: uuid */
             id: string;
@@ -2921,6 +2959,11 @@ export interface components {
             readonly is_live: boolean;
             readonly band: components["schemas"]["SideBandEnum"];
         };
+        SideSeen: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         Staff: {
             /** Format: uuid */
             readonly id: string;
@@ -3079,6 +3122,40 @@ export interface components {
             quiet_laptops: components["schemas"]["QuietLaptop"][];
             /** @description A warning: who came with no daily pay, by nickname. */
             came_unpaid: string[];
+        };
+        UnitToday: {
+            /** Format: uuid */
+            id: string;
+            /** @description The counter's label: "Mfuko 50 kg". */
+            name: string;
+            /** @description Its word for one: "mfuko". */
+            word_one: string;
+            /** @description Its word for many: "mifuko". */
+            word_many: string;
+            /**
+             * Format: decimal
+             * @description Base units in one: 50 kg in a bag.
+             */
+            factor: string;
+            /** @description Sold by the scale, with decimals: a kilo. */
+            is_weighed: boolean;
+            /** @description The counter's first pick. */
+            is_default: boolean;
+            /**
+             * Format: decimal
+             * @description Today's retail price; none while none has started.
+             */
+            retail: string | null;
+            /**
+             * Format: decimal
+             * @description Today's jumla price; none: no jumla price.
+             */
+            jumla: string | null;
+            /**
+             * Format: decimal
+             * @description Today's lowest price; none: no bargaining.
+             */
+            floor: string | null;
         };
         VoidAdvanceRequest: {
             reason: string;
@@ -3678,6 +3755,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedProductLineList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
                 };
             };
             default: {
