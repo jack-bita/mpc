@@ -12,8 +12,9 @@ posting copies it as the system (SALE-2), and CAT-5's page shows it to whoever h
 products_found(rows, typed): the products a typed text finds, by name, other names and tags, in two passes (CAT-3, 03
 §5.14): what holds the text, and only when nothing does, what comes close. The office's list (Bidhaa) reads it.
 
-products_sold_on(rows, sides) and product_lines(products, sides, today): the office's list of products (Bidhaa, CAT-3):
-the products sold on a side the person sees, and each as a box shows it, its sides, its default unit and today's price.
+products_sold_on(rows, sides), on_the_list(rows) and product_lines(products, sides, today): the office's list of
+products (Bidhaa, CAT-3): the products sold on a side the person sees, the active ones among them, and each as a box
+shows it, its sides, its default unit and today's price.
 """
 
 import datetime as dt
@@ -26,7 +27,7 @@ from decimal import Decimal
 from django.contrib.postgres.search import TrigramWordSimilarity
 from django.db.models import Q, QuerySet, Value
 
-from apps.catalog.models import Price, Product, ProductCost, ProductSide, ProductTag, SellingUnit, Tag
+from apps.catalog.models import Price, Product, ProductCost, ProductSide, ProductStatus, ProductTag, SellingUnit, Tag
 from apps.catalog.permissions import require_on_every_side
 from apps.core.permissions import Permission
 from apps.core.search import Fold, SearchWords
@@ -142,6 +143,12 @@ def products_sold_on(rows: QuerySet[Product], sides: Collection[uuid.UUID] | Non
     if sides is not None:
         sold = sold.filter(side_id__in=sides)
     return rows.filter(pk__in=sold.values_list("product_id", flat=True))
+
+
+def on_the_list(rows: QuerySet[Product]) -> QuerySet[Product]:
+    """The products among `rows` that Bidhaa lists: the active ones. An archived product leaves the lists and every
+    side's counter, and keeps its history (02 §6); CAT-4 shows them in a list of their own, with bring-back."""
+    return rows.filter(status=ProductStatus.ACTIVE)
 
 
 @dataclass(frozen=True)

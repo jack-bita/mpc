@@ -15,8 +15,8 @@ from rest_framework.response import Response
 
 from apps.catalog.api.pagination import ProductPage
 from apps.catalog.api.serializers import ProductLineSerializer, ProductsQuery
-from apps.catalog.models import Product, ProductStatus
-from apps.catalog.selectors import product_lines, products_found, products_sold_on
+from apps.catalog.models import Product
+from apps.catalog.selectors import on_the_list, product_lines, products_found, products_sold_on
 from apps.core.api.base import SEES_THE_SIDE, ShopViewSet
 from apps.shops.models import Shop
 from apps.shops.selectors import shop_today
@@ -44,9 +44,7 @@ class ProductViewSet(ShopViewSet[Product]):
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         query = ProductsQuery(data=request.query_params)
         query.is_valid(raise_exception=True)
-        # The active products: an archived one leaves the list (CAT-4 shows them, with bring-back).
-        active = self.get_queryset().filter(status=ProductStatus.ACTIVE)
-        found = products_found(active, query.validated_data.get("q", ""))
+        found = products_found(on_the_list(self.get_queryset()), query.validated_data.get("q", ""))
         # cast: the page class named above; DRF types its paginator as any page's, and a page that may be no page.
         pages = cast(ProductPage, self.paginator)
         pages.close = found.close
