@@ -67,6 +67,9 @@ export function ProductsScreen() {
   // Until the first answer: "Subiri kidogo…", never a title with nothing under it. The line is on the page from the
   // start and only its words change, as one that comes with its words in it often goes unsaid (offline-banner.tsx).
   const isWaiting = who.isPending || (here && list.isPending);
+  // A new search on its way, the last answer's boxes still showing (keepPreviousData): said, or a slow answer, as on a
+  // demo waking up, looks like no answer, and a screen reader hears nothing change.
+  const searching = list.isPlaceholderData && list.isFetching;
 
   return (
     // Wide enough for three boxes side by side on a laptop.
@@ -81,7 +84,7 @@ export function ProductsScreen() {
           has none of (tab-in-address.ts), so drawn sooner, the built page and the browser's first draw would differ. */}
       {here ? (
         <>
-          <div role="search" className="max-w-md">
+          <div role="search" className="grid max-w-md gap-2">
             <Input
               ref={box}
               type="search"
@@ -91,6 +94,13 @@ export function ProductsScreen() {
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
             />
+            {/* On the page from the start, only its words change, as "Subiri kidogo…" above. */}
+            <p
+              role="status"
+              className={searching ? "text-muted-foreground" : "sr-only"}
+            >
+              {searching ? t("searching") : null}
+            </p>
           </div>
           <ProductList
             products={list.data?.pages.flatMap((page) => page.results)}

@@ -225,6 +225,34 @@ describe("Bidhaa", () => {
     expect(screen.queryByText(/“pumba”/)).toBeNull();
   });
 
+  it("says it is searching while a new search is on its way, and stops once it comes", async () => {
+    // The last answer's boxes stay meanwhile; without a word, a slow answer would look like no answer.
+    let answerKupe: (response: Response) => void = () => undefined;
+    answer("GET", ME, { status: 200, body: SELLER });
+    answer("GET", PRODUCTS_ROUTE, (request) =>
+      new URL(request.url).searchParams.get("q") === "kupe"
+        ? new Promise<Response>((resolve) => {
+            answerKupe = resolve;
+          })
+        : Response.json(productsPage([productLine()])),
+    );
+
+    render(<ProductsScreen />);
+    await boxes();
+    expect(screen.queryByText("Inatafuta…")).toBeNull();
+    fireEvent.change(searchBox(), { target: { value: "kupe" } });
+
+    const searching = await screen.findByText("Inatafuta…");
+    expect(searching.getAttribute("role")).toBe("status");
+    answerKupe(
+      Response.json(
+        productsPage([productLine({ name: "Amitraz 12.5% 100 ml" })]),
+      ),
+    );
+    await screen.findByRole("heading", { name: "Amitraz 12.5% 100 ml" });
+    expect(screen.queryByText("Inatafuta…")).toBeNull();
+  });
+
   it("shows more with Onyesha zaidi, and moves the keyboard to the first new box", async () => {
     theShopSells({
       "": productsPage([productLine({ name: "Amitraz" })], {

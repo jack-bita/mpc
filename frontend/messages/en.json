@@ -1337,6 +1337,7 @@
     "title": "Products",
     "intro": "What the shop sells, with today's prices.",
     "search": "Search products",
+    "searching": "Searching…",
     "noPrice": "No price yet",
     "none": {
       "all": "No products yet.",
