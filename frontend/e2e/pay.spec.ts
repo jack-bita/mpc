@@ -96,7 +96,13 @@ test("Meneja reads the month's pay on the demo, line by line", async ({
         .locator("p")
         .filter({ hasText: PAY.totalOfAll })
         .innerText();
-      expect(amount(all)).toBe(asha + baraka + meneja);
+      // The total of all is what is handed out: a worker who owes, an advance bigger than their pay so far, counts as 0,
+      // as nobody is handed less than nothing, and the debt goes to the next month (cash_to_pay, WAGE-3). On a month's
+      // first days the seed's newest advance does that to Baraka, so his own line shows "-3,000".
+      const handedOut = (total: number) => Math.max(total, 0);
+      expect(amount(all)).toBe(
+        handedOut(asha) + handedOut(baraka) + handedOut(meneja),
+      );
       return { asha, meneja };
     });
 
