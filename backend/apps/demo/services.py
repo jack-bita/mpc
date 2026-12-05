@@ -13,7 +13,9 @@ add a worker, then suspend him or mark him left; the people the seed made stay a
 apps/people/services.py), so no visitor takes Asha or Baraka off another visitor's PIN tiles. The shop starts with
 attendance switched on and two made-up fines (DEMO_RULES, ATT-2), closed on the next three public holidays
 (PUBLIC_HOLIDAYS, ATT-8), and each of its people paid a made-up daily rate from their first day (DemoPerson.daily_rate,
-WAGE-1), which a visitor sees on Meneja's Wafanyakazi and can't change, as the seed's people stay as made.
+WAGE-1), which a visitor sees on Meneja's Wafanyakazi and can't change, as the seed's people stay as made. And what it
+sells (CAT-3): two dozen made-up products on both sides, tagged, each with its units and today's prices, so Bidhaa has
+boxes to show and a search to try (apps/demo/products.py).
 
 And the days before today, from the 1st of last month (DATA-8, DATA-2): the demo is made again every morning, and the
 book keeps only days that are over (ATT-10), so Mahudhurio ya mwezi (ATT-5) would list nobody; and a month's pay is
@@ -71,9 +73,9 @@ Once a day, not on every start (DATA-1's plan, 8 Nov 2026): the free demo sleeps
 and every wake-up runs its start again. A visitor back from a break should find the PIN screen with their work still
 there (the idle lock, UI-4), so a start keeps a demo shop made today, in the shop's own time, and makes it again only
 when it was made on an earlier day, or lacks a rule, a closure, a person's extra key or rate, the taps, the meal money
-or the advances of the days before today, or the flags this seed sets, as a demo an older seed made that morning does on
-a deploy's day (ATT-2, ATT-8, #275, WAGE-1, DATA-8, WAGE-7, WAGE-8, CTRL-4). `fresh=True` makes it again whatever its
-day.
+or the advances of the days before today, or the flags this seed sets, or its products, as a demo an older seed made
+that morning does on a deploy's day (ATT-2, ATT-8, #275, WAGE-1, DATA-8, WAGE-7, WAGE-8, CTRL-4, CAT-3). `fresh=True`
+makes it again whatever its day.
 
 Made through the services, as a real shop is set up (set_up_shop, add_staff, assign_role, set_pin), never by writing
 rows: the demo can't hold anything a real shop couldn't, and a service that changes its rules changes the demo too.
@@ -112,6 +114,7 @@ from apps.core.changes import recording_changes
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, LATE_FINE, SECOND_FINE, SettingKey
 from apps.core.tenancy import shop_context
+from apps.demo.products import holds_its_products, stock_the_shop
 from apps.people.models import Device, PermissionGrant, Role, StaffMember, User
 from apps.people.services import (
     add_staff,
@@ -397,6 +400,7 @@ def seed_demo(*, fresh: bool = False) -> Seeded:
         and _holds_its_meals(shop)
         and _holds_its_advances(shop)
         and _holds_its_flags(shop)
+        and holds_its_products(shop)
     ):
         return Seeded.KEPT
     try:
@@ -648,6 +652,9 @@ def _the_shop_and_its_people(shop_id: uuid.UUID) -> tuple[Shop, dict[str, StaffM
             if person.daily_rate is not None:
                 set_pay_rate(staff, daily_rate=Decimal(person.daily_rate), effective_from=staff.started_on, by=None)
             people[person.display_name] = staff
+        # What the shop sells (CAT-3, apps/demo/products.py): its tags, products, units and today's prices, as the
+        # system, so Bidhaa has boxes to show. In this block, so each gets its line for the laptops (CAT-6).
+        stock_the_shop(shop, sides, today)
     return shop, people, today
 
 
