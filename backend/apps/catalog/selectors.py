@@ -8,15 +8,36 @@ price_on(unit, day): a selling unit's price on a day (CAT-2), the one rule of wh
 
 buying_price(product, on, by): a product's buying price on a day (CAT-2), the same rule, behind cost.view. A sale's
 posting copies it as the system (SALE-2), and CAT-5's page shows it to whoever holds the key.
+
+products_found(rows, typed): the products a typed text finds, by name, other names and tags, in two passes (CAT-3, 03
+§5.14): what holds the text, and only when nothing does, what comes close. The office's list (Bidhaa) reads it.
+
+products_sold_on(rows, sides), on_the_list(rows) and product_lines(products, sides, today): the office's list of
+products (Bidhaa, CAT-3): the products sold on a side the person sees, the active ones among them, and each as a box
+shows it, its sides, its default unit and today's price.
 """
 
 import datetime as dt
+import uuid
+from collections import defaultdict
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
 
-from apps.catalog.models import Price, Product, ProductCost, ProductTag, SellingUnit, Tag
+from django.contrib.postgres.search import TrigramWordSimilarity
+from django.db.models import Q, QuerySet, Value
+
+from apps.catalog.models import Price, Product, ProductCost, ProductSide, ProductStatus, ProductTag, SellingUnit, Tag
 from apps.catalog.permissions import require_on_every_side
 from apps.core.permissions import Permission
+from apps.core.search import Fold, SearchWords
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.people.models import StaffMember
+
+# Which dated row counts, first: the latest day that has started, then the row written last on that day, then the id,
+# which is time-ordered (UUIDv7), for two rows written in the same instant (02 §6). One order for a price and a buying
+# price, here, so price_on and the list (product_lines) can never pick different rows.
+LATEST_FIRST = ("-effective_from", "-created_at", "-id")
 
 
 def tags_of(product: Product) -> list[Tag]:
@@ -29,11 +50,10 @@ def tags_of(product: Product) -> list[Tag]:
 def price_on(unit: SellingUnit, day: dt.date) -> Price | None:
     """The price of `unit` on `day`, a shop's day: the latest row that has started by then, and of two rows on one day,
     the one written last, so a typo fixed this morning reads the fix (02 §6, 03 §9). None when no price has started: a
-    unit with no price is never given a guessed one. Read inside the unit's shop. The same order as get_setting's
-    (apps/shops/selectors.py): the day, then when the row was written, then its id, which is time-ordered (UUIDv7), for
-    two rows written in the same instant."""
+    unit with no price is never given a guessed one. Read inside the unit's shop. LATEST_FIRST, the same order as
+    get_setting's (apps/shops/selectors.py)."""
     rows = Price.objects.filter(selling_unit_id=unit.pk, effective_from__lte=day)
-    return rows.order_by("-effective_from", "-created_at", "-id").first()
+    return rows.order_by(*LATEST_FIRST).first()
 
 
 def buying_price(product: Product, *, on: dt.date, by: StaffMember | None) -> ProductCost | None:
@@ -53,4 +73,136 @@ def buying_price(product: Product, *, on: dt.date, by: StaffMember | None) -> Pr
     # Who may, before any row is read.
     require_on_every_side(by, product, keys=(Permission.COST_VIEW,))
     rows = ProductCost.objects.filter(product_id=product.pk, effective_from__lte=on)
-    return rows.order_by("-effective_from", "-created_at", "-id").first()
+    return rows.order_by(*LATEST_FIRST).first()
+
+
+# How alike a product's or a tag's words must be to the typed text to come close, from 0 (nothing alike) to 1: pg_trgm's
+# word_similarity, the share of the typed text's trigrams found together in one stretch of the words. "pmba" against
+# "pumba ya mahindi" is 0.4: a letter missing. A little below it, so a float's rounding never drops that case. It is
+# low: "kupe" against "chakula cha kuku" is 0.4 too, which is why the close pass runs only when nothing holds the text.
+CLOSE_ENOUGH = 0.35
+
+
+@dataclass(frozen=True)
+class Found:
+    """What a search found: the products, still a query the caller orders and pages, and whether they only came close
+    (nothing held the typed text), which the page says, so nobody takes "Pumba" for what "pmba" meant without seeing."""
+
+    products: QuerySet[Product]
+    close: bool
+
+
+def products_found(rows: QuerySet[Product], typed: str) -> Found:
+    """The products among `rows` that `typed` finds (CAT-3, 03 §5.14). A product is found by its own words, its name
+    and other names, or by the words of a tag switched on for it, its name and synonyms: "kupe" finds every product
+    tagged Kupe. Both the words and the typed text are folded first, lower case and no accents (apps/core/search.py).
+    First, the products whose words hold the text; only when none does, those whose words come close (CLOSE_ENOUGH),
+    said by `close`. Blank: every row, as an empty search box asks for no search. `rows` is what the caller may show
+    (the person's sides, the active products): the search narrows it and never adds a row. Read inside the shop."""
+    typed = typed.strip()
+    if not typed:
+        return Found(rows, close=False)
+    # The typed text, folded inside PostgreSQL by the very function the words are, never in Python.
+    asked = Fold(Value(typed))
+    # The very expressions catalog's 0007 indexes (Product.Meta, Tag.Meta): an index helps only a query that names it.
+    # alias(), not annotate(): the words are filtered on and never sent back.
+    own_words = SearchWords("name", "other_names")
+    tag_words = SearchWords("name", "synonyms")
+
+    # First pass: the words hold the text. `contains` is SQL's LIKE '%…%', which a trigram index serves; Django
+    # escapes the % and _ in what was typed, so they are letters, never "any letters" (test_percent_and_underscore_…).
+    holding = Product.objects.alias(words=own_words).filter(words__contains=asked).values("pk")
+    tags_holding = Tag.objects.alias(words=tag_words).filter(words__contains=asked)
+    exact = rows.filter(Q(pk__in=holding) | Q(pk__in=_carrying(tags_holding)))
+    if exact.exists():
+        return Found(exact, close=False)
+
+    # Second pass, only when the first found nothing: the words come close. It reads every row: pg_trgm's own operator
+    # (%>) could use the index, but its bar is a setting of the database session, which only SQL typed by hand could
+    # set, and this pass is rare, over a shop's few thousand products at most.
+    # word_similarity(typed, words). django-stubs types its first argument as a str, but Django takes an expression
+    # there as it is and wraps only a str in Value (TrigramWordBase.__init__): the folded text goes in, as above.
+    tag_likeness = TrigramWordSimilarity(asked, tag_words)  # type: ignore[arg-type]
+    own_likeness = TrigramWordSimilarity(asked, own_words)  # type: ignore[arg-type]
+    near = Tag.objects.alias(likeness=tag_likeness).filter(likeness__gte=CLOSE_ENOUGH)
+    close = rows.alias(likeness=own_likeness).filter(Q(likeness__gte=CLOSE_ENOUGH) | Q(pk__in=_carrying(near)))
+    return Found(close, close=True)
+
+
+def _carrying(tags: QuerySet[Tag]) -> QuerySet[ProductTag, uuid.UUID]:
+    # The ids of the products that carry one of `tags`, switched on: a tag taken off a product finds it no more (rule 7
+    # keeps the link, switched off). The (shop, tag) index serves it (ProductTag.Meta).
+    return ProductTag.objects.filter(is_on=True, tag__in=tags.values("pk")).values_list("product_id", flat=True)
+
+
+def products_sold_on(rows: QuerySet[Product], sides: Collection[uuid.UUID] | None) -> QuerySet[Product]:
+    """The products among `rows` sold on one of `sides` at least (`sold_here`), the sides a person sees: a product has
+    no one side, so it shows to whoever sees a side it is sold on, and one on both sides shows on both (CAT-1's note,
+    CAT-3). None: every side, as for an owner. A product taken off every side is sold nowhere, and shows to nobody."""
+    sold = ProductSide.objects.filter(sold_here=True)
+    if sides is not None:
+        sold = sold.filter(side_id__in=sides)
+    return rows.filter(pk__in=sold.values_list("product_id", flat=True))
+
+
+def on_the_list(rows: QuerySet[Product]) -> QuerySet[Product]:
+    """The products among `rows` that Bidhaa lists: the active ones. An archived product leaves the lists and every
+    side's counter, and keeps its history (02 §6); CAT-4 shows them in a list of their own, with bring-back."""
+    return rows.filter(status=ProductStatus.ACTIVE)
+
+
+@dataclass(frozen=True)
+class ProductLine:
+    # One box of Bidhaa (CAT-3): the product's own words, the names of the sides it is sold on that the person sees,
+    # and its default selling unit with today's retail price, each None while it has none. Names, not ids: the page
+    # only shows them. Never a buying price (02 §17): those are CAT-5's, behind cost.view.
+    id: uuid.UUID
+    name: str
+    other_names: list[str]
+    sides: list[str]
+    unit: str | None
+    retail: Decimal | None
+
+
+def product_lines(
+    products: Sequence[Product], *, sides: Collection[uuid.UUID] | None, today: dt.date
+) -> list[ProductLine]:
+    """Each of `products` as a box shows it, in their order: three queries for the whole page, however many products
+    are on it, never one per box: their sides, their default units, and those units' prices on `today`, a shop's day.
+    `sides`: the sides the person sees, None for every side; a box names only those, as a side someone doesn't see
+    isn't shown to exist (PPL-5). Read inside the products' shop."""
+    ids = [product.pk for product in products]
+
+    # The sides, in their letters' order (D before F), so a box reads the same each time.
+    sold = ProductSide.objects.filter(product_id__in=ids, sold_here=True).select_related("side").order_by("side__code")
+    if sides is not None:
+        sold = sold.filter(side_id__in=sides)
+    side_names: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for row in sold:
+        side_names[row.product_id].append(row.side.name)
+
+    # The default unit, the counter's first pick: one per product, and never archived (SellingUnit's rules, CAT-2).
+    units = {unit.product_id: unit for unit in SellingUnit.objects.filter(product_id__in=ids, is_default=True)}
+
+    # Each default unit's price on `today`, by the same order as price_on (LATEST_FIRST), in one query: PostgreSQL's
+    # DISTINCT ON keeps the first row of each unit in that order. A price from a day to come waits for its day.
+    started = Price.objects.filter(selling_unit_id__in=[unit.pk for unit in units.values()], effective_from__lte=today)
+    retail = {
+        price.selling_unit_id: price.retail
+        for price in started.order_by("selling_unit_id", *LATEST_FIRST).distinct("selling_unit_id")
+    }
+
+    lines = []
+    for product in products:
+        unit = units.get(product.pk)
+        lines.append(
+            ProductLine(
+                id=product.pk,
+                name=product.name,
+                other_names=list(product.other_names),
+                sides=side_names[product.pk],
+                unit=None if unit is None else unit.name,
+                retail=None if unit is None else retail.get(unit.pk),
+            )
+        )
+    return lines

@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.120 · 1 Dec 2026 · Portion 3 of the planning pack
+**Version:** 1.121 · 5 Dec 2026 · Portion 3 of the planning pack
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.0; updated by `04-build-plan.md` v1.0 (v1.1)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. Key decisions are in §2 (AD3, AD14 and AD16 confirmed with Jack) and are recorded as ADRs 0015–0032 in `docs/adr/`; AD1 is now ADR-0035 **(v1.4)**, then ADR-0041 **(v1.36)**, then ADR-0043 **(v1.57)**, AD3 ADR-0038 **(v1.16)**, and AD18 ADR-0040 **(v1.30)**. Small open items are in the parking lot (§18). The changes this doc made to the domain model are listed in Appendix B and applied in `02-domain-model.md` v1.1.
+
+**Changes in v1.121** (5 Dec 2026, CAT-3's card): §5.14, how the server's search is built: one function of ours folds words (lower case, no accents) so an index can hold them, a trigram index over a product's words and one over a tag's, and two passes, what holds the typed text first and what comes close only when nothing does; §9, a trigram index needn't lead with `shop` (04 v1.242). Marked **(v1.121)**.
 
 **Changes in v1.120** (1 Dec 2026, CAT-2's card): §9, the rule "one dated row per selling unit and date" goes: of two price rows on one day the one written last counts, so a typo is fixed the same day with a new row, as a setting is; prices are whole shillings; a selling unit's factor and product are kept as first written by a trigger (02 v1.80, 04 v1.238). Marked **(v1.120)**.
 
@@ -663,7 +665,7 @@ The Foods cashier's queue and notifications must update within seconds. Start wi
 ### 5.14 Search (AD12)
 
 - **On the device:** MiniSearch over product name, other names, tags and tag synonyms, brand and shelf label. Prefix and typo-tolerant matching, Swahili-friendly normalisation (lowercase, accents removed, spelling variants as synonyms). Products sold on this side, and products this device sells often, rank higher ✚. The index updates after each pull.
-- **On the server:** PostgreSQL trigram indexes (`pg_trgm` + `unaccent`) for office screens and R3. PostgreSQL has no Swahili stemmer, so we use its `simple` configuration.
+- **On the server:** PostgreSQL trigram indexes (`pg_trgm` + `unaccent`) for office screens and R3. PostgreSQL has no Swahili stemmer, so we use its `simple` configuration. As built **(v1.121)** (CAT-3): a product's words are its name and other names, a tag's its name and synonyms, each folded by one function of ours, lower case and no accents (`core_fold`, `apps/core/search.py`), marked `IMMUTABLE` so an index may hold its answer, and each under a trigram index (GIN). The typed text is folded by the same function. A search runs in two passes: the products whose words, or the words of a tag switched on for them, hold the typed text; only when none does, those that come close (`word_similarity`), a letter missing or wrong, said as such. One pass with a looser bar would bring "chakula cha kuku" for "kupe", as the two look as alike as "pmba" and "pumba". The list keeps its A to Z order while searching. After a PostgreSQL major upgrade the two indexes are built again (`REINDEX`), as `unaccent`'s rules or `lower()` may change.
 
 ### 5.15 Reports and exports
 
@@ -932,7 +934,7 @@ frontend/src/
 ## 9. Database
 
 - **Types:** money `numeric(14,2)`, quantities `numeric(14,3)` (a flag's `expected` and `actual` are `numeric(15,3)`, wide enough for either, and its `difference` `numeric(16,3)` **(v1.10)**), times `timestamptz` in UTC, IDs UUIDv7 (`uuid.uuid7()` in Python 3.14, `uuid` v7 in TypeScript).
-- **Indexes lead with `shop`:** stock movements on (shop, location, product, occurred_at); balance entries on (shop, contact, side, occurred_at); the change log on (shop, seq).
+- **Indexes lead with `shop`:** stock movements on (shop, location, product, occurred_at); balance entries on (shop, contact, side, occurred_at); the change log on (shop, seq). A trigram index (GIN) for a search is the one exception **(v1.121)**: only one more extension (`btree_gin`) could put `shop` first, and a key every row of a shop shares narrows nothing a word doesn't (CAT-3).
 - **Rules in the database where possible:** `factor > 0`, and a selling unit's factor and product kept as first written (a trigger) **(v1.120)**; floor ≤ jumla ≤ retail *(default)*, in whole shillings **(v1.120)**; no rule of one price row per selling unit and date: of two rows on one day, the one written last counts, so a same-day typo is fixed with a new row, as a setting is (CAT-2) **(v1.120)**; one open session per drawer (partial unique index, M9); the transaction-code index (§5.5); the append-only triggers (§5.6).
 - **Migrations** are reviewed by hand and never edited once applied. Seeds for global tables (units) are data migrations; role templates live in code and are copied into each shop as it is made (§5.8) **(v1.1)**, by `set_up_shop` in `people` **(v1.12)**. Changes that old devices may still rely on go "add the new → move over → remove the old", across releases.
 - **Growth path:** indexes and time-ordered IDs carry us to millions of rows; then BRIN indexes on time columns; then ledgers partitioned by shop or month; a read replica for reports; more app containers behind a load balancer (the app keeps no state of its own).

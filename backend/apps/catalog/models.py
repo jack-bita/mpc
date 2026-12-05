@@ -26,11 +26,13 @@ from collections.abc import Collection
 from decimal import Decimal
 
 from django.contrib.postgres.fields import ArrayField
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Floor, Lower
 
 from apps.core.models import AppendOnly, Editable
+from apps.core.search import SearchWords
 
 
 class UnitCode(models.TextChoices):
@@ -149,6 +151,15 @@ class Product(Editable):
                 violation_error_code="product.name_taken",
                 violation_error_message="Another product of this shop has this name.",
             ),
+        ]
+        indexes = [
+            # The search's (CAT-3, 03 §5.14): the trigrams of each product's words, its name and other names
+            # folded (SearchWords, apps/core/search.py), so "mahindi" is found anywhere in them without reading every
+            # row. A GIN index ("generalised inverted"): as in a book's index, each trigram points to the rows that
+            # hold it. It doesn't lead with `shop` (03 §9): only one more extension (btree_gin) could put it first,
+            # and a key every row of the shop shares narrows nothing a word doesn't; the shop's filter is applied to
+            # what it finds.
+            GinIndex(OpClass(SearchWords("name", "other_names"), name="gin_trgm_ops"), name="catalog_product_search"),
         ]
 
     def __str__(self) -> str:
@@ -269,6 +280,11 @@ class Tag(Editable):
                 violation_error_message="Another tag of this group has this name.",
             ),
         ]
+        indexes = [
+            # The search's, as on a product (Product.Meta): a tag's name and synonyms, so "tick" finds Kupe, and through
+            # it every product carrying Kupe (CAT-3).
+            GinIndex(OpClass(SearchWords("name", "synonyms"), name="gin_trgm_ops"), name="catalog_tag_search"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.group}: {self.name}"
@@ -294,7 +310,7 @@ class ProductTag(Editable):
 
     # T1: the product and the tag belong to the row's shop; the services check it. PROTECT: nothing is deleted
     # (rule 7). db_index=False: the unique rule below indexes (shop, product, tag), and indexes lead with `shop`; the
-    # search that asks which products carry a tag (CAT-3) adds the index it needs, (shop, tag), with its query.
+    # search's question, which products carry a tag, has an index of its own below, (shop, tag) (CAT-3).
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="+", db_index=False)
     tag = models.ForeignKey(Tag, on_delete=models.PROTECT, related_name="+", db_index=False)
     is_on = models.BooleanField(default=True)
@@ -309,6 +325,10 @@ class ProductTag(Editable):
                 violation_error_code="product_tag.taken",
                 violation_error_message="This product already carries this tag.",
             ),
+        ]
+        indexes = [
+            # Which products carry a tag: the search finds a tag by its words, then the products through this (CAT-3).
+            models.Index(fields=["shop", "tag"], name="catalog_producttag_tag"),
         ]
 
     def __str__(self) -> str:

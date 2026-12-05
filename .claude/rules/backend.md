@@ -43,7 +43,7 @@ Every app may import `control`; `control` imports only `core`. A model may name 
 - IDs are UUIDv7 (`uuid.uuid7()`). Clients send the UUID on create, so a retry can't duplicate.
 - Money `numeric(14,2)`, quantities `numeric(14,3)`, times `timestamptz` in UTC; `business_date` in shop time (Africa/Dar_es_Salaam).
 - Phones are stored as `+255…` through the normaliser in `core`. Generic links are a short type code + UUID.
-- Indexes lead with `shop`.
+- Indexes lead with `shop`, but a trigram index (GIN) for a search, which can't without one more extension (03 §9, CAT-3).
 
 ## API (03 §5.10)
 

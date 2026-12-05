@@ -1333,6 +1333,19 @@
       "honestMistake": "Walikosea, si kwa makusudi."
     }
   },
+  "products": {
+    "title": "Bidhaa",
+    "intro": "Bidhaa zinazouzwa dukani, na bei zake za leo.",
+    "search": "Tafuta bidhaa",
+    "searching": "Inatafuta…",
+    "noPrice": "Bado haina bei",
+    "none": {
+      "all": "Bado hakuna bidhaa.",
+      "found": "Hakuna bidhaa inayolingana na “{typed}”."
+    },
+    "close": "Hakuna inayolingana na “{typed}”. Zinazokaribia:",
+    "more": "Onyesha zaidi"
+  },
   "needsAttention": {
     "title": "Kumbukumbu zilizokataliwa na seva",
     "clock": "{name}: {action}, saa {time}",

@@ -44,6 +44,8 @@ from django.test import Client
 from django.utils import timezone
 from pytest_django import Settings
 
+from apps.catalog.models import Price, Product, ProductSide, ProductTag, SellingUnit, Tag
+from apps.catalog.selectors import products_found
 from apps.control.models import Flag, FlagKind, FlagNote, FlagStatus
 from apps.control.services import resolve_flag
 from apps.core.models import ChangeOp, SequenceName
@@ -51,7 +53,8 @@ from apps.core.permissions import Permission
 from apps.core.sequences import next_numbers
 from apps.core.settings_registry import ATTENDANCE_ON, CLOSING, LATE_FINE, SECOND_FINE
 from apps.core.tenancy import shop_context
-from apps.demo import services
+from apps.demo import products, services
+from apps.demo.products import DemoProduct
 from apps.demo.services import (
     SHOP_CODE,
     PublicHoliday,
@@ -199,6 +202,23 @@ def what_the_shop_holds() -> dict[str, Any]:
         advances = sorted(
             Advance.objects.values_list("staff__display_name", "date", "amount", "created_by__display_name", "note")
         )
+        # What it sells (CAT-3): each product with the letters of its sides, and each unit with its size and prices.
+        on_sides = list(ProductSide.objects.values_list("product__name", "side__code"))
+        sides_of = {
+            product: sorted(code for item, code in on_sides if item == product)
+            for product in Product.objects.values_list("name", flat=True)
+        }
+        goods = sorted(
+            (
+                name,
+                tuple(sides_of[name]),
+                tuple(
+                    sorted(SellingUnit.objects.filter(product__name=name).values_list("name", "factor", "is_default"))
+                ),
+            )
+            for name in sides_of
+        )
+        prices = sorted(Price.objects.values_list("selling_unit__name", "retail", "jumla", "floor", "created_by_id"))
     return {
         "shop": (shop.name, shop.code, shop.kind),
         "sides": side_list,
@@ -206,6 +226,8 @@ def what_the_shop_holds() -> dict[str, Any]:
         "taps": taps,
         "meals": meals,
         "advances": advances,
+        "goods": goods,
+        "prices": prices,
     }
 
 
@@ -321,6 +343,20 @@ def test_seed_demo_is_repeatable(from_last_month: None) -> None:
         ("Asha", "20000.00", "Meneja", ""),
         ("Baraka", "30000.00", "Meneja", ""),
     ]
+    # What it sells, as its list says (CAT-3, apps/demo/products.py): each product on its sides, each unit with its
+    # size, the first one the default; and each price set by the system, one for every unit the list prices.
+    goods = first.pop("goods")
+    assert goods == sorted(
+        (
+            item.name,
+            item.sides,
+            tuple(sorted((unit.name, Decimal(unit.factor), number == 0) for number, unit in enumerate(item.units))),
+        )
+        for item in products.DEMO_PRODUCTS
+    )
+    prices = first.pop("prices")
+    assert len(prices) == sum(1 for item in products.DEMO_PRODUCTS for unit in item.units if unit.retail is not None)
+    assert {by for *_amounts, by in prices} == {None}
     assert first == {
         "shop": ("Duka la Mfano", "DEMO", ShopKind.DEMO),
         "sides": [("D", "Dawa"), ("F", "Vyakula")],
@@ -469,6 +505,53 @@ def test_seed_demo_makes_todays_shop_again_without_its_rates(monkeypatch: pytest
         assert PayRate.objects.get(staff__display_name="Asha").daily_rate == Decimal("11000.00")
     # Then kept, as its people hold their rates now.
     assert seed_demo() == Seeded.KEPT
+
+
+def test_seed_demo_makes_todays_shop_again_without_its_products(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As for its rules: a deploy whose seed sells one more product than this morning's demo holds, as CAT-3's first
+    # deploy sells two dozen, makes the shop again at once, so Bidhaa shows them the same day.
+    seed_demo(fresh=True)
+    made = the_demo_shop()
+    more = DemoProduct("Jembe la mkono", ("F",), "pcs", ("hoe",))
+    monkeypatch.setattr(products, "DEMO_PRODUCTS", (*products.DEMO_PRODUCTS, more))
+
+    assert seed_demo() == Seeded.MADE
+    shop = the_demo_shop()
+    assert shop != made
+    with shop_context(shop):
+        assert Product.objects.filter(name="Jembe la mkono", created_by__isnull=True).exists()
+    # Then kept, as it holds them all now.
+    assert seed_demo() == Seeded.KEPT
+
+
+def test_seed_demo_stocks_both_sides() -> None:
+    # Two dozen made-up products (CAT-3): most on one side, the mineral lick on both, each written by the system, and
+    # two with nothing to sell by yet, for Bidhaa's "Bado haina bei". And the searches the card and the browser test
+    # try find what they say: "kupe" the three tick medicines alone, through the tag Kupe; "bran" the pumba; "pmba" the
+    # pumba alone, as close.
+    seed_demo(fresh=True)
+    shop = the_demo_shop()
+    with shop_context(shop):
+        sold = ProductSide.objects.filter(sold_here=True)
+        on_dawa = set(sold.filter(side__code="D").values_list("product__name", flat=True))
+        on_vyakula = set(sold.filter(side__code="F").values_list("product__name", flat=True))
+        assert on_dawa & on_vyakula == {"Chumvi ya madini"}
+        assert len(on_dawa | on_vyakula) == len(products.DEMO_PRODUCTS) >= 20
+        assert not Product.objects.filter(created_by__isnull=False).exists()
+        no_unit = Product.objects.exclude(pk__in=SellingUnit.objects.values("product_id"))
+        assert set(no_unit.values_list("name", flat=True)) == {"Molasses"}
+        unpriced = SellingUnit.objects.exclude(pk__in=Price.objects.values("selling_unit_id"))
+        assert set(unpriced.values_list("product__name", flat=True)) == {"Sabuni ya mbwa"}
+
+        def found(typed: str) -> tuple[set[str], bool]:
+            answer = products_found(Product.objects.all(), typed)
+            return {item.name for item in answer.products}, answer.close
+
+        ticks = {"Amitraz 12.5% 100 ml", "Cypermethrin pour-on 500 ml", "Ivermectin 1% 50 ml"}
+        assert found("kupe") == (ticks, False)
+        assert found("tick") == (ticks, False)
+        assert found("bran") == ({"Pumba ya mahindi"}, False)
+        assert found("pmba") == ({"Pumba ya mahindi"}, True)
 
 
 def test_seed_demo_makes_todays_shop_again_without_its_taps(three_weeks: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -928,27 +1011,38 @@ def test_seed_demo_first_days_of_a_month_wait_for_decisions(
 def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
     # A visitor's new laptop starts from the demo shop's change log (SYNC-3): every record it gets names a line, made
     # through the services, and the seed numbers them all once, at the end of its one block (SYNC-15). The demo shop's
-    # two sides, their two drawers, its three rules (ATT-2) and its three people: ten lines, from 1. Then the demo
+    # two sides, their two drawers, its three rules (ATT-2) and its three people: ten lines, from 1; and what it sells
+    # (CAT-3), each tag, product, product on a side, tag on a product, selling unit and price, a line each, as the
+    # catalog's services record every row from the first (CAT-1), for the laptops' copy to come (CAT-6). Then the demo
     # laptop's taps (DATA-8), each numbered as the push numbers any document, at the end of its own (SYNC-4): its line
     # is the tap's posted_seq. No laptop is sent a tap, so the pull skips those lines (apps/sync/pull.py).
     with mock.patch("apps.core.changes.next_numbers", wraps=next_numbers) as numbering:
         seed_demo(fresh=True)
 
     shop = the_demo_shop()
+    catalog = (
+        ("tag", Tag),
+        ("product", Product),
+        ("product_side", ProductSide),
+        ("product_tag", ProductTag),
+        ("selling_unit", SellingUnit),
+        ("price", Price),
+    )
     with shop_context(shop):
         taps = {event.pk for event in AttendanceEvent.objects.all()}
+        goods = {(code, pk) for code, table in catalog for pk in table.objects.values_list("pk", flat=True)}
     assert numbering.call_args_list == [
-        mock.call(shop.pk, SequenceName.CHANGE, 10),
+        mock.call(shop.pk, SequenceName.CHANGE, 10 + len(goods)),
         *[mock.call(shop.pk, SequenceName.CHANGE, 1)] * len(taps),
     ]
     lines = lines_after(shop, 0)
-    assert [number for number, *_ in lines] == list(range(1, 11 + len(taps)))
+    assert [number for number, *_ in lines] == list(range(1, 11 + len(goods) + len(taps)))
     assert all(op == ChangeOp.UPSERT for *_, op in lines)
-    # One line for each record a laptop is sent, and one for each tap, and none for anything else: the registry's rows
-    # (apps/sync/registry.py).
+    # One line for each record a laptop is sent, each tap, and each of the catalog's rows, which no laptop is sent until
+    # CAT-6 adds them to the registry, and none for anything else: the registry's rows (apps/sync/registry.py).
     with shop_context(shop):
         sent = {(code, row.pk) for code, entry in REGISTRY.items() for row in entry.rows(shop)}
-    assert {(entity, record_id) for _number, entity, record_id, _op in lines} == sent | {
+    assert {(entity, record_id) for _number, entity, record_id, _op in lines} == sent | goods | {
         ("attendance_event", tap) for tap in taps
     }
 

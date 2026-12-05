@@ -108,6 +108,31 @@ describe("the office's home page", () => {
     expect(link.getAttribute("href")).toMatch(/^\/settings\/?$/);
   });
 
+  it("opens Bidhaa for anyone who works on a side (CAT-3)", async () => {
+    // Seeing what is sold needs no key: a seller sees what her side sells, as the counter shows her.
+    answer("GET", ME, {
+      status: 200,
+      body: whoIsHere([{ side: DAWA, permissions: ["sale.write"] }]),
+    });
+
+    render(<OfficeHome />);
+
+    const link = await screen.findByRole("link", { name: "Bidhaa" });
+    expect(link.getAttribute("href")).toMatch(/^\/products\/?$/);
+  });
+
+  it("offers no Bidhaa to someone who works on no side", async () => {
+    // Suspended, or given no role yet: they hold no key on any side, so the server would show them no product.
+    answer("GET", ME, { status: 200, body: whoIsHere([]) });
+
+    render(<OfficeHome />);
+
+    await screen.findByText(
+      "Bado hakuna kazi ya ofisi unayoweza kufungua hapa.",
+    );
+    expect(screen.queryByRole("link", { name: "Bidhaa" })).toBeNull();
+  });
+
   it("opens Tofauti for whoever may close a flag on some side (CTRL-4)", async () => {
     answer("GET", ME, {
       status: 200,

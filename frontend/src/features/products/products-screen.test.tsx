@@ -1,0 +1,294 @@
+// products-screen.test.tsx — Bidhaa shows the shop's products as boxes, and asks the server as someone searches
+// (CAT-3).
+//
+//     a box        Pumba ya mahindi / pumba, bran / Vyakula / Mfuko 50 kg / TSh 65,000
+//     no price     Sabuni ya mbwa / … / Kipande / Bado haina bei
+//     the search   typed "kupe" → one question, once the typing pauses, kept in the address (?q=kupe)
+//     close        "pmba" → "Hakuna inayolingana na “pmba”. Zinazokaribia:", then Pumba
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { answer, refusal, sent } from "@/test/fake-server";
+import {
+  PRODUCTS_ROUTE,
+  productLine,
+  productsPage,
+  SELLER,
+} from "@/test/products";
+import { render } from "@/test/render";
+
+import { ProductsScreen } from "./products-screen";
+
+vi.mock("@/api/client", async (importOriginal) =>
+  (await import("@/test/fake-server")).withFakeServer(await importOriginal()),
+);
+
+const ME = "/api/auth/me/";
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/products/");
+});
+
+/** The seller is logged in, and the list answers `pages`, each search by what it asked, `""` for none. */
+function theShopSells(
+  pages: Record<string, ReturnType<typeof productsPage>>,
+): void {
+  answer("GET", ME, { status: 200, body: SELLER });
+  answer("GET", PRODUCTS_ROUTE, (request) => {
+    const url = new URL(request.url);
+    const asked = url.searchParams.get("q") ?? "";
+    const page = url.searchParams.get("cursor");
+    return Response.json(pages[page ?? asked] ?? productsPage([]));
+  });
+}
+
+/** The searches the page asked the server, in order: "" for the whole list. */
+function searchesAsked(): string[] {
+  return sent
+    .map((request) => new URL(request.url))
+    .filter((url) => url.pathname === PRODUCTS_ROUTE)
+    .map((url) => url.searchParams.get("q") ?? "");
+}
+
+async function boxes(): Promise<HTMLElement[]> {
+  return within(await screen.findByRole("list")).getAllByRole("listitem");
+}
+
+function searchBox(): HTMLInputElement {
+  return screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Tafuta bidhaa",
+  });
+}
+
+describe("Bidhaa", () => {
+  it("shows each product as a box: its names, sides, unit and today's price", async () => {
+    theShopSells({
+      "": productsPage([
+        productLine(),
+        productLine({
+          name: "Chumvi ya madini",
+          other_names: ["jiwe la chumvi", "mineral lick"],
+          sides: ["Dawa", "Vyakula"],
+          unit: "Kipande 2 kg",
+          retail: "5000.00",
+        }),
+      ]),
+    });
+
+    render(<ProductsScreen />);
+
+    const [pumba, lick] = await boxes();
+    expect(within(pumba!).getByRole("heading").textContent).toBe(
+      "Pumba ya mahindi",
+    );
+    expect(pumba!.textContent).toContain("pumba, bran");
+    expect(pumba!.textContent).toContain("Vyakula");
+    expect(pumba!.textContent).toContain("Mfuko 50 kg");
+    expect(pumba!.textContent).toMatch(/TSh\s65,000/);
+    expect(lick!.textContent).toContain("Dawa, Vyakula");
+    expect(lick!.textContent).toContain("jiwe la chumvi, mineral lick");
+  });
+
+  it("says when a product has no price yet, or nothing to sell by", async () => {
+    theShopSells({
+      "": productsPage([
+        productLine({
+          name: "Molasses",
+          other_names: [],
+          unit: null,
+          retail: null,
+        }),
+        productLine({ name: "Sabuni ya mbwa", unit: "Kipande", retail: null }),
+      ]),
+    });
+
+    render(<ProductsScreen />);
+
+    const [molasses, soap] = await boxes();
+    expect(molasses!.textContent).toContain("Bado haina bei");
+    expect(soap!.textContent).toContain("Kipande");
+    expect(soap!.textContent).toContain("Bado haina bei");
+  });
+
+  it("lays the boxes out by the screen's width: one, two or three side by side", async () => {
+    // Jack's picture (CAT-3): a phone one under the other, a tablet two, a laptop three. Tailwind's sm (640 px) and lg
+    // (1024 px) widths; jsdom draws no layout, so the classes are what can be checked.
+    theShopSells({ "": productsPage([productLine()]) });
+
+    render(<ProductsScreen />);
+
+    const list = await screen.findByRole("list");
+    expect(list.className).toContain("grid-cols-1");
+    expect(list.className).toContain("sm:grid-cols-2");
+    expect(list.className).toContain("lg:grid-cols-3");
+  });
+
+  it("asks the server once the typing pauses, and keeps the search in the address", async () => {
+    theShopSells({
+      "": productsPage([productLine()]),
+      kupe: productsPage([
+        productLine({ name: "Amitraz 12.5% 100 ml", sides: ["Dawa"] }),
+      ]),
+    });
+
+    render(<ProductsScreen />);
+    await boxes();
+    for (const typed of ["k", "ku", "kup", "kupe"]) {
+      fireEvent.change(searchBox(), { target: { value: typed } });
+    }
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+        "Amitraz 12.5% 100 ml",
+      ),
+    );
+    // The whole list first, then one question for the four keys.
+    expect(searchesAsked()).toEqual(["", "kupe"]);
+    expect(window.location.search).toBe("?q=kupe");
+  });
+
+  it("opens with the search its address holds", async () => {
+    // Back from another page, or a link kept: the search is there, and asked at once.
+    window.history.replaceState(null, "", "/products/?q=bran");
+    theShopSells({ bran: productsPage([productLine()]) });
+
+    render(<ProductsScreen />);
+
+    await boxes();
+    expect(searchBox().value).toBe("bran");
+    expect(searchesAsked()).toEqual(["bran"]);
+  });
+
+  it("takes the search out of the address when the box is emptied", async () => {
+    window.history.replaceState(null, "", "/products/?q=bran");
+    theShopSells({
+      bran: productsPage([productLine()]),
+      "": productsPage([productLine(), productLine({ name: "Layers mash" })]),
+    });
+
+    render(<ProductsScreen />);
+    await boxes();
+    fireEvent.change(searchBox(), { target: { value: "" } });
+
+    await waitFor(() => expect(window.location.search).toBe(""));
+    await waitFor(async () => expect(await boxes()).toHaveLength(2));
+  });
+
+  it("says when the shop has no products yet", async () => {
+    theShopSells({});
+
+    render(<ProductsScreen />);
+
+    expect(await screen.findByText("Bado hakuna bidhaa.")).toBeTruthy();
+  });
+
+  it("says when nothing matches what was typed", async () => {
+    window.history.replaceState(null, "", "/products/?q=jembe");
+    theShopSells({});
+
+    render(<ProductsScreen />);
+
+    expect(
+      await screen.findByText("Hakuna bidhaa inayolingana na “jembe”."),
+    ).toBeTruthy();
+  });
+
+  it("says when the products only come close to what was typed", async () => {
+    window.history.replaceState(null, "", "/products/?q=pmba");
+    theShopSells({ pmba: productsPage([productLine()], { close: true }) });
+
+    render(<ProductsScreen />);
+
+    expect(
+      await screen.findByText("Hakuna inayolingana na “pmba”. Zinazokaribia:"),
+    ).toBeTruthy();
+    expect(await boxes()).toHaveLength(1);
+  });
+
+  it("names the search its boxes answer, while a new one is on its way", async () => {
+    // "pmba" came close to Pumba; corrected to "pumba", the server takes its time (a demo waking up). Meanwhile Pumba
+    // still shows, so the line above it must still say "pmba", never "pumba", which Pumba does match.
+    window.history.replaceState(null, "", "/products/?q=pmba");
+    answer("GET", ME, { status: 200, body: SELLER });
+    answer("GET", PRODUCTS_ROUTE, (request) =>
+      new URL(request.url).searchParams.get("q") === "pmba"
+        ? Response.json(productsPage([productLine()], { close: true }))
+        : new Promise<Response>(() => undefined),
+    );
+
+    render(<ProductsScreen />);
+    const closeToPmba = "Hakuna inayolingana na “pmba”. Zinazokaribia:";
+    await screen.findByText(closeToPmba);
+    fireEvent.change(searchBox(), { target: { value: "pumba" } });
+
+    await waitFor(() => expect(searchesAsked()).toContain("pumba"));
+    expect(screen.getByText(closeToPmba)).toBeTruthy();
+    expect(screen.queryByText(/“pumba”/)).toBeNull();
+  });
+
+  it("says it is searching while a new search is on its way, and stops once it comes", async () => {
+    // The last answer's boxes stay meanwhile; without a word, a slow answer would look like no answer.
+    let answerKupe: (response: Response) => void = () => undefined;
+    answer("GET", ME, { status: 200, body: SELLER });
+    answer("GET", PRODUCTS_ROUTE, (request) =>
+      new URL(request.url).searchParams.get("q") === "kupe"
+        ? new Promise<Response>((resolve) => {
+            answerKupe = resolve;
+          })
+        : Response.json(productsPage([productLine()])),
+    );
+
+    render(<ProductsScreen />);
+    await boxes();
+    expect(screen.queryByText("Inatafuta…")).toBeNull();
+    fireEvent.change(searchBox(), { target: { value: "kupe" } });
+
+    const searching = await screen.findByText("Inatafuta…");
+    expect(searching.getAttribute("role")).toBe("status");
+    answerKupe(
+      Response.json(
+        productsPage([productLine({ name: "Amitraz 12.5% 100 ml" })]),
+      ),
+    );
+    await screen.findByRole("heading", { name: "Amitraz 12.5% 100 ml" });
+    expect(screen.queryByText("Inatafuta…")).toBeNull();
+  });
+
+  it("shows more with Onyesha zaidi, and moves the keyboard to the first new box", async () => {
+    theShopSells({
+      "": productsPage([productLine({ name: "Amitraz" })], {
+        next: "http://testserver/api/v1/catalog/products/?cursor=two",
+      }),
+      two: productsPage([productLine({ name: "Bran mix" })]),
+    });
+
+    render(<ProductsScreen />);
+    await boxes();
+    fireEvent.click(screen.getByRole("button", { name: "Onyesha zaidi" }));
+
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Bran mix"),
+    );
+    expect(await boxes()).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Onyesha zaidi" })).toBeNull();
+  });
+
+  it("puts the keyboard in the search box with /", async () => {
+    theShopSells({ "": productsPage([productLine()]) });
+
+    render(<ProductsScreen />);
+    await boxes();
+    fireEvent.keyDown(document.body, { key: "/" });
+
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("shows the server's refusal", async () => {
+    answer("GET", ME, { status: 200, body: SELLER });
+    answer("GET", PRODUCTS_ROUTE, refusal(403, "permission_denied"));
+
+    render(<ProductsScreen />);
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});

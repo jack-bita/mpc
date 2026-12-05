@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalog_products_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/control/attachments/{id}/file/": {
         parameters: {
             query?: never;
@@ -2206,6 +2222,21 @@ export interface components {
             /** @description How many flags wait, under the filters asked. */
             waiting: number;
         };
+        PaginatedProductLineList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["ProductLine"][];
+            /** @description True when nothing held the typed text, and these products only come close to it. */
+            close: boolean;
+        };
         PaginatedRoleList: {
             /**
              * Format: uri
@@ -2504,6 +2535,22 @@ export interface components {
             /** Format: uuid */
             staff: string;
             pin: string;
+        };
+        ProductLine: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The words customers say for it. */
+            other_names: string[];
+            /** @description The names of the sides it is sold on that the person sees. */
+            sides: string[];
+            /** @description Its default selling unit's name; none while it has none. */
+            unit: string | null;
+            /**
+             * Format: decimal
+             * @description That unit's retail price today; none while it has no unit, or no price has started.
+             */
+            retail: string | null;
         };
         PullAnswer: {
             changes: components["schemas"]["Change"][];
@@ -3576,6 +3623,38 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                     "image/webp": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /** @description A product's name, other name, or a name or synonym of a tag it carries; case and accents ignored. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedProductLineList"];
                 };
             };
             default: {
