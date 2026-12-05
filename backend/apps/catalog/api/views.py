@@ -1,7 +1,7 @@
 """apps/catalog/api/views.py — the catalog routes an office screen calls, under /api/v1/catalog/ (03 §5.10).
 
-The products, as Bidhaa shows them (CAT-3): the list, with the server's search. A product's page, its create and its
-edit come with CAT-4.
+The products, as Bidhaa shows them (CAT-3): the list, with the server's search. And the shop's tags, which Bidhaa
+mpya's form ticks (CAT-4).
 
 Thin, as every route is (ADR-0015): the products are found and read by the selectors (apps/catalog/selectors.py).
 """
@@ -14,9 +14,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.catalog.api.pagination import ProductPage
-from apps.catalog.api.serializers import ProductLineSerializer, ProductsQuery
-from apps.catalog.models import Product
-from apps.catalog.selectors import on_the_list, product_lines, products_found, products_sold_on
+from apps.catalog.api.serializers import ProductLineSerializer, ProductsQuery, TagSerializer
+from apps.catalog.models import Product, Tag
+from apps.catalog.selectors import in_tag_order, on_the_list, product_lines, products_found, products_sold_on
 from apps.core.api.base import SEES_THE_SIDE, ShopViewSet
 from apps.shops.models import Shop
 from apps.shops.selectors import shop_today
@@ -52,3 +52,20 @@ class ProductViewSet(ShopViewSet[Product]):
         today = shop_today(Shop.objects.get(pk=self.actor.shop_id))
         lines = product_lines(page, sides=self.visible_sides(request), today=today)
         return self.get_paginated_response(ProductLineSerializer(lines, many=True).data)
+
+
+class TagViewSet(ShopViewSet[Tag]):
+    # GET tags/: the shop's Lebo, for Bidhaa mpya's form to tick (CAT-4). Adding one and changing one come with CAT-10.
+    model = Tag
+    # A tag is the whole shop's: one list of words serves both sides' searches (CAT-1). Whoever sees a side sees every
+    # one; whoever sees none, as a person suspended, sees none (the base's get_queryset).
+    side_field = None
+    # Seeing them asks no key of its own, as seeing the products doesn't (CAT-3).
+    action_permissions = {"list": SEES_THE_SIDE}
+    serializer_class = TagSerializer
+    # In one answer, never in pages: a shop holds dozens of words, and the form shows them all at once.
+    pagination_class = None
+
+    @extend_schema(responses=TagSerializer(many=True))
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return Response(TagSerializer(in_tag_order(self.get_queryset()), many=True).data)

@@ -623,6 +623,44 @@
                 }
             }
         },
+        "/api/v1/catalog/tags/": {
+            "get": {
+                "operationId": "catalog_tags_list",
+                "tags": [
+                    "catalog"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Tag"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/control/attachments/{id}/file/": {
             "get": {
                 "operationId": "control_attachments_file_retrieve",
@@ -8940,6 +8978,27 @@
                 ],
                 "type": "string",
                 "description": "* `active` - Active\n* `suspended` - Suspended\n* `left` - Left"
+            },
+            "Tag": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "group": {
+                        "type": "string",
+                        "description": "animal, use, brand or type."
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "group",
+                    "id",
+                    "name"
+                ]
             },
             "TapAnswer": {
                 "type": "object",

@@ -2,7 +2,7 @@
 
 Thin: they describe fields and check their shape. The products are found and read by the selectors
 (apps/catalog/selectors.py). The list takes a search (ProductsQuery) and answers a box per product
-(ProductLineSerializer).
+(ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4).
 """
 
 from typing import Any
@@ -38,3 +38,12 @@ class ProductLineSerializer(serializers.Serializer[Any]):
         allow_null=True,
         help_text="That unit's retail price today; none while it has no unit, or no price has started.",
     )
+
+
+class TagSerializer(serializers.Serializer[Any]):
+    # One of the shop's Lebo, as the form ticks it (CAT-4): its id, sent back with the product; its group, whose name a
+    # screen takes from the word books (ADR-0040); and its name, as the shop typed it. Its synonyms stay on the server:
+    # the form ticks a tag by its name, and the search reads them there (CAT-3). CAT-10's page shows them.
+    id = serializers.UUIDField()
+    group = serializers.CharField(help_text="animal, use, brand or type.")
+    name = serializers.CharField()

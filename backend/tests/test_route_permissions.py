@@ -44,7 +44,7 @@ from rest_framework.response import Response
 from rest_framework.routers import SimpleRouter
 from rest_framework.test import APIClient
 
-from apps.catalog.api.views import ProductViewSet
+from apps.catalog.api.views import ProductViewSet, TagViewSet
 from apps.control.api.views import AttachmentViewSet, FlagViewSet
 from apps.control.models import AttachmentKind, AttachmentType
 from apps.control.services import expect_attachment, receive_attachment_file
@@ -541,6 +541,13 @@ def test_product_routes_name_their_permissions() -> None:
     # the sides they are sold on itself (base_rows). Written out in full, as above.
     assert ProductViewSet.action_permissions == {"list": base.SEES_THE_SIDE}
     assert ProductViewSet.side_field is None
+
+
+def test_tag_routes_name_their_permissions() -> None:
+    # The shop's Lebo, for Bidhaa mpya's form (CAT-4): the whole shop's words, seen by whoever works on a side, as the
+    # products are. Adding and changing one come with CAT-10. Written out in full, as above.
+    assert TagViewSet.action_permissions == {"list": base.SEES_THE_SIDE}
+    assert TagViewSet.side_field is None
 
 
 def test_flag_routes_name_their_permissions() -> None:

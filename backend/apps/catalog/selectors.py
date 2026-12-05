@@ -1,7 +1,8 @@
 """apps/catalog/selectors.py — the catalog's reads that the services, the API and the reports share (03 §5).
 
 tags_of(product): the tags a product carries now, the links switched on (CAT-1). CAT-3's list and CAT-4's form read it,
-and the tests that change a product send it back as it is.
+and the tests that change a product send it back as it is. in_tag_order(rows): the shop's tags in that same order, for
+Bidhaa mpya's form to tick (CAT-4).
 
 price_on(unit, day): a selling unit's price on a day (CAT-2), the one rule of which row counts. A sale's server check
 (SALE-2) and CAT-5's page read it; the laptops pick the same way from their copy (CAT-6).
@@ -39,12 +40,22 @@ from apps.people.models import StaffMember
 # price, here, so price_on and the list (product_lines) can never pick different rows.
 LATEST_FIRST = ("-effective_from", "-created_at", "-id")
 
+# The order a product's tags and the shop's are read in: by group, then by name, which is unique in its group (Tag's
+# rule), so the form and the product's page show them the same way each time.
+TAG_ORDER = ("group", "name")
+
 
 def tags_of(product: Product) -> list[Tag]:
     """The tags `product` carries: its links switched on, never those taken off (rule 7 keeps them, switched off). In
     group order, then by name, so a form shows them the same way each time. Read inside the product's shop."""
     carried = ProductTag.objects.filter(product_id=product.pk, is_on=True).values("tag_id")
-    return list(Tag.objects.filter(pk__in=carried).order_by("group", "name"))
+    return list(Tag.objects.filter(pk__in=carried).order_by(*TAG_ORDER))
+
+
+def in_tag_order(rows: QuerySet[Tag]) -> QuerySet[Tag]:
+    """The tags given, by group, then by name (TAG_ORDER), as tags_of reads a product's: what Bidhaa mpya's form ticks
+    (CAT-4). The route hands in the shop's, kept to whoever sees a side."""
+    return rows.order_by(*TAG_ORDER)
 
 
 def price_on(unit: SellingUnit, day: dt.date) -> Price | None:

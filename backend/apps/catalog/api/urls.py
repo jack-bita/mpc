@@ -1,12 +1,13 @@
-"""apps/catalog/api/urls.py — the catalog routes, mounted under /api/v1/catalog/ by config/urls.py (CAT-3)."""
+"""apps/catalog/api/urls.py — the catalog routes, mounted under /api/v1/catalog/ by config/urls.py (CAT-3, CAT-4)."""
 
 from rest_framework.routers import SimpleRouter
 
-from apps.catalog.api.views import ProductViewSet
+from apps.catalog.api.views import ProductViewSet, TagViewSet
 
-# SimpleRouter, as every app's: `basename` names the routes, as ShopViewSet has no `queryset` to read it from. Only the
-# list today, so its one address is products/ ("product-list").
+# SimpleRouter, as every app's: `basename` names the routes, as ShopViewSet has no `queryset` to read it from. The
+# products' list (products/, "product-list"); the shop's tags (tags/, "tag-list"), for Bidhaa mpya's form (CAT-4).
 router = SimpleRouter()
 router.register("products", ProductViewSet, basename="product")
+router.register("tags", TagViewSet, basename="tag")
 
 urlpatterns = router.urls
