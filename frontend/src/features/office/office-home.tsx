@@ -3,7 +3,8 @@
 //
 // Where a manager lands after logging in on their own phone (Jack, 7 Nov 2026): big buttons are easy to
 // tap, and the page grows a button as each office screen comes (products, prices, reports…). Today there
-// are nine. Two are for whoever holds device.manage on some side: Vifaa, as its Sajili kifaa is theirs
+// are ten. Bidhaa, first, is for anyone who works on a side: they see what is sold there, as the counter shows every
+// seller the same names and prices (CAT-3). Two are for whoever holds device.manage on some side: Vifaa, as its Sajili kifaa is theirs
 // (UI-3), and Hali ya vifaa, as keeping the devices working is theirs too (SYNC-14). Mipangilio ya duka is
 // for anyone who works on a side: reading the shop's rules needs no key, and changing one is the owner's,
 // which the page itself asks for (SHOP-5). Wafanyakazi is for whoever holds staff.manage on the whole shop,
@@ -37,6 +38,7 @@ import { mayManageAttendance } from "@/features/attendance/attendance-month";
 import { FLAGS_PAGE, mayReviewFlags } from "@/features/flags/flags";
 import { MEAL_MONEY_PAGE, mayRecordMeals } from "@/features/meals/meal-money";
 import { MY_DAYS_AND_PAY_PAGE } from "@/features/mine/mine";
+import { mayOpenProducts, PRODUCTS_PAGE } from "@/features/products/products";
 import { PAY_PAGE } from "@/features/pay/pay";
 import { maySeePay } from "@/features/workers/pay-rates";
 import { mayManageStaff } from "@/features/workers/workers";
@@ -55,6 +57,7 @@ export function OfficeHome() {
   const advances = useTranslations("advances");
   const pay = useTranslations("pay");
   const flags = useTranslations("flags");
+  const products = useTranslations("products");
   const mine = useTranslations("mine");
   const me = useWhoIsHere();
   // Focus on the welcome as each person arrives: after a login, or Chagua nenosiri lako's Hifadhi, the
@@ -67,6 +70,13 @@ export function OfficeHome() {
   // The office's screens, each with who may open it. A new office screen adds its line here.
   const screens = (here: WhoIsHere) =>
     [
+      {
+        // What the shop sells, with today's prices: for anyone who works on a side, who sees what is sold there; the
+        // server keeps the list to those sides (CAT-3).
+        href: PRODUCTS_PAGE,
+        label: products("title"),
+        open: mayOpenProducts(here),
+      },
       {
         href: "/devices/",
         label: devices("title"),

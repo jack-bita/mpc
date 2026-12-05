@@ -1333,6 +1333,18 @@
       "honestMistake": "They made a mistake, not on purpose."
     }
   },
+  "products": {
+    "title": "Products",
+    "intro": "What the shop sells, with today's prices.",
+    "search": "Search products",
+    "noPrice": "No price yet",
+    "none": {
+      "all": "No products yet.",
+      "found": "No product matches “{typed}”."
+    },
+    "close": "Nothing matches “{typed}”. These come close:",
+    "more": "Show more"
+  },
   "needsAttention": {
     "title": "Records the server refused",
     "clock": "{name}: {action}, at {time}",
