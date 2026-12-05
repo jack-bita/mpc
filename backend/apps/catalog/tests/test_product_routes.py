@@ -1,0 +1,326 @@
+"""apps/catalog/tests/test_product_routes.py — the products on their office page, Bidhaa (CAT-3, 03 §5.10).
+
+    GET /api/v1/catalog/products/          every active product the person sees, A to Z, 50 at a time
+    GET /api/v1/catalog/products/?q=kupe   the ones the search finds (test_product_search.py has its rules)
+
+Each box: the name, the other names, the sides it is sold on that the person sees, and its default unit with today's
+retail price, or none. A product has no one side, so it shows to whoever sees a side it is sold on.
+
+    shop      sides                    who asks
+    MFANO     Dawa (D), Vyakula (F)    Baba, the owner; Asha, a seller on Dawa; Baraka, a seller on Vyakula
+
+    product              sold on          default unit and today's price
+    Amitraz 12.5%        Dawa             Chupa, 8,000
+    Chumvi ya madini     Dawa, Vyakula    Kipande, 5,000
+    Pumba ya mahindi     Vyakula          Mfuko 50 kg, 65,000 (and Kilo, 1,400, not the default)
+    Layers mash          Vyakula          no unit yet
+    Sabuni ya mbwa       Dawa             Kipande, no price yet
+
+Fake data only: the repo is public (03 §10).
+"""
+
+import datetime as dt
+import uuid
+from collections.abc import Callable, Iterable
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from rest_framework.test import APIClient
+
+from apps.catalog.api.pagination import ProductPage
+from apps.catalog.models import Product, ProductSide, SellingUnit, Tag, TagGroup
+from apps.catalog.services import (
+    StartingSide,
+    add_product,
+    add_selling_unit,
+    add_tag,
+    archive_product,
+    change_product_side,
+    set_cost,
+    set_price,
+)
+from apps.core.permissions import RoleTemplate
+from apps.core.tenancy import shop_context
+from apps.people.models import StaffMember, User
+from apps.people.services import add_staff, suspend
+from apps.shops.models import Shop, Side
+from apps.shops.selectors import shop_today
+from apps.shops.services import add_side
+
+pytestmark = pytest.mark.django_db
+
+GiveRole = Callable[[StaffMember, RoleTemplate, Side | None], None]
+
+PRODUCTS = "/api/v1/catalog/products/"
+AMITRAZ = "Amitraz 12.5%"
+LICK = "Chumvi ya madini"
+PUMBA = "Pumba ya mahindi"
+LAYERS = "Layers mash"
+SOAP = "Sabuni ya mbwa"
+
+
+def client_for(staff: StaffMember) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user=staff.user, token=staff)  # type: ignore[arg-type]
+    return client
+
+
+@pytest.fixture
+def foods(shop_a: Shop) -> Side:
+    with shop_context(shop_a):
+        return add_side(shop=shop_a, code="F", name="Vyakula", by=None)
+
+
+@pytest.fixture
+def baba(staff_a2: StaffMember, give_role: GiveRole) -> StaffMember:
+    give_role(staff_a2, RoleTemplate.OWNER, None)
+    return staff_a2
+
+
+@pytest.fixture
+def asha(staff_a: StaffMember, side_a: Side, give_role: GiveRole) -> StaffMember:
+    give_role(staff_a, RoleTemplate.SELLER, side_a)
+    return staff_a
+
+
+@pytest.fixture
+def baraka(shop_a: Shop, foods: Side, give_role: GiveRole) -> StaffMember:
+    user = User.objects.create_user(full_name="Baraka Mfano")
+    with shop_context(shop_a):
+        staff = add_staff(shop=shop_a, user=user, display_name="Baraka", by=None)
+    give_role(staff, RoleTemplate.SELLER, foods)
+    return staff
+
+
+def product(shop: Shop, name: str, *sides: Side, other_names: Iterable[str] = (), tags: Iterable[Tag] = ()) -> Product:
+    with shop_context(shop):
+        return add_product(
+            shop,
+            product_id=uuid.uuid7(),
+            name=name,
+            base_unit="kg",
+            sides=[StartingSide(side) for side in sides],
+            other_names=list(other_names),
+            tags=list(tags),
+            by=None,
+        )
+
+
+def unit(item: Product, name: str, factor: str = "1") -> SellingUnit:
+    with shop_context(item.shop_id):
+        return add_selling_unit(
+            item,
+            unit_id=uuid.uuid7(),
+            name=name,
+            word_one="kipimo",
+            word_many="vipimo",
+            factor=Decimal(factor),
+            by=None,
+        )
+
+
+def priced(sold_as: SellingUnit, retail: str, *, starts: dt.date | None = None) -> None:
+    with shop_context(sold_as.shop_id):
+        today = shop_today(Shop.objects.get(pk=sold_as.shop_id))
+        set_price(sold_as, price_id=uuid.uuid7(), retail=Decimal(retail), effective_from=starts or today, by=None)
+
+
+@pytest.fixture
+def stock(shop_a: Shop, side_a: Side, foods: Side) -> Shop:
+    with shop_context(shop_a):
+        kupe = add_tag(shop_a, tag_id=uuid.uuid7(), group=TagGroup.USE, name="Kupe", synonyms=["tick"], by=None)
+    priced(unit(product(shop_a, AMITRAZ, side_a, other_names=["dawa ya kuogesha"], tags=[kupe]), "Chupa"), "8000")
+    priced(unit(product(shop_a, LICK, side_a, foods, other_names=["mineral lick"]), "Kipande"), "5000")
+    pumba = product(shop_a, PUMBA, foods, other_names=["bran"])
+    priced(unit(pumba, "Mfuko 50 kg", "50"), "65000")
+    priced(unit(pumba, "Kilo"), "1400")
+    product(shop_a, LAYERS, foods, other_names=["chakula cha kuku wa mayai"])
+    unit(product(shop_a, SOAP, side_a), "Kipande")
+    return shop_a
+
+
+def listed(client: APIClient, **query: str) -> list[dict[str, Any]]:
+    answer = client.get(PRODUCTS, query)
+    assert answer.status_code == 200, answer.json()
+    return list(answer.json()["results"])
+
+
+def names(client: APIClient, **query: str) -> list[str]:
+    return [line["name"] for line in listed(client, **query)]
+
+
+def box(client: APIClient, name: str) -> dict[str, Any]:
+    return next(line for line in listed(client) if line["name"] == name)
+
+
+# --- What shows, and in what order
+
+
+def test_the_list_shows_active_products_a_to_z_whatever_the_case(shop_a: Shop, side_a: Side, baba: StaffMember) -> None:
+    # The name in small letters decides: "amitraz dip", typed in small letters, comes first, never after every capital.
+    # An archived product leaves the list (CAT-4 shows it, with bring-back).
+    for name in ("Zinc oxide", "amitraz dip", "Bran mix", "ivermectin"):
+        product(shop_a, name, side_a)
+    gone = product(shop_a, "Albendazole", side_a)
+    with shop_context(shop_a):
+        archive_product(gone, version=gone.version, reason="Haiuzwi tena", by=None)
+
+    assert names(client_for(baba)) == ["amitraz dip", "Bran mix", "ivermectin", "Zinc oxide"]
+
+
+def test_a_box_holds_the_products_words(stock: Shop, baba: StaffMember) -> None:
+    line = box(client_for(baba), PUMBA)
+    assert {key: line[key] for key in ("name", "other_names", "sides")} == {
+        "name": PUMBA,
+        "other_names": ["bran"],
+        "sides": ["Vyakula"],
+    }
+
+
+def test_the_list_keeps_to_the_sides_a_person_sees(
+    stock: Shop, baba: StaffMember, asha: StaffMember, baraka: StaffMember
+) -> None:
+    # Asha sells on Dawa alone: Vyakula's pumba and layers mash never show to her, nor Dawa's to Baraka.
+    assert names(client_for(asha)) == [AMITRAZ, LICK, SOAP]
+    assert names(client_for(baraka)) == [LICK, LAYERS, PUMBA]
+    assert names(client_for(baba)) == [AMITRAZ, LICK, LAYERS, PUMBA, SOAP]
+
+
+def test_a_product_on_both_sides_shows_to_both(stock: Shop, asha: StaffMember, baraka: StaffMember) -> None:
+    assert LICK in names(client_for(asha))
+    assert LICK in names(client_for(baraka))
+
+
+def test_a_box_names_only_the_sides_the_person_sees(
+    stock: Shop, baba: StaffMember, asha: StaffMember, baraka: StaffMember
+) -> None:
+    # The lick is sold on both; Asha's box says Dawa alone, as a side she doesn't see isn't shown to exist (PPL-5).
+    assert box(client_for(baba), LICK)["sides"] == ["Dawa", "Vyakula"]
+    assert box(client_for(asha), LICK)["sides"] == ["Dawa"]
+    assert box(client_for(baraka), LICK)["sides"] == ["Vyakula"]
+
+
+def test_a_product_taken_off_a_side_leaves_that_sides_list(
+    stock: Shop, foods: Side, baba: StaffMember, baraka: StaffMember
+) -> None:
+    # The lick taken off Vyakula: its row stays, sold_here off (rule 7), and Baraka sees it no more.
+    with shop_context(stock):
+        row = ProductSide.objects.get(product__name=LICK, side=foods)
+        change_product_side(
+            row,
+            version=row.version,
+            sold_here=False,
+            shelf_label=row.shelf_label,
+            reorder_level=row.reorder_level,
+            reorder_qty=row.reorder_qty,
+            by=None,
+        )
+    assert LICK not in names(client_for(baraka))
+    assert box(client_for(baba), LICK)["sides"] == ["Dawa"]
+
+
+# --- The price on a box
+
+
+def test_a_box_shows_todays_price_of_the_default_unit(stock: Shop, baba: StaffMember) -> None:
+    # Pumba's default unit is its first, the bag; the kilo's 1,400 is never the box's. Money as a string (ADR-0024).
+    line = box(client_for(baba), PUMBA)
+    assert (line["unit"], line["retail"]) == ("Mfuko 50 kg", "65000.00")
+
+
+def test_a_price_from_a_day_to_come_waits_and_a_same_day_fix_wins(stock: Shop, baba: StaffMember) -> None:
+    with shop_context(stock):
+        bag = SellingUnit.objects.get(name="Mfuko 50 kg")
+    today = shop_today(stock)
+    priced(bag, "70000", starts=today + dt.timedelta(days=1))
+    assert box(client_for(baba), PUMBA)["retail"] == "65000.00"
+    # A typo fixed this morning: the row written last for today counts, as price_on reads (CAT-2).
+    priced(bag, "64000")
+    assert box(client_for(baba), PUMBA)["retail"] == "64000.00"
+
+
+def test_no_unit_or_no_price_yet_is_null(stock: Shop, baba: StaffMember) -> None:
+    client = client_for(baba)
+    assert (box(client, LAYERS)["unit"], box(client, LAYERS)["retail"]) == (None, None)
+    assert (box(client, SOAP)["unit"], box(client, SOAP)["retail"]) == ("Kipande", None)
+
+
+def test_buying_prices_never_show(stock: Shop, baba: StaffMember) -> None:
+    # The owner holds cost.view, and still the list carries no buying price: it is CAT-5's, behind its own key.
+    with shop_context(stock):
+        pumba = Product.objects.get(name=PUMBA)
+        set_cost(pumba, cost_id=uuid.uuid7(), cost=Decimal("1137"), effective_from=shop_today(stock), by=None)
+    answer = client_for(baba).get(PRODUCTS)
+    assert "1137" not in answer.content.decode()
+    assert set(answer.json()["results"][0]) == {"id", "name", "other_names", "sides", "unit", "retail"}
+
+
+# --- Who sees nothing
+
+
+def test_a_suspended_person_sees_no_products(stock: Shop, asha: StaffMember) -> None:
+    with shop_context(stock):
+        suspend(asha, by=None, reason="Hakuja kazini siku 3")
+    # Suspended, she holds no key, so sees no side, and no product: an empty list, as for anyone who sees no side.
+    assert client_for(asha).get(PRODUCTS).json()["results"] == []
+
+
+# --- The search, through the route
+
+
+def test_the_search_finds_through_the_route(stock: Shop, baba: StaffMember, asha: StaffMember) -> None:
+    client = client_for(baba)
+    assert names(client, q="bran") == [PUMBA]
+    assert names(client, q="tick") == [AMITRAZ]
+    assert client.get(PRODUCTS, {"q": "bran"}).json()["close"] is False
+    # The search keeps to the person's sides too: "bran" is Vyakula's pumba, which Asha never sees, and comes close to
+    # nothing on Dawa.
+    assert names(client_for(asha), q="bran") == []
+
+
+def test_close_matches_are_said(stock: Shop, baba: StaffMember) -> None:
+    answer = client_for(baba).get(PRODUCTS, {"q": "pmba"}).json()
+    assert ([line["name"] for line in answer["results"]], answer["close"]) == ([PUMBA], True)
+
+
+def test_a_search_too_long_is_refused(stock: Shop, baba: StaffMember) -> None:
+    refused = client_for(baba).get(PRODUCTS, {"q": "p" * 101})
+    assert (refused.status_code, refused.json()["fields"]) == (400, {"q": ["max_length"]})
+    assert client_for(baba).get(PRODUCTS, {"q": "p" * 100}).status_code == 200
+
+
+# --- Pages and their cost
+
+
+def test_a_long_list_comes_in_pages(
+    shop_a: Shop, side_a: Side, baba: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 50 a page; 2 here, so three products make two pages, A to Z across both.
+    monkeypatch.setattr(ProductPage, "page_size", 2)
+    for name in ("Chumvi", "amitraz", "Bran"):
+        product(shop_a, name, side_a)
+    client = client_for(baba)
+    first = client.get(PRODUCTS).json()
+    second = client.get(first["next"]).json()
+
+    assert [line["name"] for line in first["results"]] == ["amitraz", "Bran"]
+    assert [line["name"] for line in second["results"]] == ["Chumvi"]
+    assert second["next"] is None
+
+
+def test_the_list_costs_the_same_queries_for_many(shop_a: Shop, side_a: Side, foods: Side, baba: StaffMember) -> None:
+    # Three queries for a page's sides, units and prices, never one per box.
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as asked:
+            assert client_for(baba).get(PRODUCTS).status_code == 200
+        return len(asked)
+
+    priced(unit(product(shop_a, "Bidhaa 0", side_a, foods), "Kipande"), "1000")
+    for_one = queries()
+    for number in range(1, 11):
+        priced(unit(product(shop_a, f"Bidhaa {number}", side_a, foods), "Kipande"), "1000")
+
+    assert queries() == for_one

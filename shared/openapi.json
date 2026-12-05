@@ -568,6 +568,61 @@
                 }
             }
         },
+        "/api/v1/catalog/products/": {
+            "get": {
+                "operationId": "catalog_products_list",
+                "parameters": [
+                    {
+                        "name": "cursor",
+                        "required": false,
+                        "in": "query",
+                        "description": "The pagination cursor value.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100
+                        },
+                        "description": "A product's name, other name, or a name or synonym of a tag it carries; case and accents ignored."
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedProductLineList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/control/attachments/{id}/file/": {
             "get": {
                 "operationId": "control_attachments_file_retrieve",
@@ -6731,6 +6786,37 @@
                     }
                 }
             },
+            "PaginatedProductLineList": {
+                "type": "object",
+                "required": [
+                    "results",
+                    "close"
+                ],
+                "properties": {
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cD00ODY%3D\""
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cj0xJnA9NDg3"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductLine"
+                        }
+                    },
+                    "close": {
+                        "type": "boolean",
+                        "description": "True when nothing held the typed text, and these products only come close to it."
+                    }
+                }
+            },
             "PaginatedRoleList": {
                 "type": "object",
                 "required": [
@@ -7470,6 +7556,52 @@
                 "required": [
                     "pin",
                     "staff"
+                ]
+            },
+            "ProductLine": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "other_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The words customers say for it."
+                    },
+                    "sides": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The names of the sides it is sold on that the person sees."
+                    },
+                    "unit": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Its default selling unit's name; none while it has none."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "That unit's retail price today; none while it has no unit, or no price has started."
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "other_names",
+                    "retail",
+                    "sides",
+                    "unit"
                 ]
             },
             "PullAnswer": {

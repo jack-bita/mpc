@@ -12,8 +12,9 @@ days each shop is closed, which the closures route lists (ATT-8); a worker's pho
 sends the photo routes as shop B (CTRL-3); a worker's pay rate, which the pay rates route lists, asked about shop
 A's worker (WAGE-1); a worker paid by the day with their days in the book, whom the month page lists (ATT-5); a flag
 about a record a laptop sent, with a note, which *Tofauti* lists (CTRL-4); a day's meal money, with a note, which *Hela
-ya chakula* lists (WAGE-7); and money given to a worker before payday, with a note, which *Advansi* lists (WAGE-8). The
-demo seed (DATA-1) could fill the shops later.
+ya chakula* lists (WAGE-7); money given to a worker before payday, with a note, which *Advansi* lists (WAGE-8); and a
+product with a tag, a selling unit and today's price, which *Bidhaa* lists (CAT-3). The demo seed (DATA-1) could fill
+the shops later.
 
 The sweep knows shop A's rows by their ids, and by the texts and amounts only shop A holds, so that a leak
 with no ids, like a report of names and totals, is found too. So give shop A values of its own: names and
@@ -35,6 +36,8 @@ import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.catalog.models import TagGroup
+from apps.catalog.services import StartingSide, add_product, add_selling_unit, add_tag, set_price
 from apps.control.models import AttachmentKind, AttachmentType, FlagKind
 from apps.control.services import expect_attachment, explain_flag, raise_flag, receive_attachment_file
 from apps.core.permissions import RoleTemplate
@@ -82,6 +85,7 @@ def sweep_shops(
     sweep_payslips: tuple[Shop, Shop],
     sweep_corrections: tuple[Shop, Shop],
     sweep_own_days_and_pay: tuple[Shop, Shop],
+    sweep_products: tuple[Shop, Shop],
 ) -> tuple[Shop, Shop]:
     # Shop A, whose rows must never show, and shop B, the visitor's own, each filled with every table below: their
     # sides, a paired device each, which the office device list shows (AUTH-5), with an offline period the health page
@@ -91,7 +95,8 @@ def sweep_shops(
     # note, which the flags' page lists (CTRL-4), a day's meal money, which Hela ya chakula lists (WAGE-7), money given
     # before payday, which Advansi lists (WAGE-8), and an approved month and a payslip, which the pay's routes show
     # (WAGE-3), with its payment, crossed out through its own route (WAGE-9), and a correction of a worker's pay, which
-    # their pay shows (WAGE-10); and the visitor's own days and pay, which Siku na malipo yangu shows (WAGE-4).
+    # their pay shows (WAGE-10); the visitor's own days and pay, which Siku na malipo yangu shows (WAGE-4); and a
+    # product with its tag, its selling unit and today's price, which Bidhaa shows (CAT-3).
     return sweep_sides
 
 
@@ -395,6 +400,43 @@ def sweep_flags(
                 kind=FlagKind.SUSPENDED_STAFF_ACTIVITY, subject=line, people=[staff], side=laptop.home_side, by=None
             )
             explain_flag(flag, text=words, by=staff)
+    return sweep_sides
+
+
+@pytest.fixture
+def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
+    # Each shop sells one product on its first side, tagged, with a selling unit and today's price, every word and
+    # amount its own: Bidhaa lists it (CAT-3). Shop B's visitor holds every key there, so sees every side of shop B,
+    # and must never see shop A's product, its words, its unit's name or its price. Through the services, as the
+    # system. The lists of words (other names, synonyms) are no leak marks (texts_of reads plain texts only): the
+    # name, the unit's name and the price are.
+    for shop, name, tag, sold_as, retail in (
+        (sweep_sides[0], "Josho la Mfano", "Kupe wa Mfano", "Chupa ya Mfano", "12345"),
+        (sweep_sides[1], "Mbolea ya Jirani", "Udongo wa Jirani", "Mfuko wa Jirani", "54321"),
+    ):
+        with shop_context(shop):
+            side = Side.objects.order_by("code").first()
+            assert side is not None
+            carried = add_tag(shop, tag_id=uuid.uuid7(), group=TagGroup.USE, name=tag, by=None)
+            item = add_product(
+                shop,
+                product_id=uuid.uuid7(),
+                name=name,
+                base_unit="L",
+                sides=[StartingSide(side)],
+                tags=[carried],
+                by=None,
+            )
+            unit = add_selling_unit(
+                item,
+                unit_id=uuid.uuid7(),
+                name=sold_as,
+                word_one="chupa",
+                word_many="chupa",
+                factor=Decimal(1),
+                by=None,
+            )
+            set_price(unit, price_id=uuid.uuid7(), retail=Decimal(retail), effective_from=shop_today(shop), by=None)
     return sweep_sides
 
 

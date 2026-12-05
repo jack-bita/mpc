@@ -44,6 +44,7 @@ from rest_framework.response import Response
 from rest_framework.routers import SimpleRouter
 from rest_framework.test import APIClient
 
+from apps.catalog.api.views import ProductViewSet
 from apps.control.api.views import AttachmentViewSet, FlagViewSet
 from apps.control.models import AttachmentKind, AttachmentType
 from apps.control.services import expect_attachment, receive_attachment_file
@@ -532,6 +533,14 @@ def test_attachment_routes_name_their_permissions() -> None:
     # inside the action, on the whole shop (CTRL-3, ATTACHMENT_KINDS), as the key depends on the photo. Written out in
     # full, as above.
     assert AttachmentViewSet.action_permissions == {"file": base.SEES_THE_SIDE}
+
+
+def test_product_routes_name_their_permissions() -> None:
+    # Seeing the products asks no key of their own: whoever works on a side sees what is sold there, as the counter
+    # shows every seller the same names and prices (CAT-3). A product has no one side, so the route keeps its rows to
+    # the sides they are sold on itself (base_rows). Written out in full, as above.
+    assert ProductViewSet.action_permissions == {"list": base.SEES_THE_SIDE}
+    assert ProductViewSet.side_field is None
 
 
 def test_flag_routes_name_their_permissions() -> None:
