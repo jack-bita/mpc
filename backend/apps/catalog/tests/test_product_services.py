@@ -170,6 +170,25 @@ def test_product_needs_a_side(shop_a: Shop, manager: StaffMember) -> None:
     assert _code(refused) == {"product.side_required"}
 
 
+def test_two_adds_of_one_name_at_once_answer_name_taken(
+    shop_a: Shop, foods_a: Side, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two people add the lick at the same second: each add asks whether the name is free (full_clean) before either has
+    # saved, so both pass, and the second meets the table's own rule (CAT-1's review). Shown here by letting the second
+    # skip the check, as it asked before the first saved. It is said as the check says it, beside the name's box, never
+    # as a server error, and nothing of the second is kept: not its row, nor its side's.
+    _add(shop_a, manager, foods_a)
+    monkeypatch.setattr(Product, "validate_constraints", lambda self, exclude=None: None)
+
+    with pytest.raises(ValidationError) as refused:
+        _add(shop_a, manager, foods_a, name=LICK.upper())
+
+    assert [error.code for error in refused.value.error_dict["name"]] == ["product.name_taken"]
+    with shop_context(shop_a):
+        assert Product.objects.count() == 1
+        assert ProductSide.objects.count() == 1
+
+
 def test_system_adds_with_no_key(shop_a: Shop, side_a: Side, foods_a: Side) -> None:
     # by=None: the system or the superuser, as the demo seed sets a shop up (DATA-1). Nobody's key is asked.
     lick = _add(shop_a, None, side_a, foods_a)

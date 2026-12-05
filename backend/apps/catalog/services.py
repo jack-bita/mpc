@@ -40,8 +40,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
+import psycopg
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from apps.catalog.models import (
     CostSource,
@@ -143,9 +144,10 @@ def add_product(
             created_by=by,
         )
         # The table's checks first, so a person gets a code beside the box, not a database error (ADR-0032); it trims
-        # the name and tidies the lists. An INSERT, never an UPDATE: an id another row holds clashes, loudly (03 §5.4).
+        # the name and tidies the lists.
         product.full_clean()
-        product.save(force_insert=True)
+        _insert_product(product)
+        # After the insert's own part, at the block's own level (apps/core/changes.py).
         record_change(product)
         for start in sides:
             row = ProductSide(
@@ -677,6 +679,31 @@ def _set_status(
         audit(action=action, subject=fresh, reason=reason, by=by, before={"status": was}, after={"status": to})
         record_change(fresh, op)
     return fresh
+
+
+def _insert_product(product: Product) -> None:
+    # An INSERT, never an UPDATE: an id another row holds clashes, loudly (03 §5.4), and CreateOnceMixin tells a twin
+    # from a stranger by it (CAT-4). full_clean asked whether the name is free, but two people adding one name at the
+    # same second each ask before the other has saved, so both find it free, and the table's rule refuses the second
+    # (CAT-1's review). Said as the check says it, beside the name's box, never as a server error. Its own savepoint,
+    # so the refusal leaves the block whole for the error to travel up, as a payslip's transaction number does
+    # (apps/staffpay/services/payment.py).
+    try:
+        with transaction.atomic():
+            product.save(force_insert=True)
+    except IntegrityError as clash:
+        # Found by the rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py),
+        # never by the words of its message, which a new version may say otherwise. Any other clash, an id taken among
+        # them, goes up as it came.
+        cause = clash.__cause__
+        if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == _NAME_RULE):
+            raise
+        refusal = ValidationError("Another product of this shop has this name.", code="product.name_taken")
+        raise ValidationError({"name": [refusal]}) from None
+
+
+# The table's rule of one active product per name, by the name Product's Meta gives it.
+_NAME_RULE = "catalog_product_name_unique"
 
 
 def _lock(product_id: uuid.UUID) -> Product:
