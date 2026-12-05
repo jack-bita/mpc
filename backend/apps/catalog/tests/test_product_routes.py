@@ -281,6 +281,23 @@ def test_the_search_finds_through_the_route(stock: Shop, baba: StaffMember, asha
     assert names(client_for(asha), q="bran") == []
 
 
+def test_another_shops_search_never_finds_this_shops_products(
+    stock: Shop, shop_b: Shop, side_b: Side, staff_b: StaffMember, give_role: GiveRole
+) -> None:
+    # The owner of another shop, with a product of his own, searches for MFANO's: by its name, by its tag's synonym, and
+    # by a near miss the close pass would catch. The search narrows only his own shop's rows, through the guard (T1),
+    # so none of MFANO's comes back, nor any word of it; his own does. The tenancy sweep calls the list with no search.
+    give_role(staff_b, RoleTemplate.OWNER, None)
+    product(shop_b, "Mbolea ya Jirani", side_b)
+    client = client_for(staff_b)
+    for typed in ("amitraz", "tick", "amitrz", "pumba", "pmba"):
+        answer = client.get(PRODUCTS, {"q": typed})
+        assert answer.json()["results"] == [], typed
+        assert AMITRAZ not in answer.content.decode()
+        assert PUMBA not in answer.content.decode()
+    assert names(client, q="mbolea") == ["Mbolea ya Jirani"]
+
+
 def test_close_matches_are_said(stock: Shop, baba: StaffMember) -> None:
     answer = client_for(baba).get(PRODUCTS, {"q": "pmba"}).json()
     assert ([line["name"] for line in answer["results"]], answer["close"]) == ([PUMBA], True)
