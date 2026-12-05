@@ -493,3 +493,154 @@ def test_a_page_costs_the_same_queries_for_many_kipimo(
         priced(unit(item, f"Kipimo {number}", str(number + 1)), "1000")
 
     assert queries() == for_one
+
+
+# --- Adding a product (CAT-4): POST /api/v1/catalog/products/, Bidhaa mpya's one Hifadhi
+
+
+@pytest.fixture
+def writer(shop_a: Shop, foods: Side, give_role: GiveRole) -> StaffMember:
+    # An Order writer on Vyakula alone: products and prices there, as PPL-3's template gives them.
+    user = User.objects.create_user(full_name="Neema Mfano")
+    with shop_context(shop_a):
+        staff = add_staff(shop=shop_a, user=user, display_name="Neema", by=None)
+    give_role(staff, RoleTemplate.ORDER_WRITER, foods)
+    return staff
+
+
+def new_pumba(*sides: Side, name: str = "Pumba ya ngano", tags: Iterable[Tag] = ()) -> dict[str, Any]:
+    # The form as Bidhaa mpya sends it, every id made by the app (ADR-0007): money and sizes as strings (ADR-0024).
+    return {
+        "id": str(uuid.uuid7()),
+        "name": name,
+        "other_names": ["wheat bran"],
+        "base_unit": "kg",
+        "sides": [str(side.pk) for side in sides],
+        "tags": [str(tag.pk) for tag in tags],
+        "tracks_batches": False,
+        "prescription_only": False,
+        "units": [
+            {
+                "id": str(uuid.uuid7()),
+                "price_id": str(uuid.uuid7()),
+                "name": "Mfuko 50 kg",
+                "word_one": "mfuko",
+                "word_many": "mifuko",
+                "factor": "50",
+                "is_weighed": False,
+                "retail": "60000",
+                "jumla": "58000",
+                "floor": None,
+            },
+            {
+                "id": str(uuid.uuid7()),
+                "price_id": str(uuid.uuid7()),
+                "name": "Kilo",
+                "word_one": "kilo",
+                "word_many": "kilo",
+                "factor": "1",
+                "is_weighed": True,
+                "retail": "1300",
+            },
+        ],
+    }
+
+
+def test_meneja_adds_a_product_and_gets_its_page(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # 201, and the product as its page shows it, so the form lands where a tap on its box would.
+    sent = new_pumba(foods)
+    answer = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert answer.status_code == 201, answer.json()
+    found = answer.json()
+    assert (found["id"], found["name"], found["other_names"]) == (sent["id"], "Pumba ya ngano", ["wheat bran"])
+    assert [side["name"] for side in found["sides"]] == ["Vyakula"]
+    assert [(unit["name"], unit["is_default"], unit["retail"], unit["jumla"]) for unit in found["units"]] == [
+        ("Mfuko 50 kg", True, "60000.00", "58000.00"),
+        ("Kilo", False, "1300.00", None),
+    ]
+    assert found == page(client_for(baba), "Pumba ya ngano", shop=stock).json()
+
+
+def test_a_form_sent_twice_makes_one_product(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # The answer was lost on a slow line, and the phone sends the same form again: the same product comes back, never a
+    # second Pumba (ADR-0007).
+    sent = new_pumba(foods)
+    first = client_for(baba).post(PRODUCTS, sent, format="json")
+    again = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert first.json() == again.json()
+    with shop_context(stock):
+        assert Product.objects.filter(name="Pumba ya ngano").count() == 1
+        assert SellingUnit.objects.filter(product_id=sent["id"]).count() == 2
+
+
+def test_an_order_writer_on_foods_adds_only_a_foods_product(
+    stock: Shop, side_a: Side, foods: Side, writer: StaffMember, give_role: GiveRole
+) -> None:
+    # The key on the sides a product starts on, not on the whole shop (02 §6; Jack, CAT-1: B): the base alone would ask
+    # it on the whole shop, which the writer doesn't hold, and refuse even a Vyakula product. A Seller on Dawa too, so
+    # Dawa is a side the writer sees, and a Dawa product is refused for the key, not "not found" (the test below).
+    give_role(writer, RoleTemplate.SELLER, side_a)
+    client = client_for(writer)
+    assert client.post(PRODUCTS, new_pumba(foods), format="json").status_code == 201
+
+    for sides in ((side_a,), (side_a, foods)):
+        refused = client.post(PRODUCTS, new_pumba(*sides, name="Mashudu"), format="json")
+        assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Mashudu").exists()
+
+
+def test_a_seller_adds_no_product(stock: Shop, side_a: Side, asha: StaffMember) -> None:
+    # A Seller holds neither product.manage nor price.change anywhere: refused before the form is read.
+    refused = client_for(asha).post(PRODUCTS, new_pumba(side_a), format="json")
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+
+
+def test_a_kipimos_mistake_comes_beside_its_box(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # The kilo's size typed 0, and the bag's jumla above its retail: each beside its own box, by its place in the list,
+    # counted from 0, as the form numbers them; nothing saved.
+    sent = new_pumba(foods)
+    sent["units"][0]["jumla"] = "61000"
+    sent["units"][1]["factor"] = "0"
+    refused = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {
+        "units.0.jumla": ["price.jumla_above_retail"],
+        "units.1.factor": ["selling_unit.factor_invalid"],
+    }
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Pumba ya ngano").exists()
+
+
+def test_the_products_own_mistakes_come_with_the_services_codes(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # A blank name, a name taken and no kipimo say the catalog's own words, never DRF's general "blank".
+    client = client_for(baba)
+    blank = new_pumba(foods, name="  ")
+    taken = new_pumba(foods, name=PUMBA.upper())
+    no_kipimo = {**new_pumba(foods), "units": []}
+
+    assert client.post(PRODUCTS, blank, format="json").json()["fields"] == {"name": ["product.name_blank"]}
+    assert client.post(PRODUCTS, taken, format="json").json()["fields"] == {"name": ["product.name_taken"]}
+    assert client.post(PRODUCTS, no_kipimo, format="json").json()["fields"] == {"units": ["product.unit_required"]}
+
+
+def test_a_side_or_tag_of_another_shop_is_not_found(stock: Shop, foods: Side, baba: StaffMember, shop_b: Shop) -> None:
+    # Shop B's side and tag, sent by their ids: "not found" beside each box, as an id no shop has (03 §5.4).
+    with shop_context(shop_b):
+        their_side = add_side(shop=shop_b, code="D", name="Dawa", by=None)
+        their_tag = add_tag(shop_b, tag_id=uuid.uuid7(), group=TagGroup.USE, name="Kupe", by=None)
+    refused = client_for(baba).post(PRODUCTS, new_pumba(their_side, tags=[their_tag]), format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"sides.0": ["does_not_exist"], "tags.0": ["does_not_exist"]}
+
+
+def test_a_side_the_person_doesnt_see_is_not_found(stock: Shop, side_a: Side, writer: StaffMember) -> None:
+    # The Vyakula writer sends Dawa's id: Dawa is hidden from the writer, so it is "not found", as if it were not there
+    # (PPL-5), never "you may not" about a side the writer isn't shown.
+    refused = client_for(writer).post(PRODUCTS, new_pumba(side_a), format="json")
+    assert refused.json()["fields"] == {"sides.0": ["does_not_exist"]}

@@ -235,9 +235,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
         get: operations["catalog_products_list"];
         put?: never;
-        post?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_products_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -251,6 +269,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
         get: operations["catalog_products_retrieve"];
         put?: never;
         post?: never;
@@ -1478,6 +1505,14 @@ export interface components {
             /** @description Whether it came after its day's pay was approved, so it counts for nothing (WAGE-10). */
             after_approval: boolean;
         };
+        /**
+         * @description * `kg` - Kilogram
+         *     * `L` - Litre
+         *     * `pcs` - Piece
+         *     * `m` - Metre
+         * @enum {string}
+         */
+        BaseUnitEnum: "kg" | "L" | "pcs" | "m";
         /** @enum {unknown} */
         BlankEnum: "";
         BootstrapAnswer: {
@@ -2077,6 +2112,78 @@ export interface components {
          * @enum {string}
          */
         MoneyVoidReasonEnum: "wrong_amount";
+        NewProductRequest: {
+            /**
+             * Format: uuid
+             * @description The product's new id, made by the app (ADR-0007).
+             */
+            id: string;
+            name: string;
+            /** @description The words customers say for it. */
+            other_names?: string[];
+            /**
+             * @description What its stock is counted in.
+             *
+             *     * `kg` - Kilogram
+             *     * `L` - Litre
+             *     * `pcs` - Piece
+             *     * `m` - Metre
+             */
+            base_unit: components["schemas"]["BaseUnitEnum"];
+            /** @description The sides it starts on. */
+            sides: string[];
+            /** @description The tags it carries. */
+            tags?: string[];
+            /** @default false */
+            tracks_batches: boolean;
+            /** @default false */
+            prescription_only: boolean;
+            /** @description Each kipimo, the first the default. */
+            units: components["schemas"]["NewUnitRequest"][];
+        };
+        NewUnitRequest: {
+            /**
+             * Format: uuid
+             * @description The kipimo's new id, made by the app (ADR-0007).
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Its first price's new id, made by the app.
+             */
+            price_id: string;
+            /** @description The counter's label: Mfuko 50 kg. */
+            name: string;
+            /** @description Its word for one: "mfuko". */
+            word_one: string;
+            /** @description Its word for many: "mifuko". */
+            word_many: string;
+            /**
+             * Format: decimal
+             * @description Base units in one: 50 kg in a bag.
+             */
+            factor: string;
+            /**
+             * @description Sold by the scale: a kilo.
+             * @default false
+             */
+            is_weighed: boolean;
+            /**
+             * Format: decimal
+             * @description Its retail price from today.
+             */
+            retail: string;
+            /**
+             * Format: decimal
+             * @description Its jumla price from today; none: no jumla price.
+             */
+            jumla?: string | null;
+            /**
+             * Format: decimal
+             * @description Its lowest price from today; none: no bargaining.
+             */
+            floor?: string | null;
+        };
         /**
          * @description * `correction.left_paid` - correction.left_paid
          *     * `correction.month_to_come` - correction.month_to_come
@@ -3755,6 +3862,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedProductLineList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
                 };
             };
             default: {

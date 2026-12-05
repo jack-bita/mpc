@@ -538,9 +538,14 @@ def test_attachment_routes_name_their_permissions() -> None:
 def test_product_routes_name_their_permissions() -> None:
     # Seeing the products asks no key of their own: whoever works on a side sees what is sold there, as the counter
     # shows every seller the same names and prices (CAT-3). A product has no one side, so the route keeps its rows to
-    # the sides they are sold on itself (base_rows), and a product's own page to them too (CAT-4). Written out in full,
-    # as above.
-    assert ProductViewSet.action_permissions == {"list": base.SEES_THE_SIDE, "retrieve": base.SEES_THE_SIDE}
+    # the sides they are sold on itself (base_rows), and a product's own page to them too (CAT-4). Adding one asks
+    # product.manage, on a side at least here, and with price.change on every side it starts on in the service (CAT-4).
+    # Written out in full, as above.
+    assert ProductViewSet.action_permissions == {
+        "list": base.SEES_THE_SIDE,
+        "retrieve": base.SEES_THE_SIDE,
+        "create": Permission.PRODUCT_MANAGE,
+    }
     assert ProductViewSet.side_field is None
 
 

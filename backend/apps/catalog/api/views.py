@@ -1,20 +1,28 @@
 """apps/catalog/api/views.py — the catalog routes an office screen calls, under /api/v1/catalog/ (03 §5.10).
 
-The products, as Bidhaa shows them (CAT-3): the list, with the server's search; and one product's own page (CAT-4).
-And the shop's tags, which Bidhaa mpya's form ticks (CAT-4).
+The products, as Bidhaa shows them (CAT-3): the list, with the server's search; one product's own page; and Bidhaa
+mpya's one Hifadhi, a product with each kipimo and its price (CAT-4). And the shop's tags, which that form ticks.
 
 Thin, as every route is (ADR-0015): the products are found and read by the selectors (apps/catalog/selectors.py).
 """
 
+import uuid
 from typing import Any, cast
 
 from django.db.models import QuerySet
 from drf_spectacular.utils import extend_schema
+from rest_framework import exceptions, serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.catalog.api.pagination import ProductPage
-from apps.catalog.api.serializers import ProductLineSerializer, ProductSerializer, ProductsQuery, TagSerializer
+from apps.catalog.api.serializers import (
+    NewProductSerializer,
+    ProductLineSerializer,
+    ProductSerializer,
+    ProductsQuery,
+    TagSerializer,
+)
 from apps.catalog.models import Product, Tag
 from apps.catalog.selectors import (
     ProductInFull,
@@ -25,24 +33,40 @@ from apps.catalog.selectors import (
     products_found,
     products_sold_on,
 )
-from apps.core.api.base import SEES_THE_SIDE, ShopViewSet
+from apps.catalog.services import NewUnit, StartingSide, add_product_with_units
+from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, ShopViewSet
+from apps.core.permissions import Permission
+from apps.people.models import StaffMember
 from apps.shops.models import Shop
 from apps.shops.selectors import shop_today
 
 
-class ProductViewSet(ShopViewSet[Product]):
+class ProductViewSet(CreateOnceMixin[Product]):
     # GET products/?q=…: Bidhaa's boxes, A to Z, 50 at a time (CAT-3). GET products/{id}/: one product's own page
-    # (CAT-4).
+    # (CAT-4). POST products/: Bidhaa mpya's one Hifadhi, answered with the new product's page (CAT-4).
     model = Product
     # A product has no one side: it is the whole shop's, sold on one side or more (ProductSide). So the base keeps none
     # of its rows by a side link, and base_rows below keeps them to the sides they are sold on instead (CAT-1's note).
     side_field = None
     # Seeing the products asks no key of its own: whoever works on a side sees what is sold there, as the counter shows
     # every seller the same names and prices (CAT-3); and a product's own page, kept to the same sides (CAT-4). A
-    # suspended person holds no key, so sees no side, and none.
-    action_permissions = {"list": SEES_THE_SIDE, "retrieve": SEES_THE_SIDE}
-    serializer_class = ProductLineSerializer
+    # suspended person holds no key, so sees no side, and none. Adding one asks product.manage, here on a side at least
+    # (check_side_permission below), and in the service with price.change on every side it starts on.
+    action_permissions = {"list": SEES_THE_SIDE, "retrieve": SEES_THE_SIDE, "create": Permission.PRODUCT_MANAGE}
+    create_serializer_class = NewProductSerializer
     pagination_class = ProductPage
+
+    def get_serializer_class(self) -> type[serializers.BaseSerializer[Any]]:
+        # The list's boxes (CAT-3); else a product's page, which a create answers too (CAT-4). Read by drf-spectacular
+        # for each action's answer, so the app's types know both.
+        return ProductLineSerializer if self.action == "list" else ProductSerializer
+
+    def get_serializer(self, *args: Any, **kwargs: Any) -> serializers.BaseSerializer[Any]:
+        # CreateOnceMixin answers with get_serializer(product): the product made, or the one a first send made. Given
+        # as its page shows it, so Hifadhi's answer is what a tap on its box reads.
+        if args and isinstance(args[0], Product):
+            return ProductSerializer(self.in_full(args[0]), *args[1:], **kwargs)
+        return super().get_serializer(*args, **kwargs)
 
     def base_rows(self) -> QuerySet[Product]:
         # Only the products sold on a side the person sees: a Vyakula seller never sees a Dawa-only product. Here, not
@@ -63,11 +87,57 @@ class ProductViewSet(ShopViewSet[Product]):
         lines = product_lines(page, sides=self.visible_sides(request), today=today)
         return self.get_paginated_response(ProductLineSerializer(lines, many=True).data)
 
-    @extend_schema(responses=ProductSerializer)
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         # Found among the products sold on a side the person sees (base_rows): any other, of this shop or another, is
         # "not found", as if it were not there (03 §5.4). An archived one too, as CAT-9's list opens its page.
-        return Response(ProductSerializer(self.in_full(self.get_object())).data)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    def check_side_permission(self, request: Request, side_id: uuid.UUID | None) -> None:
+        # A product belongs to the whole shop, so the base asks a create's key on the whole shop, where an Order writer
+        # on Vyakula alone doesn't hold it, and would refuse even a Vyakula product (02 §6; Jack, CAT-1: B). A create
+        # asks it on a side at least instead: someone who holds it nowhere is refused before the form is read, and the
+        # service asks it, with price.change, on every side the product starts on. A create sent again is a read
+        # (CreateOnceMixin._replay), as the base answers it.
+        if self.action == "create" and side_id is None and not self._replaying:
+            held_on = self.held.sides_with(Permission.PRODUCT_MANAGE)
+            if held_on is not None and not held_on:
+                # English for the logs; the screens translate the code (ADR-0032).
+                raise exceptions.PermissionDenied("This person may not product.manage on any side.")
+            return
+        super().check_side_permission(request, side_id)
+
+    def create_row(self, data: dict[str, Any]) -> Product:
+        # The sides and tags are the visit's shop's, the sides among those the person sees (NewProductSerializer);
+        # add_product_with_units asks who may, and refuses with its codes, each kipimo's under its place
+        # (units.1.factor).
+        # cast: the login leaves the staff member acting in `request.auth`, which mypy reads as an Actor.
+        return add_product_with_units(
+            Shop.objects.get(pk=self.actor.shop_id),
+            product_id=data["id"],
+            name=data["name"],
+            base_unit=data["base_unit"],
+            sides=[StartingSide(side) for side in data["sides"]],
+            units=[
+                NewUnit(
+                    unit_id=unit["id"],
+                    price_id=unit["price_id"],
+                    name=unit["name"],
+                    word_one=unit["word_one"],
+                    word_many=unit["word_many"],
+                    factor=unit["factor"],
+                    retail=unit["retail"],
+                    is_weighed=unit["is_weighed"],
+                    jumla=unit["jumla"],
+                    floor=unit["floor"],
+                )
+                for unit in data["units"]
+            ],
+            by=cast(StaffMember, self.actor),
+            tags=data["tags"],
+            other_names=data["other_names"],
+            tracks_batches=data["tracks_batches"],
+            prescription_only=data["prescription_only"],
+        )
 
     def in_full(self, product: Product) -> ProductInFull:
         # The product as its page shows it, on the shop's today, with only the sides the person sees.
