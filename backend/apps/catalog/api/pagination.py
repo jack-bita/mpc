@@ -18,8 +18,11 @@ class ProductPage(CursorPage):
     # A to Z by the name in small letters, so "amitraz" sits beside "Amoxicillin", never after every capital. In the
     # "C" collation, the order of the letters' codes: the same on every computer, as the database's own may differ
     # (the laptop's PostgreSQL and the demo's sort capitals apart differently), and a cursor must mean the same place
-    # everywhere. A cursor marks a place by the first field alone: the name in small letters is unique among a shop's
-    # active products (Product's name rule), so the place is exact; the id settles any tie all the same.
+    # everywhere. A letter with an accent sorts after z there ("Éclair" after "Zinc"), rare in a shop's Swahili and
+    # English names. A cursor marks its place by the first field alone, and DRF passes rows with the same one by
+    # counting them, not by the id: the name in small letters is unique among a shop's active products (Product's name
+    # rule), so no two share a place; the id only keeps one order for them inside a page. A list of archived products
+    # (CAT-4), whose names can repeat, would page past them by that count.
     ordering = ("sort_name", "id")
     # True when nothing held the typed text and the products only come close (products_found): the page says so. The
     # view sets it before it answers a page.

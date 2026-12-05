@@ -226,8 +226,9 @@ class ShopViewSet[M: ShopScoped](GenericViewSet[M]):
         if sides is None:
             return rows
         if self.side_field is None:
-            # A row of the whole shop, such as a product, has no side to hide it behind: whoever sees a side sees
-            # it, and whoever sees none, such as a person suspended, sees none of those rows either.
+            # A row of the whole shop has no side to hide it behind: whoever sees a side sees it, unless the route
+            # keeps its rows closer in base_rows, as products are kept to the sides they are sold on (CAT-3); and
+            # whoever sees none, such as a person suspended, sees none of those rows either.
             return rows if sides else rows.none()
         seen = models.Q(**{f"{self.side_field}__in": sides})
         if sides and self.side_field != "pk" and self.read_key() is None:
