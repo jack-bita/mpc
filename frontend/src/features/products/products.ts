@@ -166,9 +166,14 @@ export function useTags(on: boolean) {
   });
 }
 
-/** A product just added or changed (CAT-9): its own page shows it at once from the answer, with no wait; Bidhaa's list
- * asks again, as a new name may fall on any of its pages. */
+/** A product just added, changed, stopped or brought back (CAT-9): its own page shows it at once from the answer, with
+ * no wait; Bidhaa's list and Zisizouzwa tena ask again, as a new name may fall on any of their pages, and Bidhaa counts
+ * the stopped ones. Never its own read, which a slower answer of the same product could overwrite with an older one. */
 export function keepProduct(store: QueryClient, product: Product): void {
   store.setQueryData([...PRODUCTS, "one", product.id], product);
   void store.invalidateQueries({ queryKey: [...PRODUCTS, "list"] });
+  void store.invalidateQueries({ queryKey: STOPPED_PRODUCTS });
 }
+
+/** Zisizouzwa tena's place in the store of server answers (CAT-9). */
+export const STOPPED_PRODUCTS = [...PRODUCTS, "stopped"] as const;

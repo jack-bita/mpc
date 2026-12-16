@@ -1418,6 +1418,27 @@
       "use": "Matumizi",
       "brand": "Chapa",
       "type": "Aina"
+    },
+    "statusReason": "Sababu",
+    "stop": {
+      "button": "Acha kuuza",
+      "title": "Acha kuuza {name}?",
+      "description": "Itaondoka kwenye Bidhaa na kwenye kaunta zote. Unaweza kuirudisha baadaye.",
+      "reasonHint": "Kwa mfano: msambazaji ameacha kuileta.",
+      "done": "{name} haiuzwi tena."
+    },
+    "back": {
+      "button": "Rudisha",
+      "title": "Rudisha {name}?",
+      "description": "Itarudi kwenye Bidhaa, kwenye pande ilipokuwa ikiuzwa.",
+      "reasonHint": "Kwa mfano: imerudi sokoni.",
+      "done": "{name} inauzwa tena.",
+      "nameTaken": "Bidhaa nyingine inayouzwa sasa ina jina hili. Ibadilishe jina kwanza, kisha urudishe hii."
+    },
+    "stopped": {
+      "title": "Haiuzwi tena",
+      "since": "Tangu",
+      "reason": "Sababu"
     }
   },
   "needsAttention": {

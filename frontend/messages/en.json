@@ -1418,6 +1418,27 @@
       "use": "Use",
       "brand": "Brand",
       "type": "Type"
+    },
+    "statusReason": "Reason",
+    "stop": {
+      "button": "Stop selling",
+      "title": "Stop selling {name}?",
+      "description": "It leaves Bidhaa and every counter. You can bring it back later.",
+      "reasonHint": "For example: the supplier stopped bringing it.",
+      "done": "{name} is no longer sold."
+    },
+    "back": {
+      "button": "Bring back",
+      "title": "Bring back {name}?",
+      "description": "It comes back to Bidhaa, on the sides it was sold on.",
+      "reasonHint": "For example: it is back on the market.",
+      "done": "{name} is sold again.",
+      "nameTaken": "Another product on sale now has this name. Rename it first, then bring this one back."
+    },
+    "stopped": {
+      "title": "No longer sold",
+      "since": "Since",
+      "reason": "Reason"
     }
   },
   "needsAttention": {
