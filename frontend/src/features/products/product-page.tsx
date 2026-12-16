@@ -38,11 +38,12 @@ import { Decimal } from "@/lib/decimal";
 import { formatAmount, formatMoney } from "@/lib/format";
 
 import { forgetNews, peekNews } from "./page-news";
-import { type Product, PRODUCTS_PAGE, useProduct } from "./products";
-
-/** The four units a product is counted in (02 §6), by their codes: their words come from the books (ADR-0040). */
-export const UNIT_CODES = ["kg", "L", "pcs", "m"] as const;
-type UnitCode = (typeof UNIT_CODES)[number];
+import {
+  type Product,
+  PRODUCTS_PAGE,
+  type UnitCode,
+  useProduct,
+} from "./products";
 
 export function ProductScreen({ id }: { id: string | null }) {
   const t = useTranslations("products");

@@ -56,11 +56,15 @@ import { typedAmount } from "@/lib/typed-amount";
 import { typedSize } from "@/lib/typed-size";
 import { useOnline } from "@/offline/network";
 
-import { UNIT_CODES } from "./product-page";
-import { keepProduct, type Product, type Tag } from "./products";
+import {
+  keepProduct,
+  type Product,
+  type Tag,
+  UNIT_CODES,
+  type UnitCode,
+} from "./products";
 
 type NewProduct = components["schemas"]["NewProductRequest"];
-type UnitCode = (typeof UNIT_CODES)[number];
 
 /** A tag's group, as the server names it; its words come from the books, by code (ADR-0040). */
 const TAG_GROUPS = ["animal", "use", "brand", "type"] as const;
