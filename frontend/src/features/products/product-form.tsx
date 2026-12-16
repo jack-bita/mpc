@@ -188,7 +188,10 @@ export function ProductForm({
   }
 
   function remove(key: string) {
-    // The server's mistakes name each kipimo by its place, which this moves: the last answer's go with it.
+    // The server's mistakes name each kipimo by its place, which this moves: the last answer's go with it. Never while
+    // a send is on its way (Ondoa is held then): reset() would forget that send and switch Hifadhi on again, so a second
+    // tap could send another form, and the first one's answer would land on a page without the kipimo just taken away
+    // (CAT-4's review).
     save.reset();
     setOwn({});
     setUnits((all) => all.filter((unit) => unit.key !== key));
@@ -354,6 +357,7 @@ export function ProductForm({
           said={(box) => said(`units.${place}.${box}`)}
           onChange={(part) => change(unit.key, part)}
           onRemove={place === 0 ? null : () => remove(unit.key)}
+          busy={save.isPending}
         />
       ))}
       <div>
@@ -362,6 +366,8 @@ export function ProductForm({
           ref={addButton}
           kind="second"
           onClick={() => setUnits((all) => [...all, emptyUnit()])}
+          // Held while Hifadhi's send is on its way, as Ondoa is: the form on the screen stays the form being saved.
+          disabled={save.isPending}
         >
           {t("form.addUnit")}
         </Button>
@@ -440,6 +446,7 @@ function UnitBoxes({
   said,
   onChange,
   onRemove,
+  busy,
 }: {
   unit: UnitDraft;
   place: number;
@@ -448,6 +455,8 @@ function UnitBoxes({
   onChange: (part: Partial<UnitDraft>) => void;
   /** null for the first, the default, which always stays. */
   onRemove: (() => void) | null;
+  /** Hifadhi's send is on its way: Ondoa waits for its answer (see remove() in ProductForm). */
+  busy: boolean;
 }) {
   const t = useTranslations("products");
   return (
@@ -544,7 +553,7 @@ function UnitBoxes({
       </div>
       {onRemove === null ? null : (
         <div>
-          <Button kind="second" onClick={onRemove}>
+          <Button kind="second" onClick={onRemove} disabled={busy}>
             {t("form.unit.remove")}
           </Button>
         </div>

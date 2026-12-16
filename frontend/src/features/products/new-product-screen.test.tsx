@@ -364,6 +364,41 @@ describe("Bidhaa mpya", { timeout: 15_000 }, () => {
     expect(await screen.findByText("Duka bado halina lebo.")).toBeTruthy();
   });
 
+  it("holds Ondoa and + Kipimo kingine while Hifadhi's send is on its way", async () => {
+    opened();
+    // An answer that waits until the test lets it go: a slow line at the shop.
+    let letGo: (answer: Response) => void = () => undefined;
+    answer(
+      "POST",
+      PRODUCTS_ROUTE,
+      () => new Promise<Response>((resolve) => (letGo = resolve)),
+    );
+    await typePumba();
+
+    save();
+
+    // Taken away mid-send, a kipimo would vanish from the form while the server saves it, and Hifadhi would come back
+    // on for a second send of another form (CAT-4's review).
+    const remove = within(kipimo(2)).getByRole("button", {
+      name: "Ondoa kipimo hiki",
+    });
+    await vi.waitFor(() =>
+      expect((remove as HTMLButtonElement).disabled).toBe(true),
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "+ Kipimo kingine",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    // The request reaches the server a moment after the buttons are held: only then is there an answer to let go.
+    await vi.waitFor(async () => expect(await adds()).toHaveLength(1));
+    letGo(Response.json(product(), { status: 201 }));
+    await vi.waitFor(() => expect(router.replace).toHaveBeenCalled());
+    forgetNews();
+  });
+
   it("keeps the first kipimo, and takes another away with Ondoa kipimo hiki", async () => {
     opened();
     await screen.findByLabelText("Jina");
