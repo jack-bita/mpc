@@ -1369,6 +1369,14 @@
     "add": "Ongeza",
     "newTitle": "Bidhaa mpya",
     "added": "{name} imeongezwa.",
+    "change": "Badilisha",
+    "edit": {
+      "title": "Badilisha {name}",
+      "baseUnitFixed": "Haibadiliki: vipimo vyake vinahesabiwa kwa {unit}.",
+      "done": "{name} imebadilishwa.",
+      "nothingChanged": "Hukubadilisha chochote.",
+      "changedMeanwhile": "{name} imebadilishwa na mtu mwingine tangu ulipofungua fomu, au Hifadhi yako ya kwanza ilifika. Iangalie ilivyo sasa, kisha ubadilishe tena ukihitaji."
+    },
     "form": {
       "name": "Jina",
       "nameHint": "Jina linaloonekana kaunta, kwa mfano Pumba ya mahindi.",
@@ -1410,6 +1418,34 @@
       "use": "Matumizi",
       "brand": "Chapa",
       "type": "Aina"
+    },
+    "statusReason": "Sababu",
+    "stop": {
+      "button": "Acha kuuza",
+      "title": "Acha kuuza {name}?",
+      "description": "Itaondoka kwenye Bidhaa na kwenye kaunta zote. Unaweza kuirudisha baadaye.",
+      "reasonHint": "Kwa mfano: msambazaji ameacha kuileta.",
+      "done": "{name} haiuzwi tena."
+    },
+    "back": {
+      "button": "Rudisha",
+      "title": "Rudisha {name}?",
+      "description": "Itarudi kwenye Bidhaa, kwenye pande ilipokuwa ikiuzwa.",
+      "reasonHint": "Kwa mfano: imerudi sokoni.",
+      "done": "{name} inauzwa tena.",
+      "nameTaken": "Bidhaa nyingine inayouzwa sasa ina jina hili. Ibadilishe jina kwanza, kisha urudishe hii."
+    },
+    "stopped": {
+      "title": "Haiuzwi tena",
+      "since": "Tangu",
+      "reason": "Sababu"
+    },
+    "stoppedList": {
+      "title": "Zisizouzwa tena",
+      "intro": "Bidhaa ambazo duka limeacha kuuza. Fungua moja kuirudisha.",
+      "link": "Zisizouzwa tena ({count})",
+      "none": "Hakuna bidhaa iliyoachwa kuuzwa.",
+      "since": "Tangu {day}"
     }
   },
   "needsAttention": {
@@ -1732,6 +1768,7 @@
       "logins_fixed": "Kwenye demo, nenosiri na PIN hazibadilishwi, ili kila mgeni aweze kuingia.",
       "sides_fixed": "Kwenye demo, pande hazibadilishwi, ili kila mgeni aweze kujaribu.",
       "people_fixed": "Kwenye demo, wafanyakazi wa mwanzo hawabadilishwi, ili kila mgeni awakute kama walivyo. Ongeza mfanyakazi mpya ujaribu.",
+      "products_fixed": "Kwenye demo, bidhaa za mwanzo hazibadilishwi, ili kila mgeni azikute kama zilivyo. Ongeza bidhaa mpya ujaribu.",
       "phones_fixed": "Kwenye demo, wafanyakazi hawawekewi namba ya simu, ili namba halisi ya mtu isionekane kwa kila mgeni.",
       "photos_fixed": "Kwenye demo, picha haihifadhiwi, ili uso wa mtu halisi usionekane kwa kila mgeni.",
       "rules_from_tomorrow": "Kwenye demo, thamani mpya huanza kesho au baadaye, ili kila mgeni wa leo akute duka lilivyo.",
@@ -1880,8 +1917,8 @@
       "name_taken": "Bidhaa nyingine tayari ina jina hili.",
       "side_required": "Chagua angalau upande mmoja wa kuuza bidhaa hii.",
       "reason_required": "Andika sababu.",
-      "archived": "Bidhaa hii imeondolewa. Irudishe kwanza.",
-      "not_archived": "Bidhaa hii haijaondolewa.",
+      "archived": "Bidhaa hii haiuzwi tena. Irudishe kwanza.",
+      "not_archived": "Bidhaa hii bado inauzwa.",
       "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake.",
       "base_unit_fixed": "Kipimo cha msingi hakiwezi kubadilishwa: bidhaa hii tayari ina vipimo vya kuuza au bei ya kununulia.",
       "unit_required": "Ongeza angalau kipimo kimoja cha kuuza bidhaa hii."

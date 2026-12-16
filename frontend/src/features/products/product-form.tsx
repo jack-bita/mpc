@@ -131,8 +131,9 @@ function besideABox(field: string, units: number): boolean {
   return (PRODUCT_BOXES as readonly (string | undefined)[]).includes(head);
 }
 
-/** The words customers say, as typed in one box, a comma between: "pumba, bran" is ["pumba", "bran"]. */
-function otherNamesOf(typed: string): string[] {
+/** The words customers say, as typed in one box, a comma between: "pumba, bran" is ["pumba", "bran"]. Badilisha reads
+ * its box the same way (CAT-9). */
+export function otherNamesOf(typed: string): string[] {
   return typed
     .split(",")
     .map((word) => word.trim())
@@ -389,8 +390,9 @@ export function ProductForm({
   );
 }
 
-/** The shop's tags, a group of boxes per group, in the order the server sends them; a line when the shop has none. */
-function TagBoxes({
+/** The shop's tags, a group of boxes per group, in the order the server sends them; a line when the shop has none.
+ * Badilisha ticks them the same way (CAT-9). */
+export function TagBoxes({
   tags,
   value,
   onValueChange,

@@ -27,6 +27,9 @@ class ProductPage(CursorPage):
     # True when nothing held the typed text and the products only come close (products_found): the page says so. The
     # view sets it before it answers a page.
     close = False
+    # How many stopped products the person sees, for Bidhaa's link "Zisizouzwa tena (2)" (CAT-9). The view sets it on
+    # the first page only; a later page says 0.
+    stopped = 0
 
     def paginate_queryset(
         self, queryset: QuerySet[Any, Any] | Sequence[Any], request: Request, view: APIView | None = None
@@ -41,6 +44,7 @@ class ProductPage(CursorPage):
     def get_paginated_response(self, data: Any) -> Response:
         answer = super().get_paginated_response(data)
         answer.data["close"] = self.close
+        answer.data["stopped"] = self.stopped
         return answer
 
     def get_paginated_response_schema(self, schema: dict[str, Any]) -> dict[str, Any]:
@@ -50,5 +54,21 @@ class ProductPage(CursorPage):
             "type": "boolean",
             "description": "True when nothing held the typed text, and these products only come close to it.",
         }
-        page["required"] = [*page["required"], "close"]
+        page["properties"]["stopped"] = {
+            "type": "integer",
+            "description": (
+                "How many stopped products the person sees, for the link to Zisizouzwa tena; on the first page only,"
+                " 0 on a later one."
+            ),
+        }
+        page["required"] = [*page["required"], "close", "stopped"]
         return page
+
+
+class StoppedPage(CursorPage):
+    # Zisizouzwa tena (CAT-9): newest stop first, by when it was last changed, which for a stopped product is its stop,
+    # as a stopped product is never changed (product.archived) until it is brought back. Never by the name: stopped
+    # names can repeat (Pumba stopped, a new Pumba added, stopped too), and a cursor marks its place by its first
+    # field alone (ProductPage's note). The server's clock, as for every newest-first list (CursorPage); `-id` keeps
+    # two stops of the same microsecond in one order. `updated_at` is never empty here: a stop is an edit.
+    ordering = ("-updated_at", "-id")

@@ -28,9 +28,10 @@ from typing import Any
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from pytest_django import Settings
 from rest_framework.test import APIClient
 
-from apps.catalog.api.pagination import ProductPage
+from apps.catalog.api.pagination import ProductPage, StoppedPage
 from apps.catalog.models import Product, ProductSide, SellingUnit, SellingUnitStatus, Tag, TagGroup
 from apps.catalog.services import (
     StartingSide,
@@ -44,6 +45,7 @@ from apps.catalog.services import (
     set_cost,
     set_price,
 )
+from apps.control.models import AuditAction, AuditEvent
 from apps.core.permissions import RoleTemplate
 from apps.core.tenancy import shop_context
 from apps.people.models import StaffMember, User
@@ -398,6 +400,10 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
         "tracks_batches": False,
         "prescription_only": False,
         "status": "active",
+        "may_change": True,
+        "base_unit_fixed": True,
+        "stopped_at": None,
+        "stopped_reason": None,
     }
     assert [side["name"] for side in found["sides"]] == ["Vyakula"]
     assert found["tags"] == [{"id": str(ngombe.pk), "group": "animal", "name": "Ng'ombe"}]
@@ -694,3 +700,370 @@ def test_a_side_the_person_doesnt_see_is_not_found(stock: Shop, side_a: Side, wr
     # (PPL-5), never "you may not" about a side the writer isn't shown.
     refused = client_for(writer).post(PRODUCTS, new_pumba(side_a), format="json")
     assert refused.json()["fields"] == {"sides.0": ["does_not_exist"]}
+
+
+# --- Badilisha: a product changed through the route, by its version (CAT-9)
+#
+#     PATCH /api/v1/catalog/products/{id}/   its words, its tags, batches and prescription, with the version it read
+#
+# Barcodes are not sent: scanning is Later, so the form leaves them as they are. Sides and kipimo are CAT-11's.
+
+
+def changed_pumba(client: APIClient, shop: Shop, of: str = PUMBA, **fields: Any) -> dict[str, Any]:
+    # Badilisha's form as it is sent: every field the form holds, filled from the product's page, then `fields` on top.
+    found = page(client, of, shop=shop).json()
+    return {
+        "version": found["version"],
+        "name": found["name"],
+        "other_names": found["other_names"],
+        "base_unit": found["base_unit"],
+        "tags": [tag["id"] for tag in found["tags"]],
+        "tracks_batches": found["tracks_batches"],
+        "prescription_only": found["prescription_only"],
+        **fields,
+    }
+
+
+def patch(client: APIClient, shop: Shop, name: str, form: dict[str, Any]) -> Any:
+    with shop_context(shop):
+        product_id = Product.objects.get(name=name).pk
+    return client.patch(f"{PRODUCTS}{product_id}/", form, format="json")
+
+
+def test_meneja_changes_a_product_and_gets_its_page(stock: Shop, baba: StaffMember) -> None:
+    # Pumba renamed and tagged Kuku, as in the card: the answer is its page, at its next version.
+    with shop_context(stock):
+        kuku = add_tag(stock, tag_id=uuid.uuid7(), group=TagGroup.ANIMAL, name="Kuku", by=None)
+    client = client_for(baba)
+    form = changed_pumba(client, stock, of=PUMBA)
+    form |= {"name": "Pumba ya mahindi nyeupe", "other_names": ["bran", "pumba nyeupe"], "tags": [str(kuku.pk)]}
+
+    answer = patch(client, stock, PUMBA, form)
+
+    assert answer.status_code == 200, answer.json()
+    found = answer.json()
+    assert (found["name"], found["other_names"], found["version"]) == (
+        "Pumba ya mahindi nyeupe",
+        ["bran", "pumba nyeupe"],
+        form["version"] + 1,
+    )
+    assert [tag["name"] for tag in found["tags"]] == ["Kuku"]
+    assert [unit["name"] for unit in found["units"]] == ["Mfuko 50 kg", "Kilo"]
+
+
+def test_a_stale_version_is_refused_never_lost(stock: Shop, baba: StaffMember) -> None:
+    # Two people open Badilisha on Pumba; the first saves. The second's copy is old: refused, 409, so it never undoes
+    # the first's change (02 §1). Its screen offers the page again.
+    client = client_for(baba)
+    first = changed_pumba(client, stock, of=PUMBA)
+    second = dict(first)
+    assert patch(client, stock, PUMBA, first | {"other_names": ["bran", "pumba"]}).status_code == 200
+
+    refused = patch(client, stock, PUMBA, second | {"prescription_only": True})
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "version_conflict")
+    assert page(client, PUMBA, shop=stock).json()["other_names"] == ["bran", "pumba"]
+
+
+def test_an_order_writer_on_foods_changes_only_a_foods_product(
+    stock: Shop, writer: StaffMember, baba: StaffMember
+) -> None:
+    # Jack, CAT-1: B. Pumba is Vyakula's alone, the writer's to change; the lick is on Dawa too, whose counter a rename
+    # reaches, so it is refused; Amitraz is Dawa's alone, a side the writer doesn't see: not found.
+    client = client_for(writer)
+    owner = client_for(baba)
+
+    assert (
+        patch(client, stock, PUMBA, changed_pumba(client, stock, of=PUMBA, prescription_only=True)).status_code == 200
+    )
+    refused = patch(client, stock, LICK, changed_pumba(owner, stock, of=LICK, prescription_only=True))
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    hidden = patch(client, stock, AMITRAZ, changed_pumba(owner, stock, of=AMITRAZ, prescription_only=True))
+    assert hidden.status_code == 404
+
+
+def test_a_seller_changes_no_product(stock: Shop, asha: StaffMember, baba: StaffMember) -> None:
+    # A seller sees Amitraz on Dawa, and holds no product.manage anywhere: refused, and Amitraz is as it was.
+    form = changed_pumba(client_for(baba), stock, of=AMITRAZ)
+    refused = patch(client_for(asha), stock, AMITRAZ, form | {"name": "xxx"})
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert page(client_for(baba), AMITRAZ, shop=stock).json()["name"] == AMITRAZ
+
+
+def test_a_page_says_who_may_change_it(stock: Shop, baba: StaffMember, writer: StaffMember, asha: StaffMember) -> None:
+    # The screen sees only the sides the person sees, so it can't tell alone whether they hold product.manage on every
+    # side the product is on: the lick is on Dawa too, which the Vyakula writer doesn't see. The page says it.
+    assert page(client_for(baba), LICK, shop=stock).json()["may_change"] is True
+    assert page(client_for(writer), PUMBA, shop=stock).json()["may_change"] is True
+    assert page(client_for(writer), LICK, shop=stock).json()["may_change"] is False
+    assert page(client_for(asha), AMITRAZ, shop=stock).json()["may_change"] is False
+
+
+def test_a_page_says_whether_the_base_unit_is_fixed(stock: Shop, baba: StaffMember) -> None:
+    # Pumba's bag counts 50 kg: its base unit is kept (product.base_unit_fixed), and Badilisha shows it, not a box.
+    # Layers mash has no kipimo yet, so its base unit may still change.
+    client = client_for(baba)
+
+    assert page(client, PUMBA, shop=stock).json()["base_unit_fixed"] is True
+    assert page(client, LAYERS, shop=stock).json()["base_unit_fixed"] is False
+
+
+def test_a_changes_mistakes_come_beside_their_boxes(stock: Shop, baba: StaffMember) -> None:
+    # The service's own words: a taken name, a blank one, a base unit kept, each beside its box.
+    client = client_for(baba)
+
+    def said(**fields: Any) -> Any:
+        return patch(client, stock, PUMBA, changed_pumba(client, stock, **fields)).json()["fields"]
+
+    assert said(name=LICK.upper()) == {"name": ["product.name_taken"]}
+    assert said(name="  ") == {"name": ["product.name_blank"]}
+    assert said(base_unit="L") == {"base_unit": ["product.base_unit_fixed"]}
+
+
+def test_an_archived_product_is_not_changed(stock: Shop, baba: StaffMember) -> None:
+    # A stopped product is brought back first (Rudisha): a change to it would reach no screen.
+    client = client_for(baba)
+    form = changed_pumba(client, stock, of=PUMBA)
+    with shop_context(stock):
+        pumba = Product.objects.get(name=PUMBA)
+        archive_product(pumba, version=pumba.version, reason="Msambazaji ameacha", by=None)
+
+    refused = patch(client, stock, PUMBA, form | {"version": form["version"] + 1, "prescription_only": True})
+
+    assert refused.json()["code"] == "product.archived"
+
+
+def test_on_the_demo_a_visitor_is_refused_the_seeds_product(stock: Shop, baba: StaffMember, settings: Settings) -> None:
+    # Jack, CAT-9: A. The stock here is made by the system (by=None), as the demo's seed makes its products.
+    settings.DEMO_SEED = True
+    client = client_for(baba)
+
+    refused = patch(client, stock, PUMBA, changed_pumba(client, stock, of=PUMBA) | {"name": "xxx"})
+
+    assert refused.json()["code"] == "demo.products_fixed"
+
+
+# --- Acha kuuza and Rudisha: a product stopped and brought back through the route, each with why (CAT-9)
+#
+#     POST /api/v1/catalog/products/{id}/archive/       Acha kuuza: version and reason
+#     POST /api/v1/catalog/products/{id}/bring-back/    Rudisha: version and reason
+#
+# Each answers with the product's page; a stopped product's page says when it stopped and why, from the audit trail.
+
+
+def acted(
+    client: APIClient, shop: Shop, name: str, action: str, reason: str = "Msambazaji ameacha", **sent: Any
+) -> Any:
+    # The Sheet's one button: the product's version as its page read it, and why, unless told otherwise.
+    with shop_context(shop):
+        found = Product.objects.get(name=name)
+    form = {"version": found.version, "reason": reason, **sent}
+    return client.post(f"{PRODUCTS}{found.pk}/{action}/", form, format="json")
+
+
+def test_meneja_stops_a_product_with_why(stock: Shop, baba: StaffMember) -> None:
+    # Acha kuuza on Pumba: it leaves Bidhaa, its page says when and why, and the audit trail names who (02 §13).
+    client = client_for(baba)
+
+    answer = acted(client, stock, PUMBA, "archive")
+
+    assert answer.status_code == 200, answer.json()
+    found = answer.json()
+    assert (found["status"], found["stopped_reason"]) == ("archived", "Msambazaji ameacha")
+    assert found["stopped_at"] is not None
+    assert PUMBA not in names(client)
+    with shop_context(stock):
+        line = AuditEvent.objects.get(action=AuditAction.PRODUCT_ARCHIVE)
+    assert (line.created_by_id, line.reason) == (baba.pk, "Msambazaji ameacha")
+
+
+def test_an_active_products_page_says_no_stop(stock: Shop, baba: StaffMember) -> None:
+    found = page(client_for(baba), PUMBA, shop=stock).json()
+
+    assert (found["stopped_at"], found["stopped_reason"]) == (None, None)
+
+
+def test_meneja_brings_a_product_back_with_why(stock: Shop, baba: StaffMember) -> None:
+    # Rudisha: back on Bidhaa, on the sides it was sold on, its page with no stop; the last stop is the one shown.
+    client = client_for(baba)
+    acted(client, stock, PUMBA, "archive", reason="Imeisha sokoni")
+
+    answer = acted(client, stock, PUMBA, "bring-back", reason="Imerudi sokoni")
+
+    assert answer.status_code == 200, answer.json()
+    found = answer.json()
+    assert (found["status"], found["stopped_at"], found["stopped_reason"]) == ("active", None, None)
+    assert [side["name"] for side in found["sides"]] == ["Vyakula"]
+    assert PUMBA in names(client)
+    acted(client, stock, PUMBA, "archive", reason="Msambazaji ameacha tena")
+    assert page(client, PUMBA, shop=stock).json()["stopped_reason"] == "Msambazaji ameacha tena"
+
+
+def test_stopping_and_bringing_back_need_why(stock: Shop, baba: StaffMember) -> None:
+    # T3: always why, said beside the Sheet's box, and nothing changed.
+    client = client_for(baba)
+
+    assert acted(client, stock, PUMBA, "archive", reason="  ").json()["fields"] == {
+        "reason": ["product.reason_required"]
+    }
+    acted(client, stock, PUMBA, "archive")
+    assert acted(client, stock, PUMBA, "bring-back", reason="").json()["fields"] == {
+        "reason": ["product.reason_required"]
+    }
+    assert page(client, PUMBA, shop=stock).json()["status"] == "archived"
+
+
+def test_a_bring_back_of_a_taken_name_is_said_beside_the_name(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # Pumba stopped, and a new Pumba added since: two active Pumbas would be one to a seller searching. The Sheet shows
+    # it, with what to do: rename the other first.
+    client = client_for(baba)
+    acted(client, stock, PUMBA, "archive")
+    with shop_context(stock):
+        old = Product.objects.get(name=PUMBA)
+    assert client.post(PRODUCTS, new_pumba(foods, name=PUMBA), format="json").status_code == 201
+
+    refused = client.post(
+        f"{PRODUCTS}{old.pk}/bring-back/", {"version": old.version, "reason": "Imerudi"}, format="json"
+    )
+
+    assert refused.json()["fields"] == {"name": ["product.name_taken"]}
+
+
+def test_an_order_writer_on_foods_stops_only_a_foods_product(
+    stock: Shop, writer: StaffMember, baba: StaffMember
+) -> None:
+    # Jack, CAT-1: B. Pumba is Vyakula's alone: the writer stops it and brings it back. The lick leaves Dawa's counter
+    # too, so the writer is refused it.
+    client = client_for(writer)
+
+    assert acted(client, stock, PUMBA, "archive").status_code == 200
+    assert acted(client, stock, PUMBA, "bring-back").status_code == 200
+    refused = acted(client, stock, LICK, "archive")
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+
+
+def test_a_seller_stops_no_product(stock: Shop, asha: StaffMember, baba: StaffMember) -> None:
+    refused = acted(client_for(asha), stock, AMITRAZ, "archive")
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert page(client_for(baba), AMITRAZ, shop=stock).json()["status"] == "active"
+
+
+def test_a_stale_version_stops_nothing(stock: Shop, baba: StaffMember) -> None:
+    # The page was read before someone renamed Pumba: its Acha kuuza is refused, 409, and the screen reads it again.
+    client = client_for(baba)
+    with shop_context(stock):
+        old_version = Product.objects.get(name=PUMBA).version
+    patch(client, stock, PUMBA, changed_pumba(client, stock, prescription_only=True))
+
+    refused = acted(client, stock, PUMBA, "archive", version=old_version)
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "version_conflict")
+
+
+def test_on_the_demo_a_visitor_stops_none_of_the_seeds_products(
+    stock: Shop, baba: StaffMember, settings: Settings
+) -> None:
+    settings.DEMO_SEED = True
+
+    assert acted(client_for(baba), stock, PUMBA, "archive").json()["code"] == "demo.products_fixed"
+
+
+# --- Zisizouzwa tena: the stopped products (CAT-9)
+#
+#     GET /api/v1/catalog/products/stopped/   the stopped products the person sees, newest stop first, 50 at a time
+#
+# Each line: its name, the sides it was sold on that the person sees, when it stopped and why. Bidhaa's own list counts
+# them, for its link "Zisizouzwa tena (2)".
+
+STOPPED = f"{PRODUCTS}stopped/"
+
+
+def stop(shop: Shop, name: str, reason: str) -> None:
+    with shop_context(shop):
+        found = Product.objects.get(name=name, status="active")
+        archive_product(found, version=found.version, reason=reason, by=None)
+
+
+def test_the_stopped_list_shows_newest_first_with_when_and_why(stock: Shop, baba: StaffMember) -> None:
+    stop(stock, SOAP, "Imeisha muda wake sokoni")
+    stop(stock, PUMBA, "Msambazaji ameacha")
+
+    answer = client_for(baba).get(STOPPED)
+
+    assert answer.status_code == 200, answer.json()
+    lines = answer.json()["results"]
+    assert [(line["name"], line["sides"], line["stopped_reason"]) for line in lines] == [
+        (PUMBA, ["Vyakula"], "Msambazaji ameacha"),
+        (SOAP, ["Dawa"], "Imeisha muda wake sokoni"),
+    ]
+    assert all(line["stopped_at"] for line in lines)
+    assert set(lines[0]) == {"id", "name", "sides", "stopped_at", "stopped_reason"}
+
+
+def test_two_stopped_products_of_one_name_both_show_across_pages(
+    stock: Shop, foods: Side, baba: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CAT-3's note: stopped names can repeat (Pumba stopped, a new Pumba added, stopped too), so this list never marks
+    # its place by the name: each stop keeps one place, one a page here.
+    monkeypatch.setattr(StoppedPage, "page_size", 1)
+    stop(stock, PUMBA, "Ya kwanza")
+    product(stock, PUMBA, foods)
+    stop(stock, PUMBA, "Ya pili")
+    client = client_for(baba)
+
+    first = client.get(STOPPED).json()
+    second = client.get(first["next"]).json()
+
+    assert [line["stopped_reason"] for line in first["results"] + second["results"]] == ["Ya pili", "Ya kwanza"]
+    assert second["next"] is None
+
+
+def test_the_stopped_list_keeps_to_the_sides_a_person_sees(stock: Shop, asha: StaffMember, baraka: StaffMember) -> None:
+    # Pumba was Vyakula's alone: Baraka, on Vyakula, finds it; Asha, on Dawa, doesn't learn it was there.
+    stop(stock, PUMBA, "Msambazaji ameacha")
+
+    assert [line["name"] for line in client_for(baraka).get(STOPPED).json()["results"]] == [PUMBA]
+    assert client_for(asha).get(STOPPED).json()["results"] == []
+
+
+def test_the_list_counts_the_stopped_products_a_person_sees(
+    stock: Shop, asha: StaffMember, baraka: StaffMember
+) -> None:
+    # For Bidhaa's link, "Zisizouzwa tena (1)": the same sides as the stopped list.
+    stop(stock, PUMBA, "Msambazaji ameacha")
+
+    assert client_for(baraka).get(PRODUCTS).json()["stopped"] == 1
+    assert client_for(asha).get(PRODUCTS).json()["stopped"] == 0
+
+
+def test_only_the_first_page_counts_the_stopped_products(
+    stock: Shop, baraka: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Bidhaa reads the count from its first page alone: a later page, asked as the person scrolls, skips the count's
+    # query and says 0, so a long list costs no extra count per page.
+    monkeypatch.setattr(ProductPage, "page_size", 1)
+    stop(stock, PUMBA, "Msambazaji ameacha")
+    client = client_for(baraka)
+    first = client.get(PRODUCTS).json()
+    second = client.get(first["next"]).json()
+
+    assert first["stopped"] == 1
+    assert second["stopped"] == 0
+
+
+def test_the_stopped_list_costs_the_same_queries_for_many(stock: Shop, side_a: Side, baba: StaffMember) -> None:
+    # One query for a page's sides and one for its stops, never one per line.
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as asked:
+            assert client_for(baba).get(STOPPED).status_code == 200
+        return len(asked)
+
+    stop(stock, PUMBA, "Msambazaji ameacha")
+    for_one = queries()
+    for number in range(10):
+        product(stock, f"Bidhaa {number}", side_a)
+        stop(stock, f"Bidhaa {number}", "Imeisha")
+
+    assert queries() == for_one

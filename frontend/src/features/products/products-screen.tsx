@@ -9,8 +9,9 @@
 // for an exact match.
 //
 // A box's name opens the product's own page (product-page.tsx, CAT-4). Ongeza, at the title row's far end, opens Bidhaa
-// mpya (new-product-screen.tsx, CAT-4), for someone who may add a product on a side (mayAddProducts). Archiving comes
-// with CAT-9, a photo with CAT-8.
+// mpya (new-product-screen.tsx, CAT-4), for someone who may add a product on a side (mayAddProducts). At its foot,
+// once the shop has stopped selling one, "Zisizouzwa tena (2)" opens those (stopped-screen.tsx, CAT-9), each with
+// Rudisha on its page. A photo comes with CAT-8.
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The server keeps the products to the sides the person works on.
@@ -47,6 +48,7 @@ import {
   productPage,
   SEARCH_MOST,
   SEARCH_PARAM,
+  STOPPED_PAGE,
   useProducts,
 } from "./products";
 
@@ -132,6 +134,16 @@ export function ProductsScreen() {
             loadingMore={list.isFetchingNextPage}
             showMore={() => void list.fetchNextPage()}
           />
+          {/* The stopped products the person sees, counted by the list's answer: a link only once there is one. */}
+          {(list.data?.pages[0]?.stopped ?? 0) > 0 ? (
+            <p>
+              <TextLink href={STOPPED_PAGE}>
+                {t("stoppedList.link", {
+                  count: list.data?.pages[0]?.stopped ?? 0,
+                })}
+              </TextLink>
+            </p>
+          ) : null}
         </>
       ) : null}
     </div>

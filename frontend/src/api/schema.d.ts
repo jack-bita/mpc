@@ -284,6 +284,90 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        patch: operations["catalog_products_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{id}/archive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_products_archive_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{id}/bring-back/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_products_bring_back_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/stopped/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        get: operations["catalog_products_stopped_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -1557,6 +1641,26 @@ export interface components {
          * @enum {string}
          */
         ChangeOpEnum: "upsert" | "archive";
+        ChangedProductRequest: {
+            /** @description The version the page was read at (02 §1). */
+            version: number;
+            name: string;
+            /** @description The words customers say for it. */
+            other_names: string[];
+            /**
+             * @description What its stock is counted in.
+             *
+             *     * `kg` - Kilogram
+             *     * `L` - Litre
+             *     * `pcs` - Piece
+             *     * `m` - Metre
+             */
+            base_unit: components["schemas"]["BaseUnitEnum"];
+            /** @description Every tag it carries from now on. */
+            tags: string[];
+            tracks_batches: boolean;
+            prescription_only: boolean;
+        };
         /**
          * @description * `on_time` - Full day
          *     * `late` - Late
@@ -2375,6 +2479,8 @@ export interface components {
             results: components["schemas"]["ProductLine"][];
             /** @description True when nothing held the typed text, and these products only come close to it. */
             close: boolean;
+            /** @description How many stopped products the person sees, for the link to Zisizouzwa tena; on the first page only, 0 on a later one. */
+            stopped: number;
         };
         PaginatedRoleList: {
             /**
@@ -2414,6 +2520,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Staff"][];
+        };
+        PaginatedStoppedLineList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["StoppedLine"][];
         };
         /**
          * @description * `full` - full
@@ -2696,6 +2815,17 @@ export interface components {
             tags: components["schemas"]["Tag"][];
             /** @description Its active kipimo, the default first. */
             units: components["schemas"]["UnitToday"][];
+            /** @description Whether the person may change, stop or bring it back: product.manage on every side it is sold on. */
+            may_change: boolean;
+            /** @description Whether its base unit is kept, as a kipimo counts in it. */
+            base_unit_fixed: boolean;
+            /**
+             * Format: date-time
+             * @description When it stopped being sold; null while sold.
+             */
+            stopped_at: string | null;
+            /** @description Why it stopped being sold; null while sold. */
+            stopped_reason: string | null;
         };
         ProductLine: {
             /** Format: uuid */
@@ -2712,6 +2842,11 @@ export interface components {
              * @description That unit's retail price today; none while it has no unit, or no price has started.
              */
             retail: string | null;
+        };
+        ProductReasonRequest: {
+            /** @description The version the page was read at (02 §1). */
+            version: number;
+            reason: string;
         };
         PullAnswer: {
             changes: components["schemas"]["Change"][];
@@ -3161,6 +3296,20 @@ export interface components {
          * @enum {string}
          */
         StaffStatusEnum: "active" | "suspended" | "left";
+        StoppedLine: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The names of the sides it was sold on that the person sees. */
+            sides: string[];
+            /**
+             * Format: date-time
+             * @description When it stopped being sold.
+             */
+            stopped_at: string | null;
+            /** @description Why it stopped being sold. */
+            stopped_reason: string | null;
+        };
         Tag: {
             /** Format: uuid */
             id: string;
@@ -3923,6 +4072,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangedProductRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_archive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_bring_back_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_stopped_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStoppedLineList"];
                 };
             };
             default: {

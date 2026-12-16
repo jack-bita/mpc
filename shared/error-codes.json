@@ -118,6 +118,12 @@
       ]
     },
     {
+      "note": "The demo's products stay as the seed made them, so no visitor renames or stops the seed's Pumba for every other visitor; a product a visitor added can be changed (CAT-9).",
+      "codes": [
+        "demo.products_fixed"
+      ]
+    },
+    {
       "note": "And no worker gets a phone there, so no stranger's real number is shown to every visitor (PPL-10).",
       "codes": [
         "demo.phones_fixed"

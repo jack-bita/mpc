@@ -17,8 +17,10 @@ products_sold_on(rows, sides), on_the_list(rows) and product_lines(products, sid
 products (Bidhaa, CAT-3): the products sold on a side the person sees, the active ones among them, and each as a box
 shows it, its sides, its default unit and today's price.
 
-product_in_full(product, sides, today): one product as its own page shows it (CAT-4): its words, the sides the person
-sees, its tags, and each active kipimo with today's retail, jumla and floor.
+product_in_full(product, sides, today, by): one product as its own page shows it (CAT-4): its words, the sides the
+person sees, its tags, and each active kipimo with today's retail, jumla and floor; and for Badilisha (CAT-9), whether
+the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why.
+base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
 """
 
 import datetime as dt
@@ -42,7 +44,9 @@ from apps.catalog.models import (
     SellingUnitStatus,
     Tag,
 )
-from apps.catalog.permissions import require_on_every_side
+from apps.catalog.permissions import may_on_every_side, require_on_every_side
+from apps.control.models import AuditAction, AuditEvent
+from apps.core.links import link_type_of
 from apps.core.permissions import Permission
 from apps.core.search import Fold, SearchWords
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
@@ -171,7 +175,7 @@ def products_sold_on(rows: QuerySet[Product], sides: Collection[uuid.UUID] | Non
 
 def on_the_list(rows: QuerySet[Product]) -> QuerySet[Product]:
     """The products among `rows` that Bidhaa lists: the active ones. An archived product leaves the lists and every
-    side's counter, and keeps its history (02 §6); CAT-4 shows them in a list of their own, with bring-back."""
+    side's counter, and keeps its history (02 §6); CAT-9 shows them in a list of their own (stopped), with Rudisha."""
     return rows.filter(status=ProductStatus.ACTIVE)
 
 
@@ -208,14 +212,7 @@ def product_lines(
     `sides`: the sides the person sees, None for every side; a box names only those, as a side someone doesn't see
     isn't shown to exist (PPL-5). Read inside the products' shop."""
     ids = [product.pk for product in products]
-
-    # The sides, in their letters' order (D before F), so a box reads the same each time.
-    sold = ProductSide.objects.filter(product_id__in=ids, sold_here=True).select_related("side").order_by("side__code")
-    if sides is not None:
-        sold = sold.filter(side_id__in=sides)
-    side_names: dict[uuid.UUID, list[str]] = defaultdict(list)
-    for row in sold:
-        side_names[row.product_id].append(row.side.name)
+    side_names = _side_names(ids, sides)
 
     # The default unit, the counter's first pick: one per product, and never archived (SellingUnit's rules, CAT-2).
     units = {unit.product_id: unit for unit in SellingUnit.objects.filter(product_id__in=ids, is_default=True)}
@@ -234,6 +231,69 @@ def product_lines(
                 sides=side_names[product.pk],
                 unit=None if unit is None else unit.name,
                 retail=None if unit is None else retail.get(unit.pk),
+            )
+        )
+    return lines
+
+
+def _side_names(ids: Sequence[uuid.UUID], sides: Collection[uuid.UUID] | None) -> dict[uuid.UUID, list[str]]:
+    # The names of the sides each product is sold on that the person sees (`sides`, None for every side), in one
+    # query, in their letters' order (D before F), so a line reads the same each time. A stopped product keeps its
+    # rows as they were (archive_product), so this names the sides it was sold on when it stopped too (CAT-9).
+    sold = ProductSide.objects.filter(product_id__in=ids, sold_here=True).select_related("side").order_by("side__code")
+    if sides is not None:
+        sold = sold.filter(side_id__in=sides)
+    side_names: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for row in sold:
+        side_names[row.product_id].append(row.side.name)
+    return side_names
+
+
+def stopped(rows: QuerySet[Product]) -> QuerySet[Product]:
+    """The products among `rows` that Zisizouzwa tena lists (CAT-9): the archived ones, each with Rudisha."""
+    return rows.filter(status=ProductStatus.ARCHIVED)
+
+
+@dataclass(frozen=True)
+class StoppedLine:
+    # One line of Zisizouzwa tena (CAT-9): the product's name, the sides it was sold on that the person sees, and when
+    # it stopped and why, from its last Acha kuuza's audit line; both None for one archived with no line.
+    id: uuid.UUID
+    name: str
+    sides: list[str]
+    stopped_at: dt.datetime | None
+    stopped_reason: str | None
+
+
+def stopped_lines(products: Sequence[Product], *, sides: Collection[uuid.UUID] | None) -> list[StoppedLine]:
+    """Each of `products` as Zisizouzwa tena shows it, in their order: two queries for the whole page, never one per
+    line: their sides (as a box names them) and their last stops, PostgreSQL's DISTINCT ON keeping each product's
+    newest Acha kuuza line. Read inside the products' shop."""
+    if not products:
+        return []
+    ids = [product.pk for product in products]
+    side_names = _side_names(ids, sides)
+    stops = {
+        line.subject_id: line
+        for line in AuditEvent.objects.filter(
+            # Every product shares one type code: the first row names it, as link_type_of reads a row.
+            subject_type=link_type_of(products[0]),
+            subject_id__in=ids,
+            action=AuditAction.PRODUCT_ARCHIVE,
+        )
+        .order_by("subject_id", "-created_at", "-id")
+        .distinct("subject_id")
+    }
+    lines = []
+    for product in products:
+        stop = stops.get(product.pk)
+        lines.append(
+            StoppedLine(
+                id=product.pk,
+                name=product.name,
+                sides=side_names[product.pk],
+                stopped_at=None if stop is None else stop.created_at,
+                stopped_reason=None if stop is None else stop.reason,
             )
         )
     return lines
@@ -277,14 +337,37 @@ class ProductInFull:
     sides: list[SideSeen]
     tags: list[Tag]
     units: list[UnitToday]
+    # CAT-9: whether the person holds product.manage on every side it is sold on, so the page shows Badilisha, Acha
+    # kuuza or Rudisha only to whoever they would let through. The screen can't tell alone: it sees only the sides the
+    # person sees, and the product may be on one more.
+    may_change: bool
+    # CAT-9: whether its base unit is kept (product.base_unit_fixed), so Badilisha shows it as words, not a box.
+    base_unit_fixed: bool
+    # CAT-9: for a stopped product, when it stopped and why, as its page says above Rudisha; None while it is sold.
+    stopped_at: dt.datetime | None
+    stopped_reason: str | None
 
 
-def product_in_full(product: Product, *, sides: Collection[uuid.UUID] | None, today: dt.date) -> ProductInFull:
+def base_unit_fixed(product: Product) -> bool:
+    """Whether `product`'s base unit is kept: once a selling unit, an archived one too, whose old prices still say
+    "per bag of 50 kg", or a buying price counts in it (Jack: A, CAT-2's review). Pumba counted in kg has "Mfuko 50 kg",
+    50 of them: switched to litres, the bag would silently be 50 L. Read by change_product under the product's lock,
+    which every action that adds either holds, and by its page for Badilisha (CAT-9)."""
+    return (
+        SellingUnit.objects.filter(product_id=product.pk).exists()
+        or ProductCost.objects.filter(product_id=product.pk).exists()
+    )
+
+
+def product_in_full(
+    product: Product, *, sides: Collection[uuid.UUID] | None, today: dt.date, by: StaffMember | None
+) -> ProductInFull:
     """`product` as its own page shows it (CAT-4): a few queries, whatever the number of its sides, tags and units. Its
     sides: those it is sold on that the person sees (`sides`, None for every side), as Bidhaa's box names them, a side
     someone doesn't see not shown to exist (PPL-5). Its tags as tags_of reads them. Its active units, the default
     first, then in the order they were added (their ids are time-ordered, UUIDv7), each with its prices on `today`, a
-    shop's day. An archived unit is left out: the counter no longer sells by it. Read inside the product's shop."""
+    shop's day. An archived unit is left out: the counter no longer sells by it. `by`: who reads it, for may_change;
+    None for the system or the superuser, who may. Read inside the product's shop."""
     sold = ProductSide.objects.filter(product_id=product.pk, sold_here=True).select_related("side")
     if sides is not None:
         sold = sold.filter(side_id__in=sides)
@@ -292,6 +375,7 @@ def product_in_full(product: Product, *, sides: Collection[uuid.UUID] | None, to
         SellingUnit.objects.filter(product_id=product.pk, status=SellingUnitStatus.ACTIVE).order_by("-is_default", "id")
     )
     prices = prices_on(units, today)
+    stop = _last_stop(product) if product.status == ProductStatus.ARCHIVED else None
     return ProductInFull(
         id=product.pk,
         version=product.version,
@@ -305,6 +389,23 @@ def product_in_full(product: Product, *, sides: Collection[uuid.UUID] | None, to
         sides=[SideSeen(id=row.side_id, name=row.side.name) for row in sold.order_by("side__code")],
         tags=tags_of(product),
         units=[_unit_today(unit, prices.get(unit.pk)) for unit in units],
+        may_change=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,)),
+        base_unit_fixed=base_unit_fixed(product),
+        stopped_at=None if stop is None else stop.created_at,
+        stopped_reason=None if stop is None else stop.reason,
+    )
+
+
+def _last_stop(product: Product) -> AuditEvent | None:
+    # When a stopped product stopped and why: its last Acha kuuza's audit line (02 §13), which keeps who, when and why,
+    # never changed (ADR-0021). The last, as a product stopped, brought back and stopped again shows why it stopped
+    # this time. None for a product archived by hand, with no line: its page then says only that it is stopped.
+    return (
+        AuditEvent.objects.filter(
+            subject_type=link_type_of(product), subject_id=product.pk, action=AuditAction.PRODUCT_ARCHIVE
+        )
+        .order_by("-created_at", "-id")
+        .first()
     )
 
 

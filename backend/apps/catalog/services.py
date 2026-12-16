@@ -44,6 +44,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 import psycopg
+from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 
@@ -62,6 +63,7 @@ from apps.catalog.models import (
     UnitCode,
 )
 from apps.catalog.permissions import require_on_every_side, require_on_sides
+from apps.catalog.selectors import base_unit_fixed
 from apps.control.models import AuditAction
 from apps.control.services import audit
 from apps.core.changes import record_change, recording_changes
@@ -333,20 +335,19 @@ def change_product(
     _check_tags_of(product.shop_id, tags)
     with recording_changes(product.shop_id):
         # editing() checks who acts belongs to the shop (T1), locks the product's row, refuses a stale version, and
-        # after the block checks the row (full_clean) and saves it with the next version.
-        with editing(product, version=version, by=by) as fresh:
+        # after the block checks the row (full_clean) and saves it with the next version. A rename that meets another's
+        # same name at the same second is said beside the name (CAT-9): editing() is a savepoint of its own, so the
+        # clash leaves this block whole for the refusal to travel up.
+        with _name_taken_beside_the_name(), editing(product, version=version, by=by) as fresh:
             # Who may first, so someone without the key learns nothing about the product, not even that it is archived.
             require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+            _check_seed_product_fixed_on_demo(fresh, by)
             _check_active(fresh)
-            # Pumba counted in kg has "Mfuko 50 kg", 50 of them, and a buying price per kg: switched to litres, the bag
-            # would silently be 50 L and the price per litre (Jack: A, CAT-2's review). So once a unit, archived ones
-            # too, whose old prices still say "per bag of 50 kg", or a buying price counts in it, it stays. Read under
-            # the product's lock, which every action that adds either holds, so none comes between. The same unit sent
-            # again is no change.
-            if base_unit != fresh.base_unit_id and (
-                SellingUnit.objects.filter(product_id=fresh.pk).exists()
-                or ProductCost.objects.filter(product_id=fresh.pk).exists()
-            ):
+            # Once a kipimo or a buying price counts in it, the base unit stays, or the bag of 50 kg would silently be
+            # 50 L (base_unit_fixed, Jack: A, CAT-2's review): the same answer Badilisha reads to show it as words
+            # (CAT-9). Read under the product's lock, which every action that adds either holds, so none comes between.
+            # The same unit sent again is no change.
+            if base_unit != fresh.base_unit_id and base_unit_fixed(fresh):
                 raise ValidationError(
                     {
                         "base_unit": ValidationError(
@@ -798,11 +799,14 @@ def _set_status(
     # Archive and bring back are one change each way: the status, its audit line with who and why, and its change line.
     was = ProductStatus.ACTIVE if to == ProductStatus.ARCHIVED else ProductStatus.ARCHIVED
     with recording_changes(product.shop_id):
-        with editing(product, version=version, by=by) as fresh:
+        # A bring-back takes the name back, so it meets an add or a rename of the same name at the same second as a
+        # rename does (CAT-9); an archive frees the name, and never clashes.
+        with _name_taken_beside_the_name(), editing(product, version=version, by=by) as fresh:
             # Who may first, so someone without the key learns nothing about the product: not its status, nor that a
             # reason is missing. Asked on the sides it is sold on now: an archived product keeps its rows as they were,
             # so bringing it back asks the same sides archiving did.
             require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+            _check_seed_product_fixed_on_demo(fresh, by)
             if fresh.status != was:
                 # An archived product archived again, or an active one brought back: a line for nothing.
                 code = "product.archived" if was == ProductStatus.ACTIVE else "product.not_archived"
@@ -830,13 +834,22 @@ def _insert_product(product: Product) -> None:
     # (CAT-1's review). Said as the check says it, beside the name's box, never as a server error. Its own savepoint,
     # so the refusal leaves the block whole for the error to travel up, as a payslip's transaction number does
     # (apps/staffpay/services/payment.py).
+    with _name_taken_beside_the_name(), transaction.atomic():
+        product.save(force_insert=True)
+
+
+@contextmanager
+def _name_taken_beside_the_name() -> Iterator[None]:
+    # The table's rule of one active product per name refused a save that full_clean let through, as another add,
+    # rename or bring-back of the same name saved first, at the same second (CAT-1's review, CAT-4, CAT-9). Said as the
+    # check says it, beside the name's box, never as a server error. The save inside must be in a savepoint of its own
+    # (an atomic() or editing()), so the refusal leaves the outer block whole for the error to travel up. Found by the
+    # rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py), never by the words
+    # of its message, which a new version may say otherwise. Any other clash, an id taken among them, goes up as it
+    # came.
     try:
-        with transaction.atomic():
-            product.save(force_insert=True)
+        yield
     except IntegrityError as clash:
-        # Found by the rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py),
-        # never by the words of its message, which a new version may say otherwise. Any other clash, an id taken among
-        # them, goes up as it came.
         cause = clash.__cause__
         if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == _NAME_RULE):
             raise
@@ -852,6 +865,18 @@ def _lock(product_id: uuid.UUID) -> Product:
     # The product's row, read again and locked until the transaction ends (FOR NO KEY UPDATE, as editing() locks): the
     # first step of every action on a side's row, so the sides a change was checked on stay the sides it lands on.
     return Product.objects.select_for_update(no_key=True).get(pk=product_id)
+
+
+def _check_seed_product_fixed_on_demo(product: Product, by: StaffMember | None) -> None:
+    # Jack, CAT-9: A. On the demo every visitor logs in as Meneja (OPS-3), who holds product.manage on every side. A
+    # visitor who renamed the seed's Pumba "xxx", or stopped selling it, would spoil it for every other visitor until
+    # the next morning's seed. The seed's products are those the system made, with no one named as their adder: the seed
+    # passes no `by`, while a visitor's add names Meneja. A product a visitor added can be changed, as trying that is
+    # the point. Only for a person acting: the system, which is how the seed works, still may. Asked after who may, so
+    # someone without the key learns nothing, not even that the product is the seed's; the same sign and the same rule
+    # as the seed's people (demo.people_fixed, apps/people/services.py).
+    if settings.DEMO_SEED and by is not None and product.created_by_id is None:
+        raise ValidationError("On the demo, the products the seed made stay as they are.", code="demo.products_fixed")
 
 
 def _check_active(product: Product) -> None:

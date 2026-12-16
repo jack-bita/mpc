@@ -11,6 +11,11 @@
 //
 // Bidhaa mpya (CAT-4): who may open it, the shop's tags it offers (GET /api/v1/catalog/tags/), and the new product
 // put in the store as POST /api/v1/catalog/products/ answers it.
+//
+// Badilisha (CAT-9): its page's address, and the way back from it to the product's page (backToProduct); the product
+// as PATCH /api/v1/catalog/products/{id}/ answers it goes in the store as an add's does (keepProduct). Zisizouzwa
+// tena: GET /api/v1/catalog/products/stopped/ answers the stopped products the person sees, newest stop first, 50 at
+// a time, each with since when and why; Bidhaa's list answer counts them (`stopped`) for its link.
 "use client";
 
 import {
@@ -20,9 +25,12 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 
+import type { useRouter } from "next/navigation";
+
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
 import type { components } from "@/api/schema";
+import { mayGoBack } from "@/components/in-app-moves";
 import {
   type SideKeys,
   sidesWhere,
@@ -50,6 +58,9 @@ export const PRODUCTS_PAGE = "/products/";
 /** The products' place in the store of server answers. */
 export const PRODUCTS = ["catalog", "products"] as const;
 
+/** Zisizouzwa tena's place in the store of server answers (CAT-9). */
+export const STOPPED_PRODUCTS = [...PRODUCTS, "stopped"] as const;
+
 /** Bidhaa mpya, the form, opened from Ongeza on Bidhaa (CAT-4). */
 export const NEW_PRODUCT_PAGE = "/products/new/";
 
@@ -59,6 +70,24 @@ export const PRODUCT_PARAM = "id";
 /** One product's own page. A query string, not a [id] page: the app is plain files built ahead of time (ADR-0016). */
 export function productPage(id: string): string {
   return `${PRODUCTS_PAGE}view/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
+}
+
+/** Zisizouzwa tena, the stopped products, opened from the link at Bidhaa's foot (CAT-9). */
+export const STOPPED_PAGE = "/products/stopped/";
+
+/** Badilisha, a product's fields and Lebo on a page of its own, opened from its page (CAT-9). */
+export function editProductPage(id: string): string {
+  return `${PRODUCTS_PAGE}edit/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
+}
+
+/** Back to a product's page from Badilisha, done: where the page's arrow goes, so the form never stays in the tab's
+ * history (UI-11's review); its page in this one's place when the tab came here from outside the app. */
+export function backToProduct(
+  router: ReturnType<typeof useRouter>,
+  id: string,
+): void {
+  if (mayGoBack()) router.back();
+  else router.replace(productPage(id));
 }
 
 /** The address's name for what was typed in the search box: /products/?q=kupe. */
@@ -135,6 +164,26 @@ export function useProduct(id: string | null) {
   });
 }
 
+/** The stopped products, newest stop first, a page at a time (CAT-9). Asked once the page knows who is here (`on`). */
+export function useStoppedProducts(on: boolean) {
+  return useInfiniteQuery({
+    queryKey: STOPPED_PRODUCTS,
+    queryFn: ({ pageParam }) =>
+      answerOf(
+        api.GET("/api/v1/catalog/products/stopped/", {
+          params: {
+            query: pageParam === null ? {} : { cursor: pageParam },
+          },
+        }),
+      ),
+    initialPageParam: null as string | null,
+    // The next page's address, in full; only its cursor is ours to send back.
+    getNextPageParam: (last) =>
+      last.next ? new URL(last.next).searchParams.get("cursor") : null,
+    enabled: on,
+  });
+}
+
 /** The shop's tags, by group, then A to Z, in one answer (CAT-4): a shop holds dozens, never thousands. Asked once
  * Bidhaa mpya knows the person may add (`on`). */
 export function useTags(on: boolean) {
@@ -145,9 +194,15 @@ export function useTags(on: boolean) {
   });
 }
 
-/** A product just added: its own page shows it at once from the answer, with no wait; Bidhaa's list asks again, as a
- * new name may fall on any of its pages. */
+/** A product just added, changed, stopped or brought back (CAT-9): its own page shows it at once from the answer, with
+ * no wait; Bidhaa's list and Zisizouzwa tena ask again, as a new name may fall on any of their pages, and Bidhaa counts
+ * the stopped ones. Never its own read, which a slower answer of the same product could overwrite with an older one;
+ * and a read of it already on its way, as one started when the tab came back into view, is cancelled first, or it
+ * would land after this answer with the product as it was (CAT-9's review). */
 export function keepProduct(store: QueryClient, product: Product): void {
-  store.setQueryData([...PRODUCTS, "one", product.id], product);
+  const one = [...PRODUCTS, "one", product.id];
+  void store.cancelQueries({ queryKey: one });
+  store.setQueryData(one, product);
   void store.invalidateQueries({ queryKey: [...PRODUCTS, "list"] });
+  void store.invalidateQueries({ queryKey: STOPPED_PRODUCTS });
 }

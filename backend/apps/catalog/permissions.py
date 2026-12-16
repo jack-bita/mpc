@@ -1,10 +1,11 @@
 """apps/catalog/permissions.py — who may act on a product, asked on the sides it is sold on (02 §6; Jack, CAT-1: B).
 
-One rule, read by the services that write (apps/catalog/services.py) and the selectors that read behind a key
-(buying_price, apps/catalog/selectors.py): a key is asked on every side a product is sold on, never on the whole shop,
-as a change to the product, its units or its price reaches each of those sides' counters, and its buying price is the
-same on each. require_on_sides asks keys on the sides given; require_on_every_side finds a product's sides first. Both
-read the person's keys once (held_permissions, PPL-5), and ask nothing of the system or the superuser (by=None).
+One rule, read by the services that write (apps/catalog/services.py), the selectors that read behind a key
+(buying_price, apps/catalog/selectors.py) and the page that says who may (may_on_every_side, CAT-9's may_change): a key
+is asked on every side a product is sold on, never on the whole shop, as a change to the product, its units or its
+price reaches each of those sides' counters, and its buying price is the same on each. require_on_sides asks keys on
+the sides given; require_on_every_side finds a product's sides first. Both read the person's keys once
+(held_permissions, PPL-5), and ask nothing of the system or the superuser (by=None).
 """
 
 from collections.abc import Iterable, Sequence
@@ -57,3 +58,14 @@ def require_on_every_side(by: StaffMember | None, product: Product, *, keys: Seq
     if not sides:
         raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
     require_on_sides(by, sides, keys=keys)
+
+
+def may_on_every_side(by: StaffMember | None, product: Product, *, keys: Sequence[Permission]) -> bool:
+    # The same rule as require_on_every_side, as a yes or no, for a page that shows a button only to whoever its action
+    # would let through (CAT-9's may_change): asked through the one rule, never a copy of it, so the button and the
+    # refusal can never disagree. A product on no side is a no, as it is refused.
+    try:
+        require_on_every_side(by, product, keys=keys)
+    except PermissionDenied:
+        return False
+    return True
