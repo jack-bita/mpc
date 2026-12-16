@@ -7,7 +7,14 @@
 // lands on its own page with the line that says so, and finds it on Bidhaa. Through the real server: the form's one
 // Hifadhi, add_product_with_units, the tags' route, and the product's route.
 //
-// The add runs after the search, in this file, so the seed's list is what the search sees; the tests share one database
+// And Badilisha, Acha kuuza and Rudisha (CAT-9): Meneja renames Mtama mwekundu, which the add made, stops selling it,
+// finds it on Zisizouzwa tena, and brings it back, each on its page, with its line; and the seed's Pumba ya mahindi
+// refuses Acha kuuza, as the demo keeps the seed's products as made (demo.products_fixed; Jack: A). Through the real
+// server: change_product by the version, archive_product and bring_back_product with why, the stopped list, and the
+// demo's sign, which the browser tests run with (compose.e2e.yml).
+//
+// The add runs after the search, and the change after the add, in this file, so the seed's list is what the search
+// sees; the tests share one database
 // (the-shop.ts), and no other file reads the products. Its name keeps clear of both searches: nothing in "Mtama
 // mwekundu" holds "kupe", nor comes close to "pmba", and it sorts after the list's first box.
 import sw from "../messages/sw.json";
@@ -189,5 +196,153 @@ test("Meneja adds Mtama mwekundu with two vipimo, lands on its page, and finds i
     await expect(
       phone.getByRole("list").getByRole("heading", { level: 2 }),
     ).toHaveText(["Mtama mwekundu"]);
+  });
+});
+
+test("Meneja renames Mtama mwekundu, stops selling it, and brings it back; the seed's Pumba stays", async ({
+  managersPhone,
+}) => {
+  const phone = await managersPhone.newPage();
+  const sheet = phone.getByRole("dialog");
+
+  await test.step("Meneja logs in on the phone and opens Mtama mwekundu from Bidhaa", async () => {
+    await phone.goto("/login/");
+    await phone.getByLabel(sw.login.password.name).fill(MANAGER_EMAIL);
+    await phone
+      .getByLabel(sw.login.password.password, { exact: true })
+      .fill(MANAGER_PASSWORD);
+    await phone
+      .getByRole("button", { name: sw.login.password.send, exact: true })
+      .click();
+    await phone
+      .getByRole("link", { name: PRODUCTS.title, exact: true })
+      .click();
+    await phone.getByRole("searchbox", { name: PRODUCTS.search }).fill("mtama");
+    await phone
+      .getByRole("link", { name: "Mtama mwekundu", exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", { name: "Mtama mwekundu", level: 1 }),
+    ).toBeVisible();
+  });
+
+  await test.step("Badilisha renames it and ticks prescription, and lands back on its page with the line", async () => {
+    await phone
+      .getByRole("link", { name: PRODUCTS.change, exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", {
+        name: words(PRODUCTS.edit.title, { name: "Mtama mwekundu" }),
+        level: 1,
+      }),
+    ).toBeVisible();
+    // Its kipimo count in kg: the base unit is said, not offered.
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.edit.baseUnitFixed, { unit: PRODUCTS.units.kg }),
+      ),
+    ).toBeVisible();
+    await phone
+      .getByLabel(PRODUCTS.form.name, { exact: true })
+      .fill("Mtama mwekundu safi");
+    await phone.getByText(PRODUCTS.form.prescription, { exact: true }).click();
+    await phone
+      .getByRole("button", { name: PRODUCTS.form.save, exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", { name: "Mtama mwekundu safi", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.edit.done, { name: "Mtama mwekundu safi" }),
+      ),
+    ).toBeVisible();
+    await expect(
+      phone.getByRole("region", { name: PRODUCTS.page.details }),
+    ).toContainText(PRODUCTS.page.yes);
+  });
+
+  await test.step("Acha kuuza asks why, and the page shows when and why, with Rudisha", async () => {
+    await phone
+      .getByRole("button", { name: PRODUCTS.stop.button, exact: true })
+      .click();
+    await sheet
+      .getByLabel(PRODUCTS.statusReason, { exact: true })
+      .fill("Msambazaji ameacha");
+    await sheet
+      .getByRole("button", { name: PRODUCTS.stop.button, exact: true })
+      .click();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.stop.done, { name: "Mtama mwekundu safi" }),
+      ),
+    ).toBeVisible();
+    const stopped = phone.getByRole("region", {
+      name: PRODUCTS.stopped.title,
+    });
+    await expect(stopped).toContainText("Msambazaji ameacha");
+    await expect(
+      phone.getByRole("link", { name: PRODUCTS.change, exact: true }),
+    ).toHaveCount(0);
+  });
+
+  await test.step("Bidhaa no longer lists it, and Zisizouzwa tena does", async () => {
+    await phone.goto("/products/");
+    await phone.getByRole("searchbox", { name: PRODUCTS.search }).fill("mtama");
+    await expect(
+      phone.getByText(words(PRODUCTS.none.found, { typed: "mtama" })),
+    ).toBeVisible();
+    await phone
+      .getByRole("link", { name: /^Zisizouzwa tena \(\d+\)$/ })
+      .click();
+    await expect(
+      phone.getByRole("heading", {
+        name: PRODUCTS.stoppedList.title,
+        level: 1,
+      }),
+    ).toBeVisible();
+    await phone
+      .getByRole("link", { name: "Mtama mwekundu safi", exact: true })
+      .click();
+  });
+
+  await test.step("Rudisha asks why, and it is sold again, with Badilisha back", async () => {
+    await phone
+      .getByRole("button", { name: PRODUCTS.back.button, exact: true })
+      .click();
+    await sheet
+      .getByLabel(PRODUCTS.statusReason, { exact: true })
+      .fill("Imerudi sokoni");
+    await sheet
+      .getByRole("button", { name: PRODUCTS.back.button, exact: true })
+      .click();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.back.done, { name: "Mtama mwekundu safi" }),
+      ),
+    ).toBeVisible();
+    await expect(
+      phone.getByRole("link", { name: PRODUCTS.change, exact: true }),
+    ).toBeVisible();
+  });
+
+  await test.step("the seed's Pumba ya mahindi refuses Acha kuuza on the demo, and stays sold", async () => {
+    await phone.goto("/products/");
+    await phone
+      .getByRole("searchbox", { name: PRODUCTS.search })
+      .fill("pumba ya mahindi");
+    await phone
+      .getByRole("link", { name: "Pumba ya mahindi", exact: true })
+      .click();
+    await phone
+      .getByRole("button", { name: PRODUCTS.stop.button, exact: true })
+      .click();
+    await sheet
+      .getByLabel(PRODUCTS.statusReason, { exact: true })
+      .fill("Najaribu");
+    await sheet
+      .getByRole("button", { name: PRODUCTS.stop.button, exact: true })
+      .click();
+    await expect(sheet.getByText(sw.errors.demo.products_fixed)).toBeVisible();
   });
 });
