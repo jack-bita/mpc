@@ -1365,6 +1365,51 @@
       "L": "lita",
       "pcs": "kipande",
       "m": "mita"
+    },
+    "add": "Ongeza",
+    "newTitle": "Bidhaa mpya",
+    "added": "{name} imeongezwa.",
+    "form": {
+      "name": "Jina",
+      "nameHint": "Jina linaloonekana kaunta, kwa mfano Pumba ya mahindi.",
+      "otherNames": "Majina mengine wanayosema wateja",
+      "otherNamesHint": "Tenganisha kwa koma, kwa mfano pumba, bran. Si lazima.",
+      "sides": "Inauzwa upande gani?",
+      "baseUnit": "Inahesabiwa kwa",
+      "baseUnitHint": "Stoo ya bidhaa hii huhesabiwa kwa kipimo hiki.",
+      "tags": "Lebo",
+      "tagsHint": "Wateja wakitafuta neno la lebo, wataipata bidhaa hii.",
+      "noTags": "Duka bado halina lebo.",
+      "batches": "Ina bechi na tarehe ya kuisha",
+      "prescription": "Inauzwa kwa cheti cha daktari tu",
+      "addUnit": "+ Kipimo kingine",
+      "save": "Hifadhi",
+      "unit": {
+        "title": "Kipimo {number}",
+        "firstHint": "Kipimo hiki ndicho kaunta itachagua kwanza.",
+        "name": "Jina la kipimo",
+        "nameHint": "Kwa mfano Mfuko 50 kg au Kilo.",
+        "wordOne": "Neno kwa kimoja",
+        "wordOneHint": "Kwa mfano mfuko.",
+        "wordMany": "Neno kwa vingi",
+        "wordManyHint": "Kwa mfano mifuko.",
+        "factor": "Kimoja ni {unit}",
+        "factorNoUnit": "Kimoja ni kiasi gani?",
+        "factorHint": "Kwa mfano 50 kwa mfuko wa kilo 50, au 0.5 kwa nusu.",
+        "weighed": "Kinapimwa kwenye mzani",
+        "retail": "Bei ya rejareja (TSh)",
+        "jumla": "Bei ya jumla (TSh)",
+        "jumlaHint": "Si lazima.",
+        "floor": "Bei ya chini kabisa (TSh)",
+        "floorHint": "Si lazima. Muuzaji hawezi kushuka chini yake.",
+        "remove": "Ondoa kipimo hiki"
+      }
+    },
+    "tagGroups": {
+      "animal": "Mnyama",
+      "use": "Matumizi",
+      "brand": "Chapa",
+      "type": "Aina"
     }
   },
   "needsAttention": {

@@ -14,6 +14,8 @@
 //     Kilo          TSh 1,400
 //
 // At /products/view/?id=…, as the app has no [id] pages (ADR-0016): the page around it reads the id from the address.
+// Opened by Bidhaa mpya's Hifadhi, it shows the line that form left, "Pumba ya mahindi imeongezwa." (page-news.ts), above
+// its details, with the keyboard on it, as a worker's page does after Ongeza (UI-11).
 // No button yet: Badilisha and Acha kuuza come with CAT-9, which also says on the page when a product is no longer sold.
 // Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
 //
@@ -23,10 +25,11 @@
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiErrorAlert } from "@/components/api-error-alert";
+import { Alert, AlertDescription } from "@/components/design/alert";
 import { Card, CardContent } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
 import { CardHeading } from "@/features/workers/card-heading";
@@ -34,6 +37,7 @@ import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import { formatAmount, formatMoney } from "@/lib/format";
 
+import { forgetNews, peekNews } from "./page-news";
 import { type Product, PRODUCTS_PAGE, useProduct } from "./products";
 
 /** The four units a product is counted in (02 §6), by their codes: their words come from the books (ADR-0040). */
@@ -48,6 +52,17 @@ export function ProductScreen({ id }: { id: string | null }) {
   const answer = useProduct(id);
   const waiting = who.isPending || (id !== null && answer.isPending);
   const product = answer.data;
+  // The line Bidhaa mpya left as it landed here (page-news.ts), read as the page draws for a product, and again when
+  // the address's id changes with the page still on the screen (the browser's back and forward), as the worker's page
+  // keeps its own (worker-page.tsx): by then the note is spent, so a line never shows twice. Forgotten once the page is
+  // on the screen, whoever it names.
+  const [arrival, setArrival] = useState(() => ({ id, news: peekNews() }));
+  if (arrival.id !== id) setArrival({ id, news: peekNews() });
+  useEffect(() => forgetNews(), [id]);
+  const news =
+    product !== undefined && arrival.news?.product === product.id
+      ? arrival.news.sentence
+      : null;
 
   return (
     <div className="grid max-w-2xl gap-6">
@@ -73,10 +88,25 @@ export function ProductScreen({ id }: { id: string | null }) {
       <ApiErrorAlert error={answer.error} />
       {who.data && product && !answer.isPending ? (
         <>
+          {news ? <Arrived sentence={news} /> : null}
           <Details product={product} />
           <Units product={product} />
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** "Pumba ya mahindi imeongezwa.": on the page from its first draw, with the keyboard on it, so a screen reader says
+ * it, as a status line that comes with its words in it may go unsaid (offline-banner.tsx). */
+function Arrived({ sentence }: { sentence: string }) {
+  const line = useRef<HTMLDivElement>(null);
+  useEffect(() => line.current?.focus(), []);
+  return (
+    <div ref={line} tabIndex={-1} className="outline-none">
+      <Alert kind="info">
+        <AlertDescription>{sentence}</AlertDescription>
+      </Alert>
     </div>
   );
 }

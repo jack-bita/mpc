@@ -14,6 +14,7 @@ import { product, productRoute, SELLER } from "@/test/products";
 import { render } from "@/test/render";
 import { router } from "@/test/router";
 
+import { leaveNews, peekNews } from "./page-news";
 import { ProductScreen } from "./product-page";
 
 vi.mock("@/api/client", async (importOriginal) =>
@@ -149,5 +150,38 @@ describe("a product's page", () => {
 
     expect(router.push).toHaveBeenCalledWith("/products/");
     vi.restoreAllMocks();
+  });
+
+  it("shows the line Bidhaa mpya left, with the keyboard on it, once (CAT-4)", async () => {
+    leaveNews({ product: PUMBA.id, sentence: "Pumba ya mahindi imeongezwa." });
+    thePageIs();
+
+    const { unmount } = render(<ProductScreen id={PUMBA.id} />);
+
+    const line = await screen.findByText("Pumba ya mahindi imeongezwa.");
+    await vi.waitFor(() =>
+      expect(document.activeElement?.contains(line)).toBe(true),
+    );
+    // Spent: the page opened again says nothing.
+    expect(peekNews()).toBeNull();
+    unmount();
+    thePageIs();
+    render(<ProductScreen id={PUMBA.id} />);
+    await details();
+    expect(screen.queryByText("Pumba ya mahindi imeongezwa.")).toBeNull();
+  });
+
+  it("shows no line left for another product", async () => {
+    leaveNews({
+      product: "019a9000-0000-7000-8000-00000000ffff",
+      sentence: "Chumvi imeongezwa.",
+    });
+    thePageIs();
+
+    render(<ProductScreen id={PUMBA.id} />);
+
+    await details();
+    expect(screen.queryByText("Chumvi imeongezwa.")).toBeNull();
+    expect(peekNews()).toBeNull();
   });
 });

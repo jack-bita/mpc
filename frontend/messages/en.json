@@ -1365,6 +1365,51 @@
       "L": "litres",
       "pcs": "pieces",
       "m": "metres"
+    },
+    "add": "Add",
+    "newTitle": "New product",
+    "added": "{name} was added.",
+    "form": {
+      "name": "Name",
+      "nameHint": "The name the counter shows, such as Pumba ya mahindi.",
+      "otherNames": "Other names customers say",
+      "otherNamesHint": "Separate them with commas, such as pumba, bran. Optional.",
+      "sides": "Which sides sell it?",
+      "baseUnit": "Counted in",
+      "baseUnitHint": "This product's stock is counted in this unit.",
+      "tags": "Tags",
+      "tagsHint": "A customer searching for a tag's word finds this product.",
+      "noTags": "The shop has no tags yet.",
+      "batches": "Has batches and expiry dates",
+      "prescription": "Sold only with a doctor's prescription",
+      "addUnit": "+ Another selling unit",
+      "save": "Save",
+      "unit": {
+        "title": "Selling unit {number}",
+        "firstHint": "The counter picks this unit first.",
+        "name": "The unit's name",
+        "nameHint": "Such as Mfuko 50 kg or Kilo.",
+        "wordOne": "Word for one",
+        "wordOneHint": "Such as mfuko.",
+        "wordMany": "Word for many",
+        "wordManyHint": "Such as mifuko.",
+        "factor": "One is {unit}",
+        "factorNoUnit": "How much is one?",
+        "factorHint": "Such as 50 for a 50 kg bag, or 0.5 for a half.",
+        "weighed": "Weighed on the scale",
+        "retail": "Retail price (TSh)",
+        "jumla": "Wholesale price (TSh)",
+        "jumlaHint": "Optional.",
+        "floor": "Lowest price (TSh)",
+        "floorHint": "Optional. A seller can't go below it.",
+        "remove": "Remove this unit"
+      }
+    },
+    "tagGroups": {
+      "animal": "Animal",
+      "use": "Use",
+      "brand": "Brand",
+      "type": "Type"
     }
   },
   "needsAttention": {
