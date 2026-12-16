@@ -17,8 +17,10 @@ products_sold_on(rows, sides), on_the_list(rows) and product_lines(products, sid
 products (Bidhaa, CAT-3): the products sold on a side the person sees, the active ones among them, and each as a box
 shows it, its sides, its default unit and today's price.
 
-product_in_full(product, sides, today): one product as its own page shows it (CAT-4): its words, the sides the person
-sees, its tags, and each active kipimo with today's retail, jumla and floor.
+product_in_full(product, sides, today, by): one product as its own page shows it (CAT-4): its words, the sides the
+person sees, its tags, and each active kipimo with today's retail, jumla and floor; and for Badilisha (CAT-9), whether
+the person may change it and whether its base unit is kept. base_unit_fixed(product): whether its base unit is kept,
+the one answer the page and change_product both read.
 """
 
 import datetime as dt
@@ -42,7 +44,7 @@ from apps.catalog.models import (
     SellingUnitStatus,
     Tag,
 )
-from apps.catalog.permissions import require_on_every_side
+from apps.catalog.permissions import may_on_every_side, require_on_every_side
 from apps.core.permissions import Permission
 from apps.core.search import Fold, SearchWords
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
@@ -277,14 +279,34 @@ class ProductInFull:
     sides: list[SideSeen]
     tags: list[Tag]
     units: list[UnitToday]
+    # CAT-9: whether the person holds product.manage on every side it is sold on, so the page shows Badilisha, Acha
+    # kuuza or Rudisha only to whoever they would let through. The screen can't tell alone: it sees only the sides the
+    # person sees, and the product may be on one more.
+    may_change: bool
+    # CAT-9: whether its base unit is kept (product.base_unit_fixed), so Badilisha shows it as words, not a box.
+    base_unit_fixed: bool
 
 
-def product_in_full(product: Product, *, sides: Collection[uuid.UUID] | None, today: dt.date) -> ProductInFull:
+def base_unit_fixed(product: Product) -> bool:
+    """Whether `product`'s base unit is kept: once a selling unit, an archived one too, whose old prices still say
+    "per bag of 50 kg", or a buying price counts in it (Jack: A, CAT-2's review). Pumba counted in kg has "Mfuko 50 kg",
+    50 of them: switched to litres, the bag would silently be 50 L. Read by change_product under the product's lock,
+    which every action that adds either holds, and by its page for Badilisha (CAT-9)."""
+    return (
+        SellingUnit.objects.filter(product_id=product.pk).exists()
+        or ProductCost.objects.filter(product_id=product.pk).exists()
+    )
+
+
+def product_in_full(
+    product: Product, *, sides: Collection[uuid.UUID] | None, today: dt.date, by: StaffMember | None
+) -> ProductInFull:
     """`product` as its own page shows it (CAT-4): a few queries, whatever the number of its sides, tags and units. Its
     sides: those it is sold on that the person sees (`sides`, None for every side), as Bidhaa's box names them, a side
     someone doesn't see not shown to exist (PPL-5). Its tags as tags_of reads them. Its active units, the default
     first, then in the order they were added (their ids are time-ordered, UUIDv7), each with its prices on `today`, a
-    shop's day. An archived unit is left out: the counter no longer sells by it. Read inside the product's shop."""
+    shop's day. An archived unit is left out: the counter no longer sells by it. `by`: who reads it, for may_change;
+    None for the system or the superuser, who may. Read inside the product's shop."""
     sold = ProductSide.objects.filter(product_id=product.pk, sold_here=True).select_related("side")
     if sides is not None:
         sold = sold.filter(side_id__in=sides)
@@ -305,6 +327,8 @@ def product_in_full(product: Product, *, sides: Collection[uuid.UUID] | None, to
         sides=[SideSeen(id=row.side_id, name=row.side.name) for row in sold.order_by("side__code")],
         tags=tags_of(product),
         units=[_unit_today(unit, prices.get(unit.pk)) for unit in units],
+        may_change=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,)),
+        base_unit_fixed=base_unit_fixed(product),
     )
 
 

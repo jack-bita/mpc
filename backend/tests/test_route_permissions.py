@@ -545,6 +545,7 @@ def test_product_routes_name_their_permissions() -> None:
         "list": base.SEES_THE_SIDE,
         "retrieve": base.SEES_THE_SIDE,
         "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
     }
     assert ProductViewSet.side_field is None
 

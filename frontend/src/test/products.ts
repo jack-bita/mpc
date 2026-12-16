@@ -47,7 +47,7 @@ export function productRoute(id: string): string {
 }
 
 /** Pumba ya mahindi in full (E1, E2): on Vyakula, counted in kg, tagged Ng'ombe, its bag at 65,000 (jumla 62,000,
- * floor 60,000) and its kilo at 1,400, weighed; unless told otherwise. */
+ * floor 60,000) and its kilo at 1,400, weighed; one the person may change (CAT-9); unless told otherwise. */
 export function product(fields: Partial<Product> = {}): Product {
   return {
     id: "019a9000-0000-7000-8000-00000000aaaa",
@@ -92,6 +92,9 @@ export function product(fields: Partial<Product> = {}): Product {
         floor: null,
       },
     ],
+    // CAT-9: the person may change it, and its base unit is kept, as its bag counts in kg.
+    may_change: true,
+    base_unit_fixed: true,
     ...fields,
   };
 }

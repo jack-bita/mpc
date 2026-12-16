@@ -63,6 +63,7 @@ from apps.catalog.models import (
     UnitCode,
 )
 from apps.catalog.permissions import require_on_every_side, require_on_sides
+from apps.catalog.selectors import base_unit_fixed
 from apps.control.models import AuditAction
 from apps.control.services import audit
 from apps.core.changes import record_change, recording_changes
@@ -342,15 +343,11 @@ def change_product(
             require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
             _check_seed_product_fixed_on_demo(fresh, by)
             _check_active(fresh)
-            # Pumba counted in kg has "Mfuko 50 kg", 50 of them, and a buying price per kg: switched to litres, the bag
-            # would silently be 50 L and the price per litre (Jack: A, CAT-2's review). So once a unit, archived ones
-            # too, whose old prices still say "per bag of 50 kg", or a buying price counts in it, it stays. Read under
-            # the product's lock, which every action that adds either holds, so none comes between. The same unit sent
-            # again is no change.
-            if base_unit != fresh.base_unit_id and (
-                SellingUnit.objects.filter(product_id=fresh.pk).exists()
-                or ProductCost.objects.filter(product_id=fresh.pk).exists()
-            ):
+            # Once a kipimo or a buying price counts in it, the base unit stays, or the bag of 50 kg would silently be
+            # 50 L (base_unit_fixed, Jack: A, CAT-2's review): the same answer Badilisha reads to show it as words
+            # (CAT-9). Read under the product's lock, which every action that adds either holds, so none comes between.
+            # The same unit sent again is no change.
+            if base_unit != fresh.base_unit_id and base_unit_fixed(fresh):
                 raise ValidationError(
                     {
                         "base_unit": ValidationError(

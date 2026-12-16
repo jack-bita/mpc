@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from apps.catalog.api.pagination import ProductPage
 from apps.catalog.api.serializers import (
+    ChangedProductSerializer,
     NewProductSerializer,
     ProductLineSerializer,
     ProductSerializer,
@@ -33,17 +34,18 @@ from apps.catalog.selectors import (
     products_found,
     products_sold_on,
 )
-from apps.catalog.services import NewUnit, StartingSide, add_product_with_units
-from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, ShopViewSet
+from apps.catalog.services import NewUnit, StartingSide, add_product_with_units, change_product
+from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, EditMixin, ShopViewSet
 from apps.core.permissions import Permission
 from apps.people.models import StaffMember
 from apps.shops.models import Shop
 from apps.shops.selectors import shop_today
 
 
-class ProductViewSet(CreateOnceMixin[Product]):
+class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
     # GET products/?q=…: Bidhaa's boxes, A to Z, 50 at a time (CAT-3). GET products/{id}/: one product's own page
-    # (CAT-4). POST products/: Bidhaa mpya's one Hifadhi, answered with the new product's page (CAT-4).
+    # (CAT-4). POST products/: Bidhaa mpya's one Hifadhi, answered with the new product's page (CAT-4). PATCH
+    # products/{id}/: Badilisha's one Hifadhi, by the version its page was read at, answered with its page (CAT-9).
     model = Product
     # A product has no one side: it is the whole shop's, sold on one side or more (ProductSide). So the base keeps none
     # of its rows by a side link, and base_rows below keeps them to the sides they are sold on instead (CAT-1's note).
@@ -51,9 +53,16 @@ class ProductViewSet(CreateOnceMixin[Product]):
     # Seeing the products asks no key of its own: whoever works on a side sees what is sold there, as the counter shows
     # every seller the same names and prices (CAT-3); and a product's own page, kept to the same sides (CAT-4). A
     # suspended person holds no key, so sees no side, and none. Adding one asks product.manage, here on a side at least
-    # (check_side_permission below), and in the service with price.change on every side it starts on.
-    action_permissions = {"list": SEES_THE_SIDE, "retrieve": SEES_THE_SIDE, "create": Permission.PRODUCT_MANAGE}
+    # (check_side_permission below), and in the service with price.change on every side it starts on. Changing one
+    # asks it here on a side at least too, and in the service on every side it is sold on (CAT-9).
+    action_permissions = {
+        "list": SEES_THE_SIDE,
+        "retrieve": SEES_THE_SIDE,
+        "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
+    }
     create_serializer_class = NewProductSerializer
+    edit_serializer_class = ChangedProductSerializer
     pagination_class = ProductPage
 
     def get_serializer_class(self) -> type[serializers.BaseSerializer[Any]]:
@@ -100,7 +109,10 @@ class ProductViewSet(CreateOnceMixin[Product]):
         # the service asks it, with price.change, on every side the product starts on. A form of the wrong shape is
         # answered 400 even to someone without the key, which tells them nothing: its sides and tags are found only
         # among those they may see. A create sent again is a read (CreateOnceMixin._replay), as the base answers it.
-        if self.action == "create" and side_id is None and not self._replaying:
+        # A change (CAT-9) the same: on a side at least here, so a person with the key nowhere is refused before the
+        # form is read; on every side the product is sold on in the service, which an Order writer on Vyakula alone
+        # holds for Pumba, and not for the lick, which Dawa sells too.
+        if self.action in _ASKED_ON_A_SIDE_AT_LEAST and side_id is None and not self._replaying:
             held_on = self.held.sides_with(Permission.PRODUCT_MANAGE)
             if held_on is not None and not held_on:
                 # English for the logs; the screens translate the code (ADR-0032).
@@ -141,10 +153,36 @@ class ProductViewSet(CreateOnceMixin[Product]):
             prescription_only=data["prescription_only"],
         )
 
+    def edit_row(self, row: Product, data: dict[str, Any]) -> Product:
+        # Badilisha's fields as sent; the barcodes as they are, as the form doesn't hold them (scanning is Later).
+        # change_product asks who may on every side, refuses a stale version (409), an archived product, a taken or
+        # blank name and a base unit kept, each with its code beside its box, and the seed's products on the demo.
+        return change_product(
+            row,
+            version=data["version"],
+            name=data["name"],
+            other_names=data["other_names"],
+            base_unit=data["base_unit"],
+            barcodes=row.barcodes,
+            tracks_batches=data["tracks_batches"],
+            prescription_only=data["prescription_only"],
+            tags=data["tags"],
+            # cast: the login leaves the staff member acting in `request.auth`, which mypy reads as an Actor.
+            by=cast(StaffMember, self.actor),
+        )
+
     def in_full(self, product: Product) -> ProductInFull:
-        # The product as its page shows it, on the shop's today, with only the sides the person sees.
+        # The product as its page shows it, on the shop's today, with only the sides the person sees, and whether they
+        # may change it (CAT-9).
         today = shop_today(Shop.objects.get(pk=self.actor.shop_id))
-        return product_in_full(product, sides=self.visible_sides(self.request), today=today)
+        return product_in_full(
+            product, sides=self.visible_sides(self.request), today=today, by=cast(StaffMember, self.actor)
+        )
+
+
+# The changes to a product a person may start with product.manage on one side, as a product has no one side; the
+# service then asks it on every side the product starts on or is sold on (Jack, CAT-1: B).
+_ASKED_ON_A_SIDE_AT_LEAST = frozenset({"create", "partial_update"})
 
 
 class TagViewSet(ShopViewSet[Tag]):

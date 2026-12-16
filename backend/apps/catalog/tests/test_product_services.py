@@ -418,11 +418,12 @@ def test_on_the_demo_the_seeds_products_stay_as_made(
     stopped = _add(shop_a, None, side_a, name="Pumba ya ngano")
     _archive(stopped, None)
 
-    for act in (
+    acts: list[Callable[[], Product]] = [
         lambda: _rename(pumba, "xxx", manager),
         lambda: _archive(pumba, manager),
         lambda: _bring_back(stopped, manager),
-    ):
+    ]
+    for act in acts:
         with pytest.raises(ValidationError) as refused:
             act()
         assert _code(refused) == {"demo.products_fixed"}

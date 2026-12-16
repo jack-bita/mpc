@@ -284,7 +284,16 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        patch: operations["catalog_products_partial_update"];
         trace?: never;
     };
     "/api/v1/catalog/tags/": {
@@ -1557,6 +1566,26 @@ export interface components {
          * @enum {string}
          */
         ChangeOpEnum: "upsert" | "archive";
+        ChangedProductRequest: {
+            /** @description The version the page was read at (02 §1). */
+            version: number;
+            name: string;
+            /** @description The words customers say for it. */
+            other_names: string[];
+            /**
+             * @description What its stock is counted in.
+             *
+             *     * `kg` - Kilogram
+             *     * `L` - Litre
+             *     * `pcs` - Piece
+             *     * `m` - Metre
+             */
+            base_unit: components["schemas"]["BaseUnitEnum"];
+            /** @description Every tag it carries from now on. */
+            tags: string[];
+            tracks_batches: boolean;
+            prescription_only: boolean;
+        };
         /**
          * @description * `on_time` - Full day
          *     * `late` - Late
@@ -2696,6 +2725,10 @@ export interface components {
             tags: components["schemas"]["Tag"][];
             /** @description Its active kipimo, the default first. */
             units: components["schemas"]["UnitToday"][];
+            /** @description Whether the person may change, stop or bring it back: product.manage on every side it is sold on. */
+            may_change: boolean;
+            /** @description Whether its base unit is kept, as a kipimo counts in it. */
+            base_unit_fixed: boolean;
         };
         ProductLine: {
             /** Format: uuid */
@@ -3916,6 +3949,40 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangedProductRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

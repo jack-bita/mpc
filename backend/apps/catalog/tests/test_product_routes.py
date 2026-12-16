@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from pytest_django import Settings
 from rest_framework.test import APIClient
 
 from apps.catalog.api.pagination import ProductPage
@@ -398,6 +399,8 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
         "tracks_batches": False,
         "prescription_only": False,
         "status": "active",
+        "may_change": True,
+        "base_unit_fixed": True,
     }
     assert [side["name"] for side in found["sides"]] == ["Vyakula"]
     assert found["tags"] == [{"id": str(ngombe.pk), "group": "animal", "name": "Ng'ombe"}]
@@ -694,3 +697,145 @@ def test_a_side_the_person_doesnt_see_is_not_found(stock: Shop, side_a: Side, wr
     # (PPL-5), never "you may not" about a side the writer isn't shown.
     refused = client_for(writer).post(PRODUCTS, new_pumba(side_a), format="json")
     assert refused.json()["fields"] == {"sides.0": ["does_not_exist"]}
+
+
+# --- Badilisha: a product changed through the route, by its version (CAT-9)
+#
+#     PATCH /api/v1/catalog/products/{id}/   its words, its tags, batches and prescription, with the version it read
+#
+# Barcodes are not sent: scanning is Later, so the form leaves them as they are. Sides and kipimo are CAT-11's.
+
+
+def changed_pumba(client: APIClient, shop: Shop, of: str = PUMBA, **fields: Any) -> dict[str, Any]:
+    # Badilisha's form as it is sent: every field the form holds, filled from the product's page, then `fields` on top.
+    found = page(client, of, shop=shop).json()
+    return {
+        "version": found["version"],
+        "name": found["name"],
+        "other_names": found["other_names"],
+        "base_unit": found["base_unit"],
+        "tags": [tag["id"] for tag in found["tags"]],
+        "tracks_batches": found["tracks_batches"],
+        "prescription_only": found["prescription_only"],
+        **fields,
+    }
+
+
+def patch(client: APIClient, shop: Shop, name: str, form: dict[str, Any]) -> Any:
+    with shop_context(shop):
+        product_id = Product.objects.get(name=name).pk
+    return client.patch(f"{PRODUCTS}{product_id}/", form, format="json")
+
+
+def test_meneja_changes_a_product_and_gets_its_page(stock: Shop, baba: StaffMember) -> None:
+    # Pumba renamed and tagged Kuku, as in the card: the answer is its page, at its next version.
+    with shop_context(stock):
+        kuku = add_tag(stock, tag_id=uuid.uuid7(), group=TagGroup.ANIMAL, name="Kuku", by=None)
+    client = client_for(baba)
+    form = changed_pumba(client, stock, of=PUMBA)
+    form |= {"name": "Pumba ya mahindi nyeupe", "other_names": ["bran", "pumba nyeupe"], "tags": [str(kuku.pk)]}
+
+    answer = patch(client, stock, PUMBA, form)
+
+    assert answer.status_code == 200, answer.json()
+    found = answer.json()
+    assert (found["name"], found["other_names"], found["version"]) == (
+        "Pumba ya mahindi nyeupe",
+        ["bran", "pumba nyeupe"],
+        form["version"] + 1,
+    )
+    assert [tag["name"] for tag in found["tags"]] == ["Kuku"]
+    assert [unit["name"] for unit in found["units"]] == ["Mfuko 50 kg", "Kilo"]
+
+
+def test_a_stale_version_is_refused_never_lost(stock: Shop, baba: StaffMember) -> None:
+    # Two people open Badilisha on Pumba; the first saves. The second's copy is old: refused, 409, so it never undoes
+    # the first's change (02 §1). Its screen offers the page again.
+    client = client_for(baba)
+    first = changed_pumba(client, stock, of=PUMBA)
+    second = dict(first)
+    assert patch(client, stock, PUMBA, first | {"other_names": ["bran", "pumba"]}).status_code == 200
+
+    refused = patch(client, stock, PUMBA, second | {"prescription_only": True})
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "version_conflict")
+    assert page(client, PUMBA, shop=stock).json()["other_names"] == ["bran", "pumba"]
+
+
+def test_an_order_writer_on_foods_changes_only_a_foods_product(
+    stock: Shop, writer: StaffMember, baba: StaffMember
+) -> None:
+    # Jack, CAT-1: B. Pumba is Vyakula's alone, the writer's to change; the lick is on Dawa too, whose counter a rename
+    # reaches, so it is refused; Amitraz is Dawa's alone, a side the writer doesn't see: not found.
+    client = client_for(writer)
+    owner = client_for(baba)
+
+    assert (
+        patch(client, stock, PUMBA, changed_pumba(client, stock, of=PUMBA, prescription_only=True)).status_code == 200
+    )
+    refused = patch(client, stock, LICK, changed_pumba(owner, stock, of=LICK, prescription_only=True))
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    hidden = patch(client, stock, AMITRAZ, changed_pumba(owner, stock, of=AMITRAZ, prescription_only=True))
+    assert hidden.status_code == 404
+
+
+def test_a_seller_changes_no_product(stock: Shop, asha: StaffMember, baba: StaffMember) -> None:
+    # A seller sees Amitraz on Dawa, and holds no product.manage anywhere: refused, and Amitraz is as it was.
+    form = changed_pumba(client_for(baba), stock, of=AMITRAZ)
+    refused = patch(client_for(asha), stock, AMITRAZ, form | {"name": "xxx"})
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert page(client_for(baba), AMITRAZ, shop=stock).json()["name"] == AMITRAZ
+
+
+def test_a_page_says_who_may_change_it(stock: Shop, baba: StaffMember, writer: StaffMember, asha: StaffMember) -> None:
+    # The screen sees only the sides the person sees, so it can't tell alone whether they hold product.manage on every
+    # side the product is on: the lick is on Dawa too, which the Vyakula writer doesn't see. The page says it.
+    assert page(client_for(baba), LICK, shop=stock).json()["may_change"] is True
+    assert page(client_for(writer), PUMBA, shop=stock).json()["may_change"] is True
+    assert page(client_for(writer), LICK, shop=stock).json()["may_change"] is False
+    assert page(client_for(asha), AMITRAZ, shop=stock).json()["may_change"] is False
+
+
+def test_a_page_says_whether_the_base_unit_is_fixed(stock: Shop, baba: StaffMember) -> None:
+    # Pumba's bag counts 50 kg: its base unit is kept (product.base_unit_fixed), and Badilisha shows it, not a box.
+    # Layers mash has no kipimo yet, so its base unit may still change.
+    client = client_for(baba)
+
+    assert page(client, PUMBA, shop=stock).json()["base_unit_fixed"] is True
+    assert page(client, LAYERS, shop=stock).json()["base_unit_fixed"] is False
+
+
+def test_a_changes_mistakes_come_beside_their_boxes(stock: Shop, baba: StaffMember) -> None:
+    # The service's own words: a taken name, a blank one, a base unit kept, each beside its box.
+    client = client_for(baba)
+
+    def said(**fields: Any) -> Any:
+        return patch(client, stock, PUMBA, changed_pumba(client, stock, **fields)).json()["fields"]
+
+    assert said(name=LICK.upper()) == {"name": ["product.name_taken"]}
+    assert said(name="  ") == {"name": ["product.name_blank"]}
+    assert said(base_unit="L") == {"base_unit": ["product.base_unit_fixed"]}
+
+
+def test_an_archived_product_is_not_changed(stock: Shop, baba: StaffMember) -> None:
+    # A stopped product is brought back first (Rudisha): a change to it would reach no screen.
+    client = client_for(baba)
+    form = changed_pumba(client, stock, of=PUMBA)
+    with shop_context(stock):
+        pumba = Product.objects.get(name=PUMBA)
+        archive_product(pumba, version=pumba.version, reason="Msambazaji ameacha", by=None)
+
+    refused = patch(client, stock, PUMBA, form | {"version": form["version"] + 1, "prescription_only": True})
+
+    assert refused.json()["code"] == "product.archived"
+
+
+def test_on_the_demo_a_visitor_is_refused_the_seeds_product(stock: Shop, baba: StaffMember, settings: Settings) -> None:
+    # Jack, CAT-9: A. The stock here is made by the system (by=None), as the demo's seed makes its products.
+    settings.DEMO_SEED = True
+    client = client_for(baba)
+
+    refused = patch(client, stock, PUMBA, changed_pumba(client, stock, of=PUMBA) | {"name": "xxx"})
+
+    assert refused.json()["code"] == "demo.products_fixed"
