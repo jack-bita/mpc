@@ -375,6 +375,32 @@ describe("Bidhaa mpya", { timeout: 15_000 }, () => {
     ).toEqual(["Chakula"]);
   });
 
+  it("names the tag groups Lebo, for a screen reader, with its hint and the server's word on them", async () => {
+    // A screen reader that enters Mnyama's boxes hears Lebo first, and a refused tag (tags.0) said on the group
+    // (CAT-4's review).
+    opened();
+    answer(
+      "POST",
+      PRODUCTS_ROUTE,
+      refusal(400, "invalid", {}, { "tags.0": ["does_not_exist"] }),
+    );
+    await typePumba();
+
+    save();
+
+    const lebo = await screen.findByRole("group", { name: "Lebo" });
+    expect(within(lebo).getByRole("group", { name: "Mnyama" })).toBeTruthy();
+    await screen.findByText("Ulichochagua hakipo.");
+    const said = lebo
+      .getAttribute("aria-describedby")
+      ?.split(" ")
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(said).toEqual([
+      "Wateja wakitafuta neno la lebo, wataipata bidhaa hii.",
+      "Ulichochagua hakipo.",
+    ]);
+  });
+
   it("says the shop has no tags yet", async () => {
     opened(MANAGER, []);
 

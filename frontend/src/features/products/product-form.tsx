@@ -37,7 +37,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { api } from "@/api/client";
@@ -398,6 +398,7 @@ function TagBoxes({
   error?: string;
 }) {
   const t = useTranslations("products");
+  const id = useId();
   if (tags.length === 0)
     return (
       <div className="grid gap-2">
@@ -408,13 +409,30 @@ function TagBoxes({
   const groups = TAG_GROUPS.filter((group) =>
     tags.some((tag) => tag.group === group),
   );
+  // Every group of boxes inside one group named Lebo, its hint and the server's word on the tags tied to it, as Ticks
+  // ties its own: a screen reader that enters Mnyama's boxes hears "Lebo" first, then "Mnyama" (CAT-4's review).
   return (
-    <div className="grid gap-4">
+    <div
+      role="group"
+      aria-labelledby={`${id}-label`}
+      // The mistake is said through the description: a group takes no aria-invalid of its own.
+      aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}
+      className="grid gap-4"
+    >
       <div className="grid gap-1">
-        <p className="text-base leading-snug font-semibold">{t("form.tags")}</p>
-        <p className="text-base text-muted-foreground">{t("form.tagsHint")}</p>
+        <p id={`${id}-label`} className="text-base leading-snug font-semibold">
+          {t("form.tags")}
+        </p>
+        <p id={`${id}-hint`} className="text-base text-muted-foreground">
+          {t("form.tagsHint")}
+        </p>
         {error ? (
-          <p className="text-base font-medium text-destructive">{error}</p>
+          <p
+            id={`${id}-error`}
+            className="text-base font-medium text-destructive"
+          >
+            {error}
+          </p>
         ) : null}
       </div>
       {groups.map((group: TagGroup) => {
