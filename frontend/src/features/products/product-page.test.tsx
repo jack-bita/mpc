@@ -4,7 +4,8 @@
 //     Taarifa zake          Upande Vyakula · Inahesabiwa kwa kg · Lebo Ng'ombe · Bechi Hapana · Cheti Hapana
 //     Vipimo na bei za leo  Mfuko 50 kg  TSh 65,000 · jumla 62,000 · chini 60,000 / Kilo  TSh 1,400
 //
-// and what it says when there is nothing to show: no id in the address, or "not found" from the server.
+// and what it says when there is nothing to show: no id in the address, or "not found" from the server; and Badilisha,
+// only for someone who may change it, and only while it is sold (CAT-9).
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -183,5 +184,31 @@ describe("a product's page", () => {
     await details();
     expect(screen.queryByText("Chumvi imeongezwa.")).toBeNull();
     expect(peekNews()).toBeNull();
+  });
+
+  it("offers Badilisha on Taarifa zake to someone who may change it, leading to its own page (CAT-9)", async () => {
+    thePageIs();
+
+    render(<ProductScreen id={PUMBA.id} />);
+
+    const card = await screen.findByRole("region", { name: "Taarifa zake" });
+    expect(
+      within(card)
+        .getByRole("link", { name: "Badilisha" })
+        .getAttribute("href"),
+    ).toMatch(new RegExp(`^/products/edit/?\\?id=${PUMBA.id}$`));
+  });
+
+  it("offers no Badilisha to someone the server says may not, nor on a stopped product (CAT-9)", async () => {
+    for (const body of [
+      product({ may_change: false }),
+      product({ status: "archived" }),
+    ]) {
+      thePageIs(body);
+      const { unmount } = render(<ProductScreen id={body.id} />);
+      await details();
+      expect(screen.queryByRole("link", { name: "Badilisha" })).toBeNull();
+      unmount();
+    }
   });
 });

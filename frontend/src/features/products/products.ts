@@ -11,6 +11,9 @@
 //
 // Bidhaa mpya (CAT-4): who may open it, the shop's tags it offers (GET /api/v1/catalog/tags/), and the new product
 // put in the store as POST /api/v1/catalog/products/ answers it.
+//
+// Badilisha (CAT-9): its page's address, and the way back from it to the product's page (backToProduct); the product
+// as PATCH /api/v1/catalog/products/{id}/ answers it goes in the store as an add's does (keepProduct).
 "use client";
 
 import {
@@ -20,9 +23,12 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 
+import type { useRouter } from "next/navigation";
+
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
 import type { components } from "@/api/schema";
+import { mayGoBack } from "@/components/in-app-moves";
 import {
   type SideKeys,
   sidesWhere,
@@ -59,6 +65,21 @@ export const PRODUCT_PARAM = "id";
 /** One product's own page. A query string, not a [id] page: the app is plain files built ahead of time (ADR-0016). */
 export function productPage(id: string): string {
   return `${PRODUCTS_PAGE}view/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
+}
+
+/** Badilisha, a product's fields and Lebo on a page of its own, opened from its page (CAT-9). */
+export function editProductPage(id: string): string {
+  return `${PRODUCTS_PAGE}edit/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
+}
+
+/** Back to a product's page from Badilisha, done: where the page's arrow goes, so the form never stays in the tab's
+ * history (UI-11's review); its page in this one's place when the tab came here from outside the app. */
+export function backToProduct(
+  router: ReturnType<typeof useRouter>,
+  id: string,
+): void {
+  if (mayGoBack()) router.back();
+  else router.replace(productPage(id));
 }
 
 /** The address's name for what was typed in the search box: /products/?q=kupe. */
@@ -145,8 +166,8 @@ export function useTags(on: boolean) {
   });
 }
 
-/** A product just added: its own page shows it at once from the answer, with no wait; Bidhaa's list asks again, as a
- * new name may fall on any of its pages. */
+/** A product just added or changed (CAT-9): its own page shows it at once from the answer, with no wait; Bidhaa's list
+ * asks again, as a new name may fall on any of its pages. */
 export function keepProduct(store: QueryClient, product: Product): void {
   store.setQueryData([...PRODUCTS, "one", product.id], product);
   void store.invalidateQueries({ queryKey: [...PRODUCTS, "list"] });

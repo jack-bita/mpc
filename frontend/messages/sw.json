@@ -1369,6 +1369,14 @@
     "add": "Ongeza",
     "newTitle": "Bidhaa mpya",
     "added": "{name} imeongezwa.",
+    "change": "Badilisha",
+    "edit": {
+      "title": "Badilisha {name}",
+      "baseUnitFixed": "Haibadiliki: vipimo vyake vinahesabiwa kwa {unit}.",
+      "done": "{name} imebadilishwa.",
+      "nothingChanged": "Hukubadilisha chochote.",
+      "changedMeanwhile": "{name} imebadilishwa na mtu mwingine tangu ulipofungua fomu, au Hifadhi yako ya kwanza ilifika. Iangalie ilivyo sasa, kisha ubadilishe tena ukihitaji."
+    },
     "form": {
       "name": "Jina",
       "nameHint": "Jina linaloonekana kaunta, kwa mfano Pumba ya mahindi.",

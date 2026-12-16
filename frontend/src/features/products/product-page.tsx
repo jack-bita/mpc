@@ -16,7 +16,10 @@
 // At /products/view/?id=…, as the app has no [id] pages (ADR-0016): the page around it reads the id from the address.
 // Opened by Bidhaa mpya's Hifadhi, it shows the line that form left, "Pumba ya mahindi imeongezwa." (page-news.ts), above
 // its details, with the keyboard on it, as a worker's page does after Ongeza (UI-11).
-// No button yet: Badilisha and Acha kuuza come with CAT-9, which also says on the page when a product is no longer sold.
+// Badilisha (CAT-9), on Taarifa zake's heading row, opens the product's fields and Lebo on a page of their own
+// (edit-product-screen.tsx), and lands back here with its line: only while it is sold, and only for someone the server
+// says may change it (`may_change`: product.manage on every side it is sold on, which the screen can't tell alone, as
+// it sees only the person's own sides).
 // Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
 //
 // An office screen: it asks the server through the store of server answers (rule 5). The server keeps it to the sides
@@ -30,6 +33,7 @@ import { useTranslations } from "use-intl";
 
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Alert, AlertDescription } from "@/components/design/alert";
+import { ButtonLink } from "@/components/design/button";
 import { Card, CardContent } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
 import { CardHeading } from "@/features/workers/card-heading";
@@ -39,6 +43,7 @@ import { formatAmount, formatMoney } from "@/lib/format";
 
 import { forgetNews, peekNews } from "./page-news";
 import {
+  editProductPage,
   type Product,
   PRODUCTS_PAGE,
   type UnitCode,
@@ -112,7 +117,7 @@ function Arrived({ sentence }: { sentence: string }) {
   );
 }
 
-/** Taarifa zake: what the product is, as label and value pairs, which a screen reader reads as pairs. */
+/** Taarifa zake: what the product is, as label and value pairs, which a screen reader reads as pairs; and Badilisha. */
 function Details({ product }: { product: Product }) {
   const t = useTranslations("products");
   const titleId = useId();
@@ -121,7 +126,19 @@ function Details({ product }: { product: Product }) {
     <Card>
       <CardContent>
         <section aria-labelledby={titleId} className="grid gap-4">
-          <CardHeading id={titleId} title={t("page.details")} />
+          <CardHeading id={titleId} title={t("page.details")}>
+            {product.may_change && product.status === "active" ? (
+              // A link, as it opens a page of its own (UI-11). Normal, on the heading's row, which a big one would
+              // crowd, as on a worker's page.
+              <ButtonLink
+                href={editProductPage(product.id)}
+                kind="second"
+                size="normal"
+              >
+                {t("change")}
+              </ButtonLink>
+            ) : null}
+          </CardHeading>
           <dl className="grid gap-4">
             {/* The sides it is sold on that the person sees, as the shop names them, as on its box. */}
             <Pair label={t("page.sides")}>

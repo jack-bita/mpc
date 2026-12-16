@@ -1369,6 +1369,14 @@
     "add": "Add",
     "newTitle": "New product",
     "added": "{name} was added.",
+    "change": "Change",
+    "edit": {
+      "title": "Change {name}",
+      "baseUnitFixed": "It can't change: its sizes count in {unit}.",
+      "done": "{name} changed.",
+      "nothingChanged": "You changed nothing.",
+      "changedMeanwhile": "{name} was changed by someone else since you opened the form, or your first Save got through. Look at it as it is now, then change it again if you need to."
+    },
     "form": {
       "name": "Name",
       "nameHint": "The name the counter shows, such as Pumba ya mahindi.",
