@@ -1500,6 +1500,14 @@
       "error": "Chagua upande.",
       "disabled": "Kimezimwa"
     },
+    "ticks": {
+      "title": "Visanduku vya kuweka alama",
+      "label": "Inauzwa upande gani?",
+      "hint": "Weka alama kwa kila upande unaoiuza",
+      "error": "Chagua angalau upande mmoja.",
+      "disabled": "Vimezimwa",
+      "lone": "Ina bechi na tarehe ya kuisha"
+    },
     "cards": {
       "title": "Kadi",
       "cardTitle": "Jumla ya leo",

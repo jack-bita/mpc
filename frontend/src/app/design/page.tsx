@@ -38,6 +38,7 @@ import { Input } from "@/components/design/input";
 import { PageHeader } from "@/components/design/page-header";
 import { Sheet } from "@/components/design/sheet";
 import { SIDE_BAND_LOOKS, SideBand } from "@/components/design/side-band";
+import { Tick, Ticks } from "@/components/design/ticks";
 import { Tabs } from "@/components/design/tabs";
 import { ON_GREEN, TopBar } from "@/components/design/top-bar";
 import { LanguageButton } from "@/components/language-button";
@@ -92,6 +93,36 @@ function ChoiceSample(props: {
       {...props}
     />
   );
+}
+
+/** Ticks that keep what is ticked, as a form does, so they can be tried here by hand: tap, Space, Tab. */
+function TicksSample(props: {
+  hint?: string;
+  error?: string;
+  disabled?: boolean;
+}) {
+  const t = useTranslations("design");
+  const [sides, setSides] = useState<string[]>([]);
+  return (
+    <Ticks
+      label={t("ticks.label")}
+      // The sample sides the top bars name below, as the choice above.
+      options={SIDE_BAND_LOOKS.map((look) => ({
+        value: look,
+        label: t(`topBar.sampleSides.${look}`),
+      }))}
+      value={sides}
+      onValueChange={setSides}
+      {...props}
+    />
+  );
+}
+
+/** A lone yes or no, kept as a form keeps it. */
+function TickSample() {
+  const t = useTranslations("design");
+  const [on, setOn] = useState(false);
+  return <Tick label={t("ticks.lone")} checked={on} onCheckedChange={setOn} />;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -329,6 +360,15 @@ export default function DesignPage() {
           <ChoiceSample hint={t("choices.hint")} />
           <ChoiceSample error={t("choices.error")} />
           <ChoiceSample hint={t("choices.disabled")} disabled />
+        </div>
+      </Section>
+
+      <Section title={t("ticks.title")}>
+        <div className="grid max-w-md gap-6">
+          <TicksSample hint={t("ticks.hint")} />
+          <TicksSample error={t("ticks.error")} />
+          <TicksSample hint={t("ticks.disabled")} disabled />
+          <TickSample />
         </div>
       </Section>
 

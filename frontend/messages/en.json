@@ -1500,6 +1500,14 @@
       "error": "Pick a side.",
       "disabled": "Switched off"
     },
+    "ticks": {
+      "title": "Tick boxes",
+      "label": "Which sides sell it?",
+      "hint": "Tick each side that sells it",
+      "error": "Choose at least one side.",
+      "disabled": "Switched off",
+      "lone": "Has batches and expiry dates"
+    },
     "cards": {
       "title": "Cards",
       "cardTitle": "Today's total",
