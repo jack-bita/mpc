@@ -193,9 +193,13 @@ export function useTags(on: boolean) {
 
 /** A product just added, changed, stopped or brought back (CAT-9): its own page shows it at once from the answer, with
  * no wait; Bidhaa's list and Zisizouzwa tena ask again, as a new name may fall on any of their pages, and Bidhaa counts
- * the stopped ones. Never its own read, which a slower answer of the same product could overwrite with an older one. */
+ * the stopped ones. Never its own read, which a slower answer of the same product could overwrite with an older one;
+ * and a read of it already on its way, as one started when the tab came back into view, is cancelled first, or it
+ * would land after this answer with the product as it was (CAT-9's review). */
 export function keepProduct(store: QueryClient, product: Product): void {
-  store.setQueryData([...PRODUCTS, "one", product.id], product);
+  const one = [...PRODUCTS, "one", product.id];
+  void store.cancelQueries({ queryKey: one });
+  store.setQueryData(one, product);
   void store.invalidateQueries({ queryKey: [...PRODUCTS, "list"] });
   void store.invalidateQueries({ queryKey: STOPPED_PRODUCTS });
 }
