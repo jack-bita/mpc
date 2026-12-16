@@ -14,9 +14,9 @@
 // demo's sign, which the browser tests run with (compose.e2e.yml).
 //
 // The add runs after the search, and the change after the add, in this file, so the seed's list is what the search
-// sees; the tests share one database
-// (the-shop.ts), and no other file reads the products. Its name keeps clear of both searches: nothing in "Mtama
-// mwekundu" holds "kupe", nor comes close to "pmba", and it sorts after the list's first box.
+// sees; the tests share one database (the-shop.ts), and no other file reads the products. Its name keeps clear of
+// both searches: nothing in "Mtama mwekundu" holds "kupe", nor comes close to "pmba", and it sorts after the list's
+// first box.
 import sw from "../messages/sw.json";
 
 import {
