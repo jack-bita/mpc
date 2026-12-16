@@ -653,6 +653,42 @@ def test_a_side_or_tag_of_another_shop_is_not_found(stock: Shop, foods: Side, ba
     assert refused.json()["fields"] == {"sides.0": ["does_not_exist"], "tags.0": ["does_not_exist"]}
 
 
+def test_a_kipimo_or_price_id_another_shop_holds_is_taken_beside_its_place(
+    stock: Shop, foods: Side, baba: StaffMember, shop_b: Shop, side_b: Side
+) -> None:
+    # Shop B's kipimo and price, their ids sent again for this shop's new ones. Only the insert finds them, as the
+    # guard hides every other shop's row: answered id.taken beside each kipimo's place, nothing more about whose they
+    # are (03 §5.4), never a server error, and nothing saved (CAT-4's review).
+    theirs = unit(product(shop_b, "Mbolea ya Jirani", side_b), "Mfuko")
+    their_price = uuid.uuid7()
+    with shop_context(shop_b):
+        set_price(theirs, price_id=their_price, retail=Decimal("1000"), effective_from=shop_today(shop_b), by=None)
+    sent = new_pumba(foods)
+    sent["units"][0]["id"] = str(theirs.id)
+    sent["units"][1]["price_id"] = str(their_price)
+
+    refused = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"units.0.id": ["id.taken"], "units.1.price_id": ["id.taken"]}
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Pumba ya ngano").exists()
+
+
+def test_a_kipimo_id_this_shop_holds_is_taken_too(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # This shop's own kipimo, whose id full_clean finds before the insert: the same answer as another shop's, id.taken
+    # beside its place, so the two can't be told apart (03 §5.4).
+    with shop_context(stock):
+        ours = SellingUnit.objects.filter(name="Mfuko 50 kg").get()
+    sent = new_pumba(foods)
+    sent["units"][1]["id"] = str(ours.id)
+
+    refused = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"units.1.id": ["id.taken"]}
+
+
 def test_a_side_the_person_doesnt_see_is_not_found(stock: Shop, side_a: Side, writer: StaffMember) -> None:
     # The Vyakula writer sends Dawa's id: Dawa is hidden from the writer, so it is "not found", as if it were not there
     # (PPL-5), never "you may not" about a side the writer isn't shown.
