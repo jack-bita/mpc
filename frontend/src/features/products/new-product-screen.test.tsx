@@ -278,6 +278,23 @@ describe("Bidhaa mpya", { timeout: 15_000 }, () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it("says a refusal of a box it has no line for above Hifadhi, never nowhere", async () => {
+    // Kinapimwa kwenye mzani is a tick with no line of its own for a mistake: the server's word on it shows above
+    // Hifadhi, as a form says what no box names (CAT-4's review).
+    opened();
+    answer(
+      "POST",
+      PRODUCTS_ROUTE,
+      refusal(400, "invalid", {}, { "units.0.is_weighed": ["incorrect_type"] }),
+    );
+    await typePumba();
+
+    save();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it("sends the same ids when the same boxes are tried again, and new ones once a box changed", async () => {
     opened();
     // The first answer lost: the server's own problem, then tried again.

@@ -93,13 +93,14 @@ function emptyUnit(): UnitDraft {
   };
 }
 
-/** The boxes a kipimo has, by the names the server gives their mistakes (`units.1.factor`). */
+/** The boxes of a kipimo that say their own mistake, by the names the server gives them (`units.1.factor`). Not
+ * is_weighed: its tick has no line for one, so the server's word on it shows above Hifadhi (aboutTheChange), never
+ * nowhere (CAT-4's review). */
 const UNIT_BOXES = [
   "name",
   "word_one",
   "word_many",
   "factor",
-  "is_weighed",
   "retail",
   "jumla",
   "floor",
