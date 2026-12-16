@@ -238,7 +238,7 @@ describe("Badilisha", () => {
     opened(product({ status: "archived" }));
 
     expect(
-      await screen.findByText("Bidhaa hii imeondolewa. Irudishe kwanza."),
+      await screen.findByText("Bidhaa hii haiuzwi tena. Irudishe kwanza."),
     ).toBeTruthy();
     expect(screen.queryByLabelText("Jina")).toBeNull();
   });

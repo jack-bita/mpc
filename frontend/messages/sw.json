@@ -1917,8 +1917,8 @@
       "name_taken": "Bidhaa nyingine tayari ina jina hili.",
       "side_required": "Chagua angalau upande mmoja wa kuuza bidhaa hii.",
       "reason_required": "Andika sababu.",
-      "archived": "Bidhaa hii imeondolewa. Irudishe kwanza.",
-      "not_archived": "Bidhaa hii haijaondolewa.",
+      "archived": "Bidhaa hii haiuzwi tena. Irudishe kwanza.",
+      "not_archived": "Bidhaa hii bado inauzwa.",
       "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake.",
       "base_unit_fixed": "Kipimo cha msingi hakiwezi kubadilishwa: bidhaa hii tayari ina vipimo vya kuuza au bei ya kununulia.",
       "unit_required": "Ongeza angalau kipimo kimoja cha kuuza bidhaa hii."
