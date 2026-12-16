@@ -95,6 +95,9 @@ export function product(fields: Partial<Product> = {}): Product {
     // CAT-9: the person may change it, and its base unit is kept, as its bag counts in kg.
     may_change: true,
     base_unit_fixed: true,
+    // Sold today: no stop (CAT-9).
+    stopped_at: null,
+    stopped_reason: null,
     ...fields,
   };
 }

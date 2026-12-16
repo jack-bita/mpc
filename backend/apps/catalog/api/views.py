@@ -7,11 +7,13 @@ Thin, as every route is (ADR-0015): the products are found and read by the selec
 """
 
 import uuid
+from collections.abc import Callable
 from typing import Any, cast
 
 from django.db.models import QuerySet
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, serializers
+from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -20,6 +22,7 @@ from apps.catalog.api.serializers import (
     ChangedProductSerializer,
     NewProductSerializer,
     ProductLineSerializer,
+    ProductReasonSerializer,
     ProductSerializer,
     ProductsQuery,
     TagSerializer,
@@ -34,7 +37,14 @@ from apps.catalog.selectors import (
     products_found,
     products_sold_on,
 )
-from apps.catalog.services import NewUnit, StartingSide, add_product_with_units, change_product
+from apps.catalog.services import (
+    NewUnit,
+    StartingSide,
+    add_product_with_units,
+    archive_product,
+    bring_back_product,
+    change_product,
+)
 from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, EditMixin, ShopViewSet
 from apps.core.permissions import Permission
 from apps.people.models import StaffMember
@@ -46,6 +56,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
     # GET products/?q=…: Bidhaa's boxes, A to Z, 50 at a time (CAT-3). GET products/{id}/: one product's own page
     # (CAT-4). POST products/: Bidhaa mpya's one Hifadhi, answered with the new product's page (CAT-4). PATCH
     # products/{id}/: Badilisha's one Hifadhi, by the version its page was read at, answered with its page (CAT-9).
+    # POST products/{id}/archive/ and bring-back/: Acha kuuza and Rudisha, each with why, answered with its page.
     model = Product
     # A product has no one side: it is the whole shop's, sold on one side or more (ProductSide). So the base keeps none
     # of its rows by a side link, and base_rows below keeps them to the sides they are sold on instead (CAT-1's note).
@@ -60,6 +71,8 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         "retrieve": SEES_THE_SIDE,
         "create": Permission.PRODUCT_MANAGE,
         "partial_update": Permission.PRODUCT_MANAGE,
+        "archive": Permission.PRODUCT_MANAGE,
+        "bring_back": Permission.PRODUCT_MANAGE,
     }
     create_serializer_class = NewProductSerializer
     edit_serializer_class = ChangedProductSerializer
@@ -171,6 +184,33 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
             by=cast(StaffMember, self.actor),
         )
 
+    # Each names what it takes and answers, or the API's description would read the POST as an add (RouteSchema).
+    @extend_schema(request=ProductReasonSerializer, responses=ProductSerializer)
+    @action(detail=True, methods=["post"])
+    def archive(self, request: Request, pk: str | None = None) -> Response:
+        # Acha kuuza: off Bidhaa and every side's counter, never deleted (rule 7). Who may, why, the version and the
+        # demo's seed are the service's (archive_product).
+        return self._acted(request, archive_product)
+
+    @extend_schema(request=ProductReasonSerializer, responses=ProductSerializer)
+    @action(detail=True, methods=["post"], url_path="bring-back")
+    def bring_back(self, request: Request, pk: str | None = None) -> Response:
+        # Rudisha: back on the sides it was sold on; a name an active product took since is refused beside the name.
+        return self._acted(request, bring_back_product)
+
+    def _acted(self, request: Request, act: Callable[..., Product]) -> Response:
+        # The product, found among those sold on a side the person sees (get_object): another is "not found", read
+        # before the form, so it tells nothing of another shop's.
+        product = self.get_object()
+        sent = ProductReasonSerializer(data=request.data)
+        sent.is_valid(raise_exception=True)
+        done = act(product, version=sent.validated_data["version"], reason=sent.validated_data["reason"], by=self._by())
+        return Response(self.get_serializer(done).data)
+
+    def _by(self) -> StaffMember:
+        # cast: the login leaves the staff member acting in `request.auth`, which mypy reads as an Actor.
+        return cast(StaffMember, self.actor)
+
     def in_full(self, product: Product) -> ProductInFull:
         # The product as its page shows it, on the shop's today, with only the sides the person sees, and whether they
         # may change it (CAT-9).
@@ -182,7 +222,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
 
 # The changes to a product a person may start with product.manage on one side, as a product has no one side; the
 # service then asks it on every side the product starts on or is sold on (Jack, CAT-1: B).
-_ASKED_ON_A_SIDE_AT_LEAST = frozenset({"create", "partial_update"})
+_ASKED_ON_A_SIDE_AT_LEAST = frozenset({"create", "partial_update", "archive", "bring_back"})
 
 
 class TagViewSet(ShopViewSet[Tag]):

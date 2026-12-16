@@ -19,8 +19,8 @@ shows it, its sides, its default unit and today's price.
 
 product_in_full(product, sides, today, by): one product as its own page shows it (CAT-4): its words, the sides the
 person sees, its tags, and each active kipimo with today's retail, jumla and floor; and for Badilisha (CAT-9), whether
-the person may change it and whether its base unit is kept. base_unit_fixed(product): whether its base unit is kept,
-the one answer the page and change_product both read.
+the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why.
+base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
 """
 
 import datetime as dt
@@ -45,6 +45,8 @@ from apps.catalog.models import (
     Tag,
 )
 from apps.catalog.permissions import may_on_every_side, require_on_every_side
+from apps.control.models import AuditAction, AuditEvent
+from apps.core.links import link_type_of
 from apps.core.permissions import Permission
 from apps.core.search import Fold, SearchWords
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
@@ -285,6 +287,9 @@ class ProductInFull:
     may_change: bool
     # CAT-9: whether its base unit is kept (product.base_unit_fixed), so Badilisha shows it as words, not a box.
     base_unit_fixed: bool
+    # CAT-9: for a stopped product, when it stopped and why, as its page says above Rudisha; None while it is sold.
+    stopped_at: dt.datetime | None
+    stopped_reason: str | None
 
 
 def base_unit_fixed(product: Product) -> bool:
@@ -314,6 +319,7 @@ def product_in_full(
         SellingUnit.objects.filter(product_id=product.pk, status=SellingUnitStatus.ACTIVE).order_by("-is_default", "id")
     )
     prices = prices_on(units, today)
+    stop = _last_stop(product) if product.status == ProductStatus.ARCHIVED else None
     return ProductInFull(
         id=product.pk,
         version=product.version,
@@ -329,6 +335,21 @@ def product_in_full(
         units=[_unit_today(unit, prices.get(unit.pk)) for unit in units],
         may_change=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,)),
         base_unit_fixed=base_unit_fixed(product),
+        stopped_at=None if stop is None else stop.created_at,
+        stopped_reason=None if stop is None else stop.reason,
+    )
+
+
+def _last_stop(product: Product) -> AuditEvent | None:
+    # When a stopped product stopped and why: its last Acha kuuza's audit line (02 §13), which keeps who, when and why,
+    # never changed (ADR-0021). The last, as a product stopped, brought back and stopped again shows why it stopped
+    # this time. None for a product archived by hand, with no line: its page then says only that it is stopped.
+    return (
+        AuditEvent.objects.filter(
+            subject_type=link_type_of(product), subject_id=product.pk, action=AuditAction.PRODUCT_ARCHIVE
+        )
+        .order_by("-created_at", "-id")
+        .first()
     )
 
 

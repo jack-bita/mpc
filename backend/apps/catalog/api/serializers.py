@@ -100,6 +100,8 @@ class ProductSerializer(serializers.Serializer[Any]):
         help_text="Whether the person may change, stop or bring it back: product.manage on every side it is sold on."
     )
     base_unit_fixed = serializers.BooleanField(help_text="Whether its base unit is kept, as a kipimo counts in it.")
+    stopped_at = serializers.DateTimeField(allow_null=True, help_text="When it stopped being sold; null while sold.")
+    stopped_reason = serializers.CharField(allow_null=True, help_text="Why it stopped being sold; null while sold.")
 
 
 # Bidhaa mpya's form, as it is sent (CAT-4). Thin: each field's shape, nothing more. Blank words, sizes of 0, prices out
@@ -161,6 +163,14 @@ class ChangedProductSerializer(serializers.Serializer[Any]):
     tags = serializers.ListField(child=TagField(), help_text="Every tag it carries from now on.")
     tracks_batches = serializers.BooleanField()
     prescription_only = serializers.BooleanField()
+
+
+class ProductReasonSerializer(serializers.Serializer[Any]):
+    # What Acha kuuza and Rudisha send (CAT-9): the version the page was read at (02 §1), a stale one refused 409, and
+    # why (T3), kept in the action's audit line. A blank reason is let through, so the service refuses it with its own
+    # code, product.reason_required, beside the Sheet's box. 500 characters at most, as the audit line keeps.
+    version = serializers.IntegerField(help_text="The version the page was read at (02 §1).")
+    reason = serializers.CharField(max_length=500, allow_blank=True)
 
 
 class NewProductSerializer(serializers.Serializer[Any]):
