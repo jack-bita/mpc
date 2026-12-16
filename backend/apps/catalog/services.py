@@ -333,8 +333,10 @@ def change_product(
     _check_tags_of(product.shop_id, tags)
     with recording_changes(product.shop_id):
         # editing() checks who acts belongs to the shop (T1), locks the product's row, refuses a stale version, and
-        # after the block checks the row (full_clean) and saves it with the next version.
-        with editing(product, version=version, by=by) as fresh:
+        # after the block checks the row (full_clean) and saves it with the next version. A rename that meets another's
+        # same name at the same second is said beside the name (CAT-9): editing() is a savepoint of its own, so the
+        # clash leaves this block whole for the refusal to travel up.
+        with _name_taken_beside_the_name(), editing(product, version=version, by=by) as fresh:
             # Who may first, so someone without the key learns nothing about the product, not even that it is archived.
             require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
             _check_active(fresh)
@@ -798,7 +800,9 @@ def _set_status(
     # Archive and bring back are one change each way: the status, its audit line with who and why, and its change line.
     was = ProductStatus.ACTIVE if to == ProductStatus.ARCHIVED else ProductStatus.ARCHIVED
     with recording_changes(product.shop_id):
-        with editing(product, version=version, by=by) as fresh:
+        # A bring-back takes the name back, so it meets an add or a rename of the same name at the same second as a
+        # rename does (CAT-9); an archive frees the name, and never clashes.
+        with _name_taken_beside_the_name(), editing(product, version=version, by=by) as fresh:
             # Who may first, so someone without the key learns nothing about the product: not its status, nor that a
             # reason is missing. Asked on the sides it is sold on now: an archived product keeps its rows as they were,
             # so bringing it back asks the same sides archiving did.
@@ -830,13 +834,22 @@ def _insert_product(product: Product) -> None:
     # (CAT-1's review). Said as the check says it, beside the name's box, never as a server error. Its own savepoint,
     # so the refusal leaves the block whole for the error to travel up, as a payslip's transaction number does
     # (apps/staffpay/services/payment.py).
+    with _name_taken_beside_the_name(), transaction.atomic():
+        product.save(force_insert=True)
+
+
+@contextmanager
+def _name_taken_beside_the_name() -> Iterator[None]:
+    # The table's rule of one active product per name refused a save that full_clean let through, as another add,
+    # rename or bring-back of the same name saved first, at the same second (CAT-1's review, CAT-4, CAT-9). Said as the
+    # check says it, beside the name's box, never as a server error. The save inside must be in a savepoint of its own
+    # (an atomic() or editing()), so the refusal leaves the outer block whole for the error to travel up. Found by the
+    # rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py), never by the words
+    # of its message, which a new version may say otherwise. Any other clash, an id taken among them, goes up as it
+    # came.
     try:
-        with transaction.atomic():
-            product.save(force_insert=True)
+        yield
     except IntegrityError as clash:
-        # Found by the rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py),
-        # never by the words of its message, which a new version may say otherwise. Any other clash, an id taken among
-        # them, goes up as it came.
         cause = clash.__cause__
         if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == _NAME_RULE):
             raise

@@ -189,6 +189,45 @@ def test_two_adds_of_one_name_at_once_answer_name_taken(
         assert ProductSide.objects.count() == 1
 
 
+def test_two_renames_of_one_name_at_once_answer_name_taken(
+    shop_a: Shop, foods_a: Side, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CAT-9: a rename meets the same race as an add (CAT-4's note). Two people rename two products to one name at the
+    # same second; each asks whether the name is free before the other has saved. Shown, as above, by letting the
+    # rename skip the check. Said beside the name, never as a server error, and the product is left as it was.
+    _add(shop_a, manager, foods_a)
+    pumba = _add(shop_a, manager, foods_a, name="Pumba")
+    monkeypatch.setattr(Product, "validate_constraints", lambda self, exclude=None: None)
+
+    with pytest.raises(ValidationError) as refused:
+        _rename(pumba, LICK.upper(), manager)
+
+    assert [error.code for error in refused.value.error_dict["name"]] == ["product.name_taken"]
+    with shop_context(shop_a):
+        kept = Product.objects.get(pk=pumba.pk)
+    assert (kept.name, kept.version) == ("Pumba", 1)
+
+
+def test_two_bring_backs_of_one_name_at_once_answer_name_taken(
+    shop_a: Shop, foods_a: Side, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CAT-9: a bring-back frees nothing and takes the name back, so it meets the same race: an old Pumba brought back
+    # while a new Pumba is added at the same second. Said beside the name; the old one stays archived, with no audit
+    # line for a bring-back that never happened.
+    old = _add(shop_a, manager, foods_a, name="Pumba")
+    _archive(old, manager)
+    _add(shop_a, manager, foods_a, name="Pumba")
+    monkeypatch.setattr(Product, "validate_constraints", lambda self, exclude=None: None)
+
+    with pytest.raises(ValidationError) as refused:
+        _bring_back(old, manager)
+
+    assert [error.code for error in refused.value.error_dict["name"]] == ["product.name_taken"]
+    with shop_context(shop_a):
+        assert Product.objects.get(pk=old.pk).status == ProductStatus.ARCHIVED
+        assert not AuditEvent.objects.filter(action=AuditAction.PRODUCT_BRING_BACK).exists()
+
+
 def test_system_adds_with_no_key(shop_a: Shop, side_a: Side, foods_a: Side) -> None:
     # by=None: the system or the superuser, as the demo seed sets a shop up (DATA-1). Nobody's key is asked.
     lick = _add(shop_a, None, side_a, foods_a)
