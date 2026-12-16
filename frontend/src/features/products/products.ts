@@ -58,6 +58,9 @@ export const PRODUCTS_PAGE = "/products/";
 /** The products' place in the store of server answers. */
 export const PRODUCTS = ["catalog", "products"] as const;
 
+/** Zisizouzwa tena's place in the store of server answers (CAT-9). */
+export const STOPPED_PRODUCTS = [...PRODUCTS, "stopped"] as const;
+
 /** Bidhaa mpya, the form, opened from Ongeza on Bidhaa (CAT-4). */
 export const NEW_PRODUCT_PAGE = "/products/new/";
 
@@ -203,6 +206,3 @@ export function keepProduct(store: QueryClient, product: Product): void {
   void store.invalidateQueries({ queryKey: [...PRODUCTS, "list"] });
   void store.invalidateQueries({ queryKey: STOPPED_PRODUCTS });
 }
-
-/** Zisizouzwa tena's place in the store of server answers (CAT-9). */
-export const STOPPED_PRODUCTS = [...PRODUCTS, "stopped"] as const;
