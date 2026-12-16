@@ -30,15 +30,17 @@ export function productLine(fields: Partial<ProductLine> = {}): ProductLine {
   };
 }
 
-/** One page of the list, the last unless `next` names the one after it; found, not only come close, unless told. */
+/** One page of the list, the last unless `next` names the one after it; found, not only come close, and no product
+ * stopped (CAT-9), unless told. */
 export function productsPage(
   lines: ProductLine[],
   {
     next = null,
     close = false,
-  }: { next?: string | null; close?: boolean } = {},
+    stopped = 0,
+  }: { next?: string | null; close?: boolean; stopped?: number } = {},
 ): components["schemas"]["PaginatedProductLineList"] {
-  return { next, previous: null, results: lines, close };
+  return { next, previous: null, results: lines, close, stopped };
 }
 
 /** One product's own address, as the tests answer it. */

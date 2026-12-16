@@ -31,7 +31,7 @@ from django.test.utils import CaptureQueriesContext
 from pytest_django import Settings
 from rest_framework.test import APIClient
 
-from apps.catalog.api.pagination import ProductPage
+from apps.catalog.api.pagination import ProductPage, StoppedPage
 from apps.catalog.models import Product, ProductSide, SellingUnit, SellingUnitStatus, Tag, TagGroup
 from apps.catalog.services import (
     StartingSide,
@@ -968,3 +968,87 @@ def test_on_the_demo_a_visitor_stops_none_of_the_seeds_products(
     settings.DEMO_SEED = True
 
     assert acted(client_for(baba), stock, PUMBA, "archive").json()["code"] == "demo.products_fixed"
+
+
+# --- Zisizouzwa tena: the stopped products (CAT-9)
+#
+#     GET /api/v1/catalog/products/stopped/   the stopped products the person sees, newest stop first, 50 at a time
+#
+# Each line: its name, the sides it was sold on that the person sees, when it stopped and why. Bidhaa's own list counts
+# them, for its link "Zisizouzwa tena (2)".
+
+STOPPED = f"{PRODUCTS}stopped/"
+
+
+def stop(shop: Shop, name: str, reason: str) -> None:
+    with shop_context(shop):
+        found = Product.objects.get(name=name, status="active")
+        archive_product(found, version=found.version, reason=reason, by=None)
+
+
+def test_the_stopped_list_shows_newest_first_with_when_and_why(stock: Shop, baba: StaffMember) -> None:
+    stop(stock, SOAP, "Imeisha muda wake sokoni")
+    stop(stock, PUMBA, "Msambazaji ameacha")
+
+    answer = client_for(baba).get(STOPPED)
+
+    assert answer.status_code == 200, answer.json()
+    lines = answer.json()["results"]
+    assert [(line["name"], line["sides"], line["stopped_reason"]) for line in lines] == [
+        (PUMBA, ["Vyakula"], "Msambazaji ameacha"),
+        (SOAP, ["Dawa"], "Imeisha muda wake sokoni"),
+    ]
+    assert all(line["stopped_at"] for line in lines)
+    assert set(lines[0]) == {"id", "name", "sides", "stopped_at", "stopped_reason"}
+
+
+def test_two_stopped_products_of_one_name_both_show_across_pages(
+    stock: Shop, foods: Side, baba: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CAT-3's note: stopped names can repeat (Pumba stopped, a new Pumba added, stopped too), so this list never marks
+    # its place by the name: each stop keeps one place, one a page here.
+    monkeypatch.setattr(StoppedPage, "page_size", 1)
+    stop(stock, PUMBA, "Ya kwanza")
+    product(stock, PUMBA, foods)
+    stop(stock, PUMBA, "Ya pili")
+    client = client_for(baba)
+
+    first = client.get(STOPPED).json()
+    second = client.get(first["next"]).json()
+
+    assert [line["stopped_reason"] for line in first["results"] + second["results"]] == ["Ya pili", "Ya kwanza"]
+    assert second["next"] is None
+
+
+def test_the_stopped_list_keeps_to_the_sides_a_person_sees(stock: Shop, asha: StaffMember, baraka: StaffMember) -> None:
+    # Pumba was Vyakula's alone: Baraka, on Vyakula, finds it; Asha, on Dawa, doesn't learn it was there.
+    stop(stock, PUMBA, "Msambazaji ameacha")
+
+    assert [line["name"] for line in client_for(baraka).get(STOPPED).json()["results"]] == [PUMBA]
+    assert client_for(asha).get(STOPPED).json()["results"] == []
+
+
+def test_the_list_counts_the_stopped_products_a_person_sees(
+    stock: Shop, asha: StaffMember, baraka: StaffMember
+) -> None:
+    # For Bidhaa's link, "Zisizouzwa tena (1)": the same sides as the stopped list.
+    stop(stock, PUMBA, "Msambazaji ameacha")
+
+    assert client_for(baraka).get(PRODUCTS).json()["stopped"] == 1
+    assert client_for(asha).get(PRODUCTS).json()["stopped"] == 0
+
+
+def test_the_stopped_list_costs_the_same_queries_for_many(stock: Shop, side_a: Side, baba: StaffMember) -> None:
+    # One query for a page's sides and one for its stops, never one per line.
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as asked:
+            assert client_for(baba).get(STOPPED).status_code == 200
+        return len(asked)
+
+    stop(stock, PUMBA, "Msambazaji ameacha")
+    for_one = queries()
+    for number in range(10):
+        product(stock, f"Bidhaa {number}", side_a)
+        stop(stock, f"Bidhaa {number}", "Imeisha")
+
+    assert queries() == for_one

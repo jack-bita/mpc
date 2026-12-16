@@ -37,7 +37,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.catalog.models import TagGroup
-from apps.catalog.services import StartingSide, add_product, add_selling_unit, add_tag, set_price
+from apps.catalog.services import StartingSide, add_product, add_selling_unit, add_tag, archive_product, set_price
 from apps.control.models import AttachmentKind, AttachmentType, FlagKind
 from apps.control.services import expect_attachment, explain_flag, raise_flag, receive_attachment_file
 from apps.core.permissions import RoleTemplate
@@ -409,10 +409,27 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
     # amount its own: Bidhaa lists it (CAT-3). Shop B's visitor holds every key there, so sees every side of shop B,
     # and must never see shop A's product, its words, its unit's name or its price. Through the services, as the
     # system. The lists of words (other names, synonyms) are no leak marks (texts_of reads plain texts only): the
-    # name, the unit's name and the price are.
-    for shop, name, tag, sold_as, retail in (
-        (sweep_sides[0], "Josho la Mfano", "Kupe wa Mfano", "Chupa ya Mfano", "12345"),
-        (sweep_sides[1], "Mbolea ya Jirani", "Udongo wa Jirani", "Mfuko wa Jirani", "54321"),
+    # name, the unit's name and the price are. And one stopped product each, for Zisizouzwa tena (CAT-9), whose name
+    # and reason are marks too.
+    for shop, name, tag, sold_as, retail, gone, why in (
+        (
+            sweep_sides[0],
+            "Josho la Mfano",
+            "Kupe wa Mfano",
+            "Chupa ya Mfano",
+            "12345",
+            "Unga wa Mfano",
+            "Sababu ya Mfano",
+        ),
+        (
+            sweep_sides[1],
+            "Mbolea ya Jirani",
+            "Udongo wa Jirani",
+            "Mfuko wa Jirani",
+            "54321",
+            "Unga wa Jirani",
+            "Sababu ya Jirani",
+        ),
     ):
         with shop_context(shop):
             side = Side.objects.order_by("code").first()
@@ -437,6 +454,10 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
                 by=None,
             )
             set_price(unit, price_id=uuid.uuid7(), retail=Decimal(retail), effective_from=shop_today(shop), by=None)
+            stopped = add_product(
+                shop, product_id=uuid.uuid7(), name=gone, base_unit="kg", sides=[StartingSide(side)], by=None
+            )
+            archive_product(stopped, version=stopped.version, reason=why, by=None)
     return sweep_sides
 
 

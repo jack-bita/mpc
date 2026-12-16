@@ -175,7 +175,7 @@ def products_sold_on(rows: QuerySet[Product], sides: Collection[uuid.UUID] | Non
 
 def on_the_list(rows: QuerySet[Product]) -> QuerySet[Product]:
     """The products among `rows` that Bidhaa lists: the active ones. An archived product leaves the lists and every
-    side's counter, and keeps its history (02 §6); CAT-4 shows them in a list of their own, with bring-back."""
+    side's counter, and keeps its history (02 §6); CAT-9 shows them in a list of their own (stopped), with Rudisha."""
     return rows.filter(status=ProductStatus.ACTIVE)
 
 
@@ -212,14 +212,7 @@ def product_lines(
     `sides`: the sides the person sees, None for every side; a box names only those, as a side someone doesn't see
     isn't shown to exist (PPL-5). Read inside the products' shop."""
     ids = [product.pk for product in products]
-
-    # The sides, in their letters' order (D before F), so a box reads the same each time.
-    sold = ProductSide.objects.filter(product_id__in=ids, sold_here=True).select_related("side").order_by("side__code")
-    if sides is not None:
-        sold = sold.filter(side_id__in=sides)
-    side_names: dict[uuid.UUID, list[str]] = defaultdict(list)
-    for row in sold:
-        side_names[row.product_id].append(row.side.name)
+    side_names = _side_names(ids, sides)
 
     # The default unit, the counter's first pick: one per product, and never archived (SellingUnit's rules, CAT-2).
     units = {unit.product_id: unit for unit in SellingUnit.objects.filter(product_id__in=ids, is_default=True)}
@@ -238,6 +231,69 @@ def product_lines(
                 sides=side_names[product.pk],
                 unit=None if unit is None else unit.name,
                 retail=None if unit is None else retail.get(unit.pk),
+            )
+        )
+    return lines
+
+
+def _side_names(ids: Sequence[uuid.UUID], sides: Collection[uuid.UUID] | None) -> dict[uuid.UUID, list[str]]:
+    # The names of the sides each product is sold on that the person sees (`sides`, None for every side), in one
+    # query, in their letters' order (D before F), so a line reads the same each time. A stopped product keeps its
+    # rows as they were (archive_product), so this names the sides it was sold on when it stopped too (CAT-9).
+    sold = ProductSide.objects.filter(product_id__in=ids, sold_here=True).select_related("side").order_by("side__code")
+    if sides is not None:
+        sold = sold.filter(side_id__in=sides)
+    side_names: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for row in sold:
+        side_names[row.product_id].append(row.side.name)
+    return side_names
+
+
+def stopped(rows: QuerySet[Product]) -> QuerySet[Product]:
+    """The products among `rows` that Zisizouzwa tena lists (CAT-9): the archived ones, each with Rudisha."""
+    return rows.filter(status=ProductStatus.ARCHIVED)
+
+
+@dataclass(frozen=True)
+class StoppedLine:
+    # One line of Zisizouzwa tena (CAT-9): the product's name, the sides it was sold on that the person sees, and when
+    # it stopped and why, from its last Acha kuuza's audit line; both None for one archived with no line.
+    id: uuid.UUID
+    name: str
+    sides: list[str]
+    stopped_at: dt.datetime | None
+    stopped_reason: str | None
+
+
+def stopped_lines(products: Sequence[Product], *, sides: Collection[uuid.UUID] | None) -> list[StoppedLine]:
+    """Each of `products` as Zisizouzwa tena shows it, in their order: two queries for the whole page, never one per
+    line: their sides (as a box names them) and their last stops, PostgreSQL's DISTINCT ON keeping each product's
+    newest Acha kuuza line. Read inside the products' shop."""
+    if not products:
+        return []
+    ids = [product.pk for product in products]
+    side_names = _side_names(ids, sides)
+    stops = {
+        line.subject_id: line
+        for line in AuditEvent.objects.filter(
+            # Every product shares one type code: the first row names it, as link_type_of reads a row.
+            subject_type=link_type_of(products[0]),
+            subject_id__in=ids,
+            action=AuditAction.PRODUCT_ARCHIVE,
+        )
+        .order_by("subject_id", "-created_at", "-id")
+        .distinct("subject_id")
+    }
+    lines = []
+    for product in products:
+        stop = stops.get(product.pk)
+        lines.append(
+            StoppedLine(
+                id=product.pk,
+                name=product.name,
+                sides=side_names[product.pk],
+                stopped_at=None if stop is None else stop.created_at,
+                stopped_reason=None if stop is None else stop.reason,
             )
         )
     return lines

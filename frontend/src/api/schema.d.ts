@@ -346,6 +346,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/stopped/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        get: operations["catalog_products_stopped_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/tags/": {
         parameters: {
             query?: never;
@@ -2454,6 +2479,8 @@ export interface components {
             results: components["schemas"]["ProductLine"][];
             /** @description True when nothing held the typed text, and these products only come close to it. */
             close: boolean;
+            /** @description How many stopped products the person sees, for the link to Zisizouzwa tena. */
+            stopped: number;
         };
         PaginatedRoleList: {
             /**
@@ -2493,6 +2520,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Staff"][];
+        };
+        PaginatedStoppedLineList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["StoppedLine"][];
         };
         /**
          * @description * `full` - full
@@ -3256,6 +3296,20 @@ export interface components {
          * @enum {string}
          */
         StaffStatusEnum: "active" | "suspended" | "left";
+        StoppedLine: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The names of the sides it was sold on that the person sees. */
+            sides: string[];
+            /**
+             * Format: date-time
+             * @description When it stopped being sold.
+             */
+            stopped_at: string | null;
+            /** @description Why it stopped being sold. */
+            stopped_reason: string | null;
+        };
         Tag: {
             /** Format: uuid */
             id: string;
@@ -4120,6 +4174,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_stopped_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStoppedLineList"];
                 };
             };
             default: {

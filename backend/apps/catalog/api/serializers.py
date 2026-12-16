@@ -165,6 +165,17 @@ class ChangedProductSerializer(serializers.Serializer[Any]):
     prescription_only = serializers.BooleanField()
 
 
+class StoppedLineSerializer(serializers.Serializer[Any]):
+    # One line of Zisizouzwa tena (StoppedLine, CAT-9).
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    sides = serializers.ListField(
+        child=serializers.CharField(), help_text="The names of the sides it was sold on that the person sees."
+    )
+    stopped_at = serializers.DateTimeField(allow_null=True, help_text="When it stopped being sold.")
+    stopped_reason = serializers.CharField(allow_null=True, help_text="Why it stopped being sold.")
+
+
 class ProductReasonSerializer(serializers.Serializer[Any]):
     # What Acha kuuza and Rudisha send (CAT-9): the version the page was read at (02 §1), a stale one refused 409, and
     # why (T3), kept in the action's audit line. A blank reason is let through, so the service refuses it with its own

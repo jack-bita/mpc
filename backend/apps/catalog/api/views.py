@@ -17,7 +17,7 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from apps.catalog.api.pagination import ProductPage
+from apps.catalog.api.pagination import ProductPage, StoppedPage
 from apps.catalog.api.serializers import (
     ChangedProductSerializer,
     NewProductSerializer,
@@ -25,6 +25,7 @@ from apps.catalog.api.serializers import (
     ProductReasonSerializer,
     ProductSerializer,
     ProductsQuery,
+    StoppedLineSerializer,
     TagSerializer,
 )
 from apps.catalog.models import Product, Tag
@@ -36,6 +37,8 @@ from apps.catalog.selectors import (
     product_lines,
     products_found,
     products_sold_on,
+    stopped,
+    stopped_lines,
 )
 from apps.catalog.services import (
     NewUnit,
@@ -57,6 +60,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
     # (CAT-4). POST products/: Bidhaa mpya's one Hifadhi, answered with the new product's page (CAT-4). PATCH
     # products/{id}/: Badilisha's one Hifadhi, by the version its page was read at, answered with its page (CAT-9).
     # POST products/{id}/archive/ and bring-back/: Acha kuuza and Rudisha, each with why, answered with its page.
+    # GET products/stopped/: Zisizouzwa tena, the stopped products, newest stop first, 50 at a time (CAT-9).
     model = Product
     # A product has no one side: it is the whole shop's, sold on one side or more (ProductSide). So the base keeps none
     # of its rows by a side link, and base_rows below keeps them to the sides they are sold on instead (CAT-1's note).
@@ -73,6 +77,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         "partial_update": Permission.PRODUCT_MANAGE,
         "archive": Permission.PRODUCT_MANAGE,
         "bring_back": Permission.PRODUCT_MANAGE,
+        "stopped": SEES_THE_SIDE,
     }
     create_serializer_class = NewProductSerializer
     edit_serializer_class = ChangedProductSerializer
@@ -104,6 +109,8 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         # cast: the page class named above; DRF types its paginator as any page's, and a page that may be no page.
         pages = cast(ProductPage, self.paginator)
         pages.close = found.close
+        # For Bidhaa's link to Zisizouzwa tena: the stopped products the same person sees, one count (CAT-9).
+        pages.stopped = stopped(self.get_queryset()).count()
         page = cast("list[Product]", self.paginate_queryset(found.products))
         today = shop_today(Shop.objects.get(pk=self.actor.shop_id))
         lines = product_lines(page, sides=self.visible_sides(request), today=today)
@@ -183,6 +190,16 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
             # cast: the login leaves the staff member acting in `request.auth`, which mypy reads as an Actor.
             by=cast(StaffMember, self.actor),
         )
+
+    @extend_schema(responses=StoppedLineSerializer(many=True))
+    @action(detail=False, methods=["get"], pagination_class=StoppedPage)
+    def stopped(self, request: Request) -> Response:
+        # Zisizouzwa tena: the stopped products sold on a side the person sees (base_rows), newest stop first, in pages
+        # of their own (StoppedPage), never by the name, which stopped products can share. Each opens its page, with
+        # Rudisha.
+        page = cast("list[Product]", self.paginate_queryset(stopped(self.get_queryset())))
+        lines = stopped_lines(page, sides=self.visible_sides(request))
+        return self.get_paginated_response(StoppedLineSerializer(lines, many=True).data)
 
     # Each names what it takes and answers, or the API's description would read the POST as an add (RouteSchema).
     @extend_schema(request=ProductReasonSerializer, responses=ProductSerializer)
