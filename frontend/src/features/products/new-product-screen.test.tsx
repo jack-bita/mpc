@@ -416,6 +416,46 @@ describe("Bidhaa mpya", { timeout: 15_000 }, () => {
     forgetNews();
   });
 
+  it("forgets the server's mistakes with an Ondoa, as they name each kipimo by its place", async () => {
+    // Three vipimo, the third's price refused (units.2.retail). Ondoa on the second moves the third into place 1: kept,
+    // the mistake would now be said inside a kipimo with nothing wrong, or in none (CAT-4's review).
+    opened();
+    answer(
+      "POST",
+      PRODUCTS_ROUTE,
+      refusal(
+        400,
+        "invalid",
+        {},
+        {
+          "units.2.retail": ["price.floor_above_retail"],
+        },
+      ),
+    );
+    await typePumba();
+    fireEvent.click(screen.getByRole("button", { name: "+ Kipimo kingine" }));
+    const third = kipimo(3);
+    type("Jina la kipimo", "Robo", third);
+    type("Neno kwa kimoja", "robo", third);
+    type("Neno kwa vingi", "robo", third);
+    type("Kimoja ni kg", "0.25", third);
+    type("Bei ya rejareja (TSh)", "400", third);
+    save();
+    const mistake = "Bei ya chini kabisa haiwezi kuzidi bei ya rejareja.";
+    expect(await within(kipimo(3)).findByText(mistake)).toBeTruthy();
+
+    fireEvent.click(
+      within(kipimo(2)).getByRole("button", { name: "Ondoa kipimo hiki" }),
+    );
+
+    // Robo is Kipimo 2 now, and nothing is said anywhere.
+    expect(
+      (within(kipimo(2)).getByLabelText("Jina la kipimo") as HTMLInputElement)
+        .value,
+    ).toBe("Robo");
+    expect(screen.queryByText(mistake)).toBeNull();
+  });
+
   it("keeps the first kipimo, and takes another away with Ondoa kipimo hiki", async () => {
     opened();
     await screen.findByLabelText("Jina");
