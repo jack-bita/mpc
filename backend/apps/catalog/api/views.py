@@ -95,9 +95,11 @@ class ProductViewSet(CreateOnceMixin[Product]):
     def check_side_permission(self, request: Request, side_id: uuid.UUID | None) -> None:
         # A product belongs to the whole shop, so the base asks a create's key on the whole shop, where an Order writer
         # on Vyakula alone doesn't hold it, and would refuse even a Vyakula product (02 §6; Jack, CAT-1: B). A create
-        # asks it on a side at least instead: someone who holds it nowhere is refused before the form is read, and the
-        # service asks it, with price.change, on every side the product starts on. A create sent again is a read
-        # (CreateOnceMixin._replay), as the base answers it.
+        # asks it on a side at least instead: someone who holds it nowhere is refused once the form's shape is checked
+        # (CreateOnceMixin._create reads the form first, to find the new row's side), before the service is called; and
+        # the service asks it, with price.change, on every side the product starts on. A form of the wrong shape is
+        # answered 400 even to someone without the key, which tells them nothing: its sides and tags are found only
+        # among those they may see. A create sent again is a read (CreateOnceMixin._replay), as the base answers it.
         if self.action == "create" and side_id is None and not self._replaying:
             held_on = self.held.sides_with(Permission.PRODUCT_MANAGE)
             if held_on is not None and not held_on:

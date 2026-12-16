@@ -594,9 +594,23 @@ def test_an_order_writer_on_foods_adds_only_a_foods_product(
 
 
 def test_a_seller_adds_no_product(stock: Shop, side_a: Side, asha: StaffMember) -> None:
-    # A Seller holds neither product.manage nor price.change anywhere: refused before the form is read.
+    # A Seller holds neither product.manage nor price.change anywhere: a whole form is refused for the key, and nothing
+    # is saved.
     refused = client_for(asha).post(PRODUCTS, new_pumba(side_a), format="json")
     assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Pumba ya ngano").exists()
+
+
+def test_a_form_of_the_wrong_shape_is_answered_before_the_key(stock: Shop, side_a: Side, asha: StaffMember) -> None:
+    # The order the view's comment says (check_side_permission): the form's shape first, as the base reads it to find
+    # the new row's side, then the key. A Seller who sends no retail hears of the box, which tells them nothing of the
+    # shop: a field missing is the same for everyone.
+    sent = new_pumba(side_a)
+    del sent["units"][0]["retail"]
+    refused = client_for(asha).post(PRODUCTS, sent, format="json")
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"units.0.retail": ["required"]}
 
 
 def test_a_kipimos_mistake_comes_beside_its_box(stock: Shop, foods: Side, baba: StaffMember) -> None:
