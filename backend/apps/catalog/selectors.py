@@ -1,7 +1,8 @@
 """apps/catalog/selectors.py — the catalog's reads that the services, the API and the reports share (03 §5).
 
 tags_of(product): the tags a product carries now, the links switched on (CAT-1). CAT-3's list and CAT-4's form read it,
-and the tests that change a product send it back as it is.
+and the tests that change a product send it back as it is. in_tag_order(rows): the shop's tags in that same order, for
+Bidhaa mpya's form to tick (CAT-4).
 
 price_on(unit, day): a selling unit's price on a day (CAT-2), the one rule of which row counts. A sale's server check
 (SALE-2) and CAT-5's page read it; the laptops pick the same way from their copy (CAT-6).
@@ -15,19 +16,32 @@ products_found(rows, typed): the products a typed text finds, by name, other nam
 products_sold_on(rows, sides), on_the_list(rows) and product_lines(products, sides, today): the office's list of
 products (Bidhaa, CAT-3): the products sold on a side the person sees, the active ones among them, and each as a box
 shows it, its sides, its default unit and today's price.
+
+product_in_full(product, sides, today): one product as its own page shows it (CAT-4): its words, the sides the person
+sees, its tags, and each active kipimo with today's retail, jumla and floor.
 """
 
 import datetime as dt
 import uuid
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
 from django.contrib.postgres.search import TrigramWordSimilarity
 from django.db.models import Q, QuerySet, Value
 
-from apps.catalog.models import Price, Product, ProductCost, ProductSide, ProductStatus, ProductTag, SellingUnit, Tag
+from apps.catalog.models import (
+    Price,
+    Product,
+    ProductCost,
+    ProductSide,
+    ProductStatus,
+    ProductTag,
+    SellingUnit,
+    SellingUnitStatus,
+    Tag,
+)
 from apps.catalog.permissions import require_on_every_side
 from apps.core.permissions import Permission
 from apps.core.search import Fold, SearchWords
@@ -39,12 +53,22 @@ from apps.people.models import StaffMember
 # price, here, so price_on and the list (product_lines) can never pick different rows.
 LATEST_FIRST = ("-effective_from", "-created_at", "-id")
 
+# The order a product's tags and the shop's are read in: by group, then by name, which is unique in its group (Tag's
+# rule), so the form and the product's page show them the same way each time.
+TAG_ORDER = ("group", "name")
+
 
 def tags_of(product: Product) -> list[Tag]:
     """The tags `product` carries: its links switched on, never those taken off (rule 7 keeps them, switched off). In
     group order, then by name, so a form shows them the same way each time. Read inside the product's shop."""
     carried = ProductTag.objects.filter(product_id=product.pk, is_on=True).values("tag_id")
-    return list(Tag.objects.filter(pk__in=carried).order_by("group", "name"))
+    return list(Tag.objects.filter(pk__in=carried).order_by(*TAG_ORDER))
+
+
+def in_tag_order(rows: QuerySet[Tag]) -> QuerySet[Tag]:
+    """The tags given, by group, then by name (TAG_ORDER), as tags_of reads a product's: what Bidhaa mpya's form ticks
+    (CAT-4). The route hands in the shop's, kept to whoever sees a side."""
+    return rows.order_by(*TAG_ORDER)
 
 
 def price_on(unit: SellingUnit, day: dt.date) -> Price | None:
@@ -164,6 +188,18 @@ class ProductLine:
     retail: Decimal | None
 
 
+def prices_on(units: Iterable[SellingUnit], day: dt.date) -> dict[uuid.UUID, Price]:
+    """Each of `units`' price on `day`, a shop's day, by its unit's id, in one query, never one per unit: the same row
+    price_on picks (LATEST_FIRST), as PostgreSQL's DISTINCT ON keeps the first row of each unit in that order. A unit
+    with no price started by then is left out; a price from a day to come waits for its day. Bidhaa's boxes (CAT-3) and
+    a product's page (CAT-4) read it. Read inside the units' shop."""
+    started = Price.objects.filter(selling_unit_id__in=[unit.pk for unit in units], effective_from__lte=day)
+    return {
+        price.selling_unit_id: price
+        for price in started.order_by("selling_unit_id", *LATEST_FIRST).distinct("selling_unit_id")
+    }
+
+
 def product_lines(
     products: Sequence[Product], *, sides: Collection[uuid.UUID] | None, today: dt.date
 ) -> list[ProductLine]:
@@ -184,13 +220,8 @@ def product_lines(
     # The default unit, the counter's first pick: one per product, and never archived (SellingUnit's rules, CAT-2).
     units = {unit.product_id: unit for unit in SellingUnit.objects.filter(product_id__in=ids, is_default=True)}
 
-    # Each default unit's price on `today`, by the same order as price_on (LATEST_FIRST), in one query: PostgreSQL's
-    # DISTINCT ON keeps the first row of each unit in that order. A price from a day to come waits for its day.
-    started = Price.objects.filter(selling_unit_id__in=[unit.pk for unit in units.values()], effective_from__lte=today)
-    retail = {
-        price.selling_unit_id: price.retail
-        for price in started.order_by("selling_unit_id", *LATEST_FIRST).distinct("selling_unit_id")
-    }
+    # Each default unit's price on `today`, in one query (prices_on).
+    retail = {unit_id: price.retail for unit_id, price in prices_on(units.values(), today).items()}
 
     lines = []
     for product in products:
@@ -206,3 +237,87 @@ def product_lines(
             )
         )
     return lines
+
+
+@dataclass(frozen=True)
+class SideSeen:
+    # A side the product is sold on, as its page names it: the id, which CAT-9's form sends back, and the shop's name.
+    id: uuid.UUID
+    name: str
+
+
+@dataclass(frozen=True)
+class UnitToday:
+    # One active kipimo as the product's page shows it (CAT-4): its words, its size in the base unit, whether it is
+    # weighed and the counter's first pick, and its prices on the day read, each None while none has started.
+    id: uuid.UUID
+    name: str
+    word_one: str
+    word_many: str
+    factor: Decimal
+    is_weighed: bool
+    is_default: bool
+    retail: Decimal | None
+    jumla: Decimal | None
+    floor: Decimal | None
+
+
+@dataclass(frozen=True)
+class ProductInFull:
+    # One product as its own page shows it (CAT-4), and as CAT-9's Badilisha will open it: `version` is what an edit
+    # sends back (02 §1). Never a buying price (02 §17): those are CAT-5's, behind cost.view.
+    id: uuid.UUID
+    version: int
+    name: str
+    other_names: list[str]
+    base_unit: str
+    tracks_batches: bool
+    prescription_only: bool
+    status: str
+    sides: list[SideSeen]
+    tags: list[Tag]
+    units: list[UnitToday]
+
+
+def product_in_full(product: Product, *, sides: Collection[uuid.UUID] | None, today: dt.date) -> ProductInFull:
+    """`product` as its own page shows it (CAT-4): a few queries, whatever the number of its sides, tags and units. Its
+    sides: those it is sold on that the person sees (`sides`, None for every side), as Bidhaa's box names them, a side
+    someone doesn't see not shown to exist (PPL-5). Its tags as tags_of reads them. Its active units, the default
+    first, then in the order they were added (their ids are time-ordered, UUIDv7), each with its prices on `today`, a
+    shop's day. An archived unit is left out: the counter no longer sells by it. Read inside the product's shop."""
+    sold = ProductSide.objects.filter(product_id=product.pk, sold_here=True).select_related("side")
+    if sides is not None:
+        sold = sold.filter(side_id__in=sides)
+    units = list(
+        SellingUnit.objects.filter(product_id=product.pk, status=SellingUnitStatus.ACTIVE).order_by("-is_default", "id")
+    )
+    prices = prices_on(units, today)
+    return ProductInFull(
+        id=product.pk,
+        version=product.version,
+        name=product.name,
+        other_names=list(product.other_names),
+        base_unit=product.base_unit_id,
+        tracks_batches=product.tracks_batches,
+        prescription_only=product.prescription_only,
+        status=product.status,
+        # In their letters' order (D before F), as a box names them.
+        sides=[SideSeen(id=row.side_id, name=row.side.name) for row in sold.order_by("side__code")],
+        tags=tags_of(product),
+        units=[_unit_today(unit, prices.get(unit.pk)) for unit in units],
+    )
+
+
+def _unit_today(unit: SellingUnit, price: Price | None) -> UnitToday:
+    return UnitToday(
+        id=unit.pk,
+        name=unit.name,
+        word_one=unit.word_one,
+        word_many=unit.word_many,
+        factor=unit.factor,
+        is_weighed=unit.is_weighed,
+        is_default=unit.is_default,
+        retail=None if price is None else price.retail,
+        jumla=None if price is None else price.jumla,
+        floor=None if price is None else price.floor,
+    )

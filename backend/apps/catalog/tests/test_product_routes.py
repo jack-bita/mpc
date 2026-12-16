@@ -31,14 +31,16 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from apps.catalog.api.pagination import ProductPage
-from apps.catalog.models import Product, ProductSide, SellingUnit, Tag, TagGroup
+from apps.catalog.models import Product, ProductSide, SellingUnit, SellingUnitStatus, Tag, TagGroup
 from apps.catalog.services import (
     StartingSide,
     add_product,
     add_selling_unit,
     add_tag,
     archive_product,
+    change_product,
     change_product_side,
+    change_selling_unit,
     set_cost,
     set_price,
 )
@@ -341,3 +343,354 @@ def test_the_list_costs_the_same_queries_for_many(shop_a: Shop, side_a: Side, fo
         priced(unit(product(shop_a, f"Bidhaa {number}", side_a, foods), "Kipande"), "1000")
 
     assert queries() == for_one
+
+
+# --- A product's own page (CAT-4): GET /api/v1/catalog/products/{id}/
+
+
+def page(client: APIClient, name: str, *, shop: Shop) -> Any:
+    # The page of the product named, asked by its id, as a tap on its box asks.
+    with shop_context(shop):
+        product_id = Product.objects.get(name=name).pk
+    return client.get(f"{PRODUCTS}{product_id}/")
+
+
+def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMember) -> None:
+    # Pumba as its page shows it: its words, its side, its tags, and each kipimo with today's prices, the default first.
+    # Its version, which CAT-9's Badilisha sends back. Money and sizes as strings (ADR-0024).
+    with shop_context(stock):
+        ngombe = add_tag(stock, tag_id=uuid.uuid7(), group=TagGroup.ANIMAL, name="Ng'ombe", by=None)
+        pumba = Product.objects.get(name=PUMBA)
+        bag = SellingUnit.objects.get(name="Mfuko 50 kg")
+        change_product(
+            pumba,
+            version=pumba.version,
+            name=PUMBA,
+            other_names=["bran"],
+            base_unit="kg",
+            barcodes=[],
+            tracks_batches=False,
+            prescription_only=False,
+            tags=[ngombe],
+            by=None,
+        )
+        set_price(
+            bag,
+            price_id=uuid.uuid7(),
+            retail=Decimal(65000),
+            jumla=Decimal(62000),
+            floor=Decimal(60000),
+            effective_from=shop_today(stock),
+            by=None,
+        )
+        pumba.refresh_from_db()
+
+    answer = page(client_for(baba), PUMBA, shop=stock)
+
+    assert answer.status_code == 200, answer.json()
+    found = answer.json()
+    assert {key: found[key] for key in found if key not in {"sides", "tags", "units"}} == {
+        "id": str(pumba.pk),
+        "version": pumba.version,
+        "name": PUMBA,
+        "other_names": ["bran"],
+        "base_unit": "kg",
+        "tracks_batches": False,
+        "prescription_only": False,
+        "status": "active",
+    }
+    assert [side["name"] for side in found["sides"]] == ["Vyakula"]
+    assert found["tags"] == [{"id": str(ngombe.pk), "group": "animal", "name": "Ng'ombe"}]
+    assert [
+        (unit["name"], unit["factor"], unit["is_default"], unit["retail"], unit["jumla"], unit["floor"])
+        for unit in found["units"]
+    ] == [
+        ("Mfuko 50 kg", "50.000", True, "65000.00", "62000.00", "60000.00"),
+        ("Kilo", "1.000", False, "1400.00", None, None),
+    ]
+    assert set(found["units"][0]) == {
+        "id",
+        "name",
+        "word_one",
+        "word_many",
+        "factor",
+        "is_weighed",
+        "is_default",
+        "retail",
+        "jumla",
+        "floor",
+    }
+
+
+def test_a_page_keeps_to_the_sides_a_person_sees(stock: Shop, asha: StaffMember, baraka: StaffMember) -> None:
+    # A Dawa-only product is not found for a Vyakula seller, as if it were not there (03 §5.4), and a Vyakula one for a
+    # Dawa seller; the lick both sides sell is found by both, naming only the side each sees (PPL-5).
+    assert page(client_for(baraka), AMITRAZ, shop=stock).status_code == 404
+    assert page(client_for(asha), PUMBA, shop=stock).status_code == 404
+    assert [side["name"] for side in page(client_for(asha), LICK, shop=stock).json()["sides"]] == ["Dawa"]
+    assert [side["name"] for side in page(client_for(baraka), LICK, shop=stock).json()["sides"]] == ["Vyakula"]
+
+
+def test_a_page_shows_active_kipimo_and_todays_prices_only(stock: Shop, side_a: Side, baba: StaffMember) -> None:
+    # The kilo archived leaves the page; the bag's price from tomorrow waits for its day; a kipimo with no price yet
+    # shows none.
+    with shop_context(stock):
+        bag = SellingUnit.objects.get(name="Mfuko 50 kg")
+        kilo = SellingUnit.objects.get(name="Kilo")
+        change_selling_unit(
+            kilo,
+            version=kilo.version,
+            name=kilo.name,
+            word_one=kilo.word_one,
+            word_many=kilo.word_many,
+            is_weighed=kilo.is_weighed,
+            barcode=kilo.barcode,
+            status=SellingUnitStatus.ARCHIVED,
+            by=None,
+        )
+    priced(bag, "70000", starts=shop_today(stock) + dt.timedelta(days=1))
+    unit(product(stock, "Pumba ya ngano", side_a), "Mfuko 25 kg", "25")
+
+    units = page(client_for(baba), PUMBA, shop=stock).json()["units"]
+    assert [(unit["name"], unit["retail"]) for unit in units] == [("Mfuko 50 kg", "65000.00")]
+    assert page(client_for(baba), "Pumba ya ngano", shop=stock).json()["units"][0]["retail"] is None
+
+
+def test_a_page_never_holds_a_buying_price(stock: Shop, baba: StaffMember) -> None:
+    # The owner holds cost.view, and still the page carries no buying price: it is CAT-5's, behind its own key.
+    with shop_context(stock):
+        pumba = Product.objects.get(name=PUMBA)
+        set_cost(pumba, cost_id=uuid.uuid7(), cost=Decimal("1137"), effective_from=shop_today(stock), by=None)
+    assert "1137" not in page(client_for(baba), PUMBA, shop=stock).content.decode()
+
+
+def test_a_suspended_person_finds_no_page(stock: Shop, asha: StaffMember) -> None:
+    with shop_context(stock):
+        suspend(asha, by=None, reason="Hakuja kazini siku 3")
+    assert page(client_for(asha), AMITRAZ, shop=stock).status_code == 404
+
+
+def test_another_shops_product_is_not_found(stock: Shop, staff_b: StaffMember, give_role: GiveRole) -> None:
+    # Shop B's owner, asking for shop A's Pumba by its id: not found, as an id no shop has (03 §5.4).
+    give_role(staff_b, RoleTemplate.OWNER, None)
+    assert page(client_for(staff_b), PUMBA, shop=stock).status_code == 404
+
+
+def test_a_page_costs_the_same_queries_for_many_kipimo(
+    shop_a: Shop, side_a: Side, foods: Side, baba: StaffMember
+) -> None:
+    # A few queries for the product, its sides, its tags, its units and their prices, never one per kipimo.
+    item = product(shop_a, "Chumvi", side_a, foods)
+    priced(unit(item, "Kipimo 0"), "1000")
+
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as asked:
+            assert client_for(baba).get(f"{PRODUCTS}{item.pk}/").status_code == 200
+        return len(asked)
+
+    for_one = queries()
+    for number in range(1, 6):
+        priced(unit(item, f"Kipimo {number}", str(number + 1)), "1000")
+
+    assert queries() == for_one
+
+
+# --- Adding a product (CAT-4): POST /api/v1/catalog/products/, Bidhaa mpya's one Hifadhi
+
+
+@pytest.fixture
+def writer(shop_a: Shop, foods: Side, give_role: GiveRole) -> StaffMember:
+    # An Order writer on Vyakula alone: products and prices there, as PPL-3's template gives them.
+    user = User.objects.create_user(full_name="Neema Mfano")
+    with shop_context(shop_a):
+        staff = add_staff(shop=shop_a, user=user, display_name="Neema", by=None)
+    give_role(staff, RoleTemplate.ORDER_WRITER, foods)
+    return staff
+
+
+def new_pumba(*sides: Side, name: str = "Pumba ya ngano", tags: Iterable[Tag] = ()) -> dict[str, Any]:
+    # The form as Bidhaa mpya sends it, every id made by the app (ADR-0007): money and sizes as strings (ADR-0024).
+    return {
+        "id": str(uuid.uuid7()),
+        "name": name,
+        "other_names": ["wheat bran"],
+        "base_unit": "kg",
+        "sides": [str(side.pk) for side in sides],
+        "tags": [str(tag.pk) for tag in tags],
+        "tracks_batches": False,
+        "prescription_only": False,
+        "units": [
+            {
+                "id": str(uuid.uuid7()),
+                "price_id": str(uuid.uuid7()),
+                "name": "Mfuko 50 kg",
+                "word_one": "mfuko",
+                "word_many": "mifuko",
+                "factor": "50",
+                "is_weighed": False,
+                "retail": "60000",
+                "jumla": "58000",
+                "floor": None,
+            },
+            {
+                "id": str(uuid.uuid7()),
+                "price_id": str(uuid.uuid7()),
+                "name": "Kilo",
+                "word_one": "kilo",
+                "word_many": "kilo",
+                "factor": "1",
+                "is_weighed": True,
+                "retail": "1300",
+            },
+        ],
+    }
+
+
+def test_meneja_adds_a_product_and_gets_its_page(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # 201, and the product as its page shows it, so the form lands where a tap on its box would.
+    sent = new_pumba(foods)
+    answer = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert answer.status_code == 201, answer.json()
+    found = answer.json()
+    assert (found["id"], found["name"], found["other_names"]) == (sent["id"], "Pumba ya ngano", ["wheat bran"])
+    assert [side["name"] for side in found["sides"]] == ["Vyakula"]
+    assert [(unit["name"], unit["is_default"], unit["retail"], unit["jumla"]) for unit in found["units"]] == [
+        ("Mfuko 50 kg", True, "60000.00", "58000.00"),
+        ("Kilo", False, "1300.00", None),
+    ]
+    assert found == page(client_for(baba), "Pumba ya ngano", shop=stock).json()
+
+
+def test_a_form_sent_twice_makes_one_product(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # The answer was lost on a slow line, and the phone sends the same form again: the same product comes back, never a
+    # second Pumba (ADR-0007).
+    sent = new_pumba(foods)
+    first = client_for(baba).post(PRODUCTS, sent, format="json")
+    again = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert first.json() == again.json()
+    with shop_context(stock):
+        assert Product.objects.filter(name="Pumba ya ngano").count() == 1
+        assert SellingUnit.objects.filter(product_id=sent["id"]).count() == 2
+
+
+def test_an_order_writer_on_foods_adds_only_a_foods_product(
+    stock: Shop, side_a: Side, foods: Side, writer: StaffMember, give_role: GiveRole
+) -> None:
+    # The key on the sides a product starts on, not on the whole shop (02 §6; Jack, CAT-1: B): the base alone would ask
+    # it on the whole shop, which the writer doesn't hold, and refuse even a Vyakula product. A Seller on Dawa too, so
+    # Dawa is a side the writer sees, and a Dawa product is refused for the key, not "not found" (the test below).
+    give_role(writer, RoleTemplate.SELLER, side_a)
+    client = client_for(writer)
+    assert client.post(PRODUCTS, new_pumba(foods), format="json").status_code == 201
+
+    for sides in ((side_a,), (side_a, foods)):
+        refused = client.post(PRODUCTS, new_pumba(*sides, name="Mashudu"), format="json")
+        assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Mashudu").exists()
+
+
+def test_a_seller_adds_no_product(stock: Shop, side_a: Side, asha: StaffMember) -> None:
+    # A Seller holds neither product.manage nor price.change anywhere: a whole form is refused for the key, and nothing
+    # is saved.
+    refused = client_for(asha).post(PRODUCTS, new_pumba(side_a), format="json")
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Pumba ya ngano").exists()
+
+
+def test_a_form_of_the_wrong_shape_is_answered_before_the_key(stock: Shop, side_a: Side, asha: StaffMember) -> None:
+    # The order the view's comment says (check_side_permission): the form's shape first, as the base reads it to find
+    # the new row's side, then the key. A Seller who sends no retail hears of the box, which tells them nothing of the
+    # shop: a field missing is the same for everyone.
+    sent = new_pumba(side_a)
+    del sent["units"][0]["retail"]
+    refused = client_for(asha).post(PRODUCTS, sent, format="json")
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"units.0.retail": ["required"]}
+
+
+def test_a_kipimos_mistake_comes_beside_its_box(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # The kilo's size typed 0, and the bag's jumla above its retail: each beside its own box, by its place in the list,
+    # counted from 0, as the form numbers them; nothing saved.
+    sent = new_pumba(foods)
+    sent["units"][0]["jumla"] = "61000"
+    sent["units"][1]["factor"] = "0"
+    refused = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {
+        "units.0.jumla": ["price.jumla_above_retail"],
+        "units.1.factor": ["selling_unit.factor_invalid"],
+    }
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Pumba ya ngano").exists()
+
+
+def test_the_products_own_mistakes_come_with_the_services_codes(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # A blank name, a name taken and no kipimo say the catalog's own words, never DRF's general "blank".
+    client = client_for(baba)
+    blank = new_pumba(foods, name="  ")
+    taken = new_pumba(foods, name=PUMBA.upper())
+    no_kipimo = {**new_pumba(foods), "units": []}
+
+    assert client.post(PRODUCTS, blank, format="json").json()["fields"] == {"name": ["product.name_blank"]}
+    assert client.post(PRODUCTS, taken, format="json").json()["fields"] == {"name": ["product.name_taken"]}
+    assert client.post(PRODUCTS, no_kipimo, format="json").json()["fields"] == {"units": ["product.unit_required"]}
+
+
+def test_a_side_or_tag_of_another_shop_is_not_found(stock: Shop, foods: Side, baba: StaffMember, shop_b: Shop) -> None:
+    # Shop B's side and tag, sent by their ids: "not found" beside each box, as an id no shop has (03 §5.4).
+    with shop_context(shop_b):
+        their_side = add_side(shop=shop_b, code="D", name="Dawa", by=None)
+        their_tag = add_tag(shop_b, tag_id=uuid.uuid7(), group=TagGroup.USE, name="Kupe", by=None)
+    refused = client_for(baba).post(PRODUCTS, new_pumba(their_side, tags=[their_tag]), format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"sides.0": ["does_not_exist"], "tags.0": ["does_not_exist"]}
+
+
+def test_a_kipimo_or_price_id_another_shop_holds_is_taken_beside_its_place(
+    stock: Shop, foods: Side, baba: StaffMember, shop_b: Shop, side_b: Side
+) -> None:
+    # Shop B's kipimo and price, their ids sent again for this shop's new ones. Only the insert finds them, as the
+    # guard hides every other shop's row: answered id.taken beside each kipimo's place, nothing more about whose they
+    # are (03 §5.4), never a server error, and nothing saved (CAT-4's review).
+    theirs = unit(product(shop_b, "Mbolea ya Jirani", side_b), "Mfuko")
+    their_price = uuid.uuid7()
+    with shop_context(shop_b):
+        set_price(theirs, price_id=their_price, retail=Decimal("1000"), effective_from=shop_today(shop_b), by=None)
+    sent = new_pumba(foods)
+    sent["units"][0]["id"] = str(theirs.id)
+    sent["units"][1]["price_id"] = str(their_price)
+
+    refused = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"units.0.id": ["id.taken"], "units.1.price_id": ["id.taken"]}
+    with shop_context(stock):
+        assert not Product.objects.filter(name="Pumba ya ngano").exists()
+
+
+def test_a_kipimo_id_this_shop_holds_is_taken_too(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # This shop's own kipimo, whose id full_clean finds before the insert: the same answer as another shop's, id.taken
+    # beside its place, so the two can't be told apart (03 §5.4).
+    with shop_context(stock):
+        ours = SellingUnit.objects.filter(name="Mfuko 50 kg").get()
+    sent = new_pumba(foods)
+    sent["units"][1]["id"] = str(ours.id)
+
+    refused = client_for(baba).post(PRODUCTS, sent, format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"units.1.id": ["id.taken"]}
+
+
+def test_a_side_the_person_doesnt_see_is_not_found(stock: Shop, side_a: Side, writer: StaffMember) -> None:
+    # The Vyakula writer sends Dawa's id: Dawa is hidden from the writer, so it is "not found", as if it were not there
+    # (PPL-5), never "you may not" about a side the writer isn't shown.
+    refused = client_for(writer).post(PRODUCTS, new_pumba(side_a), format="json")
+    assert refused.json()["fields"] == {"sides.0": ["does_not_exist"]}

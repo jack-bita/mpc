@@ -1344,7 +1344,73 @@
       "found": "No product matches “{typed}”."
     },
     "close": "Nothing matches “{typed}”. These come close:",
-    "more": "Show more"
+    "more": "Show more",
+    "page": {
+      "none": "No product chosen.",
+      "details": "Its details",
+      "sides": "Sides",
+      "baseUnit": "Counted in",
+      "tags": "Tags",
+      "noTags": "None",
+      "batches": "Batches and expiry dates",
+      "prescription": "Prescription only",
+      "yes": "Yes",
+      "no": "No",
+      "units": "Selling units and today's prices",
+      "jumla": "wholesale {amount}",
+      "floor": "lowest {amount}"
+    },
+    "units": {
+      "kg": "kg",
+      "L": "litres",
+      "pcs": "pieces",
+      "m": "metres"
+    },
+    "add": "Add",
+    "newTitle": "New product",
+    "added": "{name} was added.",
+    "form": {
+      "name": "Name",
+      "nameHint": "The name the counter shows, such as Pumba ya mahindi.",
+      "otherNames": "Other names customers say",
+      "otherNamesHint": "Separate them with commas, such as pumba, bran. Optional.",
+      "sides": "Which sides sell it?",
+      "baseUnit": "Counted in",
+      "baseUnitHint": "This product's stock is counted in this unit.",
+      "tags": "Tags",
+      "tagsHint": "A customer searching for a tag's word finds this product.",
+      "noTags": "The shop has no tags yet.",
+      "batches": "Has batches and expiry dates",
+      "prescription": "Sold only with a doctor's prescription",
+      "addUnit": "+ Another selling unit",
+      "save": "Save",
+      "unit": {
+        "title": "Selling unit {number}",
+        "firstHint": "The counter picks this unit first.",
+        "name": "The unit's name",
+        "nameHint": "Such as Mfuko 50 kg or Kilo.",
+        "wordOne": "Word for one",
+        "wordOneHint": "Such as mfuko.",
+        "wordMany": "Word for many",
+        "wordManyHint": "Such as mifuko.",
+        "factor": "One is {unit}",
+        "factorNoUnit": "How much is one?",
+        "factorHint": "Such as 50 for a 50 kg bag, or 0.5 for a half.",
+        "weighed": "Weighed on the scale",
+        "retail": "Retail price (TSh)",
+        "jumla": "Wholesale price (TSh)",
+        "jumlaHint": "Optional.",
+        "floor": "Lowest price (TSh)",
+        "floorHint": "Optional. A seller can't go below it.",
+        "remove": "Remove this unit"
+      }
+    },
+    "tagGroups": {
+      "animal": "Animal",
+      "use": "Use",
+      "brand": "Brand",
+      "type": "Type"
+    }
   },
   "needsAttention": {
     "title": "Records the server refused",
@@ -1478,6 +1544,14 @@
       "hint": "The side the device will serve most",
       "error": "Pick a side.",
       "disabled": "Switched off"
+    },
+    "ticks": {
+      "title": "Tick boxes",
+      "label": "Which sides sell it?",
+      "hint": "Tick each side that sells it",
+      "error": "Choose at least one side.",
+      "disabled": "Switched off",
+      "lone": "Has batches and expiry dates"
     },
     "cards": {
       "title": "Cards",
@@ -1809,7 +1883,8 @@
       "archived": "This product is archived. Bring it back first.",
       "not_archived": "This product isn't archived.",
       "last_side": "A product is sold on one side at least. Archive it instead.",
-      "base_unit_fixed": "The base unit can't change: this product already has selling units or a buying price."
+      "base_unit_fixed": "The base unit can't change: this product already has selling units or a buying price.",
+      "unit_required": "Add at least one selling unit for this product."
     },
     "product_side": {
       "taken": "This product is already on this side.",

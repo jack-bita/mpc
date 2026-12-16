@@ -1,11 +1,12 @@
 // products.ts — made-up answers of GET /api/v1/catalog/products/ for Bidhaa's tests (CAT-3): a box of the list, a page
-// of it, and a seller who may open it. Tests only. Fake data: the made-up MPC of devices.ts, its sides, made-up
-// products.
+// of it, and a seller who may open it; and one product in full, as its own page reads it (CAT-4). Tests only. Fake
+// data: the made-up MPC of devices.ts, its sides, made-up products.
 import type { components } from "@/api/schema";
 
-import { DAWA, whoIsHere } from "./devices";
+import { DAWA, VYAKULA, whoIsHere } from "./devices";
 
 type ProductLine = components["schemas"]["ProductLine"];
+type Product = components["schemas"]["Product"];
 
 /** The list's address, as the tests answer it. */
 export const PRODUCTS_ROUTE = "/api/v1/catalog/products/";
@@ -38,4 +39,59 @@ export function productsPage(
   }: { next?: string | null; close?: boolean } = {},
 ): components["schemas"]["PaginatedProductLineList"] {
   return { next, previous: null, results: lines, close };
+}
+
+/** One product's own address, as the tests answer it. */
+export function productRoute(id: string): string {
+  return `${PRODUCTS_ROUTE}${id}/`;
+}
+
+/** Pumba ya mahindi in full (E1, E2): on Vyakula, counted in kg, tagged Ng'ombe, its bag at 65,000 (jumla 62,000,
+ * floor 60,000) and its kilo at 1,400, weighed; unless told otherwise. */
+export function product(fields: Partial<Product> = {}): Product {
+  return {
+    id: "019a9000-0000-7000-8000-00000000aaaa",
+    version: 1,
+    name: "Pumba ya mahindi",
+    other_names: ["pumba", "bran"],
+    base_unit: "kg",
+    tracks_batches: false,
+    prescription_only: false,
+    status: "active",
+    sides: [{ id: VYAKULA.id, name: VYAKULA.name }],
+    tags: [
+      {
+        id: "019a9000-0000-7000-8000-00000000bbbb",
+        group: "animal",
+        name: "Ng'ombe",
+      },
+    ],
+    units: [
+      {
+        id: "019a9000-0000-7000-8000-00000000cccc",
+        name: "Mfuko 50 kg",
+        word_one: "mfuko",
+        word_many: "mifuko",
+        factor: "50.000",
+        is_weighed: false,
+        is_default: true,
+        retail: "65000.00",
+        jumla: "62000.00",
+        floor: "60000.00",
+      },
+      {
+        id: "019a9000-0000-7000-8000-00000000dddd",
+        name: "Kilo",
+        word_one: "kilo",
+        word_many: "kilo",
+        factor: "1.000",
+        is_weighed: true,
+        is_default: false,
+        retail: "1400.00",
+        jumla: null,
+        floor: null,
+      },
+    ],
+    ...fields,
+  };
 }

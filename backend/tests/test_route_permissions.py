@@ -44,7 +44,7 @@ from rest_framework.response import Response
 from rest_framework.routers import SimpleRouter
 from rest_framework.test import APIClient
 
-from apps.catalog.api.views import ProductViewSet
+from apps.catalog.api.views import ProductViewSet, TagViewSet
 from apps.control.api.views import AttachmentViewSet, FlagViewSet
 from apps.control.models import AttachmentKind, AttachmentType
 from apps.control.services import expect_attachment, receive_attachment_file
@@ -538,9 +538,22 @@ def test_attachment_routes_name_their_permissions() -> None:
 def test_product_routes_name_their_permissions() -> None:
     # Seeing the products asks no key of their own: whoever works on a side sees what is sold there, as the counter
     # shows every seller the same names and prices (CAT-3). A product has no one side, so the route keeps its rows to
-    # the sides they are sold on itself (base_rows). Written out in full, as above.
-    assert ProductViewSet.action_permissions == {"list": base.SEES_THE_SIDE}
+    # the sides they are sold on itself (base_rows), and a product's own page to them too (CAT-4). Adding one asks
+    # product.manage, on a side at least here, and with price.change on every side it starts on in the service (CAT-4).
+    # Written out in full, as above.
+    assert ProductViewSet.action_permissions == {
+        "list": base.SEES_THE_SIDE,
+        "retrieve": base.SEES_THE_SIDE,
+        "create": Permission.PRODUCT_MANAGE,
+    }
     assert ProductViewSet.side_field is None
+
+
+def test_tag_routes_name_their_permissions() -> None:
+    # The shop's Lebo, for Bidhaa mpya's form (CAT-4): the whole shop's words, seen by whoever works on a side, as the
+    # products are. Adding and changing one come with CAT-10. Written out in full, as above.
+    assert TagViewSet.action_permissions == {"list": base.SEES_THE_SIDE}
+    assert TagViewSet.side_field is None
 
 
 def test_flag_routes_name_their_permissions() -> None:

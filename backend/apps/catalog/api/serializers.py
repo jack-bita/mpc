@@ -2,12 +2,19 @@
 
 Thin: they describe fields and check their shape. The products are found and read by the selectors
 (apps/catalog/selectors.py). The list takes a search (ProductsQuery) and answers a box per product
-(ProductLineSerializer).
+(ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4). One
+product as its own page shows it (ProductSerializer, CAT-4), and Bidhaa mpya's form as it is sent
+(NewProductSerializer, each kipimo a NewUnitSerializer, CAT-4).
 """
 
 from typing import Any
 
+from django.db.models import QuerySet
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+
+from apps.catalog.models import Tag, UnitCode
+from apps.shops.api.fields import SideField
 
 
 class ProductsQuery(serializers.Serializer[Any]):
@@ -38,3 +45,121 @@ class ProductLineSerializer(serializers.Serializer[Any]):
         allow_null=True,
         help_text="That unit's retail price today; none while it has no unit, or no price has started.",
     )
+
+
+class TagSerializer(serializers.Serializer[Any]):
+    # One of the shop's Lebo, as the form ticks it (CAT-4): its id, sent back with the product; its group, whose name a
+    # screen takes from the word books (ADR-0040); and its name, as the shop typed it. Its synonyms stay on the server:
+    # the form ticks a tag by its name, and the search reads them there (CAT-3). CAT-10's page shows them.
+    id = serializers.UUIDField()
+    group = serializers.CharField(help_text="animal, use, brand or type.")
+    name = serializers.CharField()
+
+
+class SideSeenSerializer(serializers.Serializer[Any]):
+    # A side the product is sold on that the person sees (SideSeen).
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+
+
+class UnitTodaySerializer(serializers.Serializer[Any]):
+    # One active kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
+    # (ADR-0024): the size with three decimals, as a quantity is kept, the money whole shillings (CAT-2).
+    id = serializers.UUIDField()
+    name = serializers.CharField(help_text='The counter\'s label: "Mfuko 50 kg".')
+    word_one = serializers.CharField(help_text='Its word for one: "mfuko".')
+    word_many = serializers.CharField(help_text='Its word for many: "mifuko".')
+    factor = serializers.DecimalField(max_digits=14, decimal_places=3, help_text="Base units in one: 50 kg in a bag.")
+    is_weighed = serializers.BooleanField(help_text="Sold by the scale, with decimals: a kilo.")
+    is_default = serializers.BooleanField(help_text="The counter's first pick.")
+    retail = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="Today's retail price; none while none has started."
+    )
+    jumla = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="Today's jumla price; none: no jumla price."
+    )
+    floor = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="Today's lowest price; none: no bargaining."
+    )
+
+
+class ProductSerializer(serializers.Serializer[Any]):
+    # One product as its own page shows it (ProductInFull, CAT-4). Never a buying price (02 §17).
+    id = serializers.UUIDField()
+    version = serializers.IntegerField(help_text="What an edit sends back (02 §1).")
+    name = serializers.CharField()
+    other_names = serializers.ListField(child=serializers.CharField(), help_text="The words customers say for it.")
+    base_unit = serializers.CharField(help_text="What its stock is counted in: kg, L, pcs or m.")
+    tracks_batches = serializers.BooleanField(help_text="Kept by batch, with an expiry date (drugs).")
+    prescription_only = serializers.BooleanField(help_text="Sold only on a vet's or a doctor's paper.")
+    status = serializers.CharField(help_text="active or archived.")
+    sides = SideSeenSerializer(many=True, help_text="The sides it is sold on that the person sees.")
+    tags = TagSerializer(many=True)
+    units = UnitTodaySerializer(many=True, help_text="Its active kipimo, the default first.")
+
+
+# Bidhaa mpya's form, as it is sent (CAT-4). Thin: each field's shape, nothing more. Blank words, sizes of 0, prices out
+# of order and a taken name are the service's to refuse (add_product_with_units), with the catalog's own codes beside
+# each box: so the words' boxes allow blank here, or DRF would answer its general "blank" first. The ids are the app's
+# (ADR-0007), so a form sent twice makes one product (CreateOnceMixin).
+
+
+@extend_schema_field(serializers.UUIDField())
+class TagField(serializers.PrimaryKeyRelatedField[Tag]):
+    # One of the shop's tags, sent by its id: one of the visit's shop, or "not found" (does_not_exist), as SideField
+    # finds a side. A tag is the whole shop's, so whoever sees a side may name any.
+    def get_queryset(self) -> QuerySet[Tag]:
+        # Read on each visit, inside the visit's open shop, through the guard, as SideField's.
+        return Tag.objects.all()
+
+
+class NewUnitSerializer(serializers.Serializer[Any]):
+    # One kipimo of the form, with its price from today (NewUnit, apps/catalog/services.py). Sizes and money as strings
+    # (ADR-0024): a size with three decimals at most, as a quantity is kept; money with two, which the service then
+    # holds to whole shillings (price.retail_invalid).
+    id = serializers.UUIDField(help_text="The kipimo's new id, made by the app (ADR-0007).")
+    price_id = serializers.UUIDField(help_text="Its first price's new id, made by the app.")
+    name = serializers.CharField(allow_blank=True, help_text="The counter's label: Mfuko 50 kg.")
+    word_one = serializers.CharField(allow_blank=True, help_text='Its word for one: "mfuko".')
+    word_many = serializers.CharField(allow_blank=True, help_text='Its word for many: "mifuko".')
+    factor = serializers.DecimalField(max_digits=14, decimal_places=3, help_text="Base units in one: 50 kg in a bag.")
+    is_weighed = serializers.BooleanField(required=False, default=False, help_text="Sold by the scale: a kilo.")
+    retail = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Its retail price from today.")
+    jumla = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Its jumla price from today; none: no jumla price.",
+    )
+    floor = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Its lowest price from today; none: no bargaining.",
+    )
+
+
+class NewProductSerializer(serializers.Serializer[Any]):
+    # Bidhaa mpya's one Hifadhi: the product, the sides it starts on, its tags, and each kipimo with its price. A side
+    # is found among those the person sees (SideField): another is "not found". Who may add it on those sides is the
+    # service's question, with price.change too.
+    id = serializers.UUIDField(help_text="The product's new id, made by the app (ADR-0007).")
+    name = serializers.CharField(allow_blank=True)
+    other_names = serializers.ListField(
+        child=serializers.CharField(allow_blank=True),
+        required=False,
+        default=list,
+        help_text="The words customers say for it.",
+    )
+    base_unit = serializers.ChoiceField(choices=UnitCode.choices, help_text="What its stock is counted in.")
+    # Empty lists are let through, so the service says what is missing in its own words (product.side_required,
+    # product.unit_required).
+    sides = serializers.ListField(child=SideField(), allow_empty=True, help_text="The sides it starts on.")
+    tags = serializers.ListField(child=TagField(), required=False, default=list, help_text="The tags it carries.")
+    tracks_batches = serializers.BooleanField(required=False, default=False)
+    prescription_only = serializers.BooleanField(required=False, default=False)
+    units = NewUnitSerializer(many=True, allow_empty=True, help_text="Each kipimo, the first the default.")

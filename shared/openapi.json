@@ -571,6 +571,7 @@
         "/api/v1/catalog/products/": {
             "get": {
                 "operationId": "catalog_products_list",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
                 "parameters": [
                     {
                         "name": "cursor",
@@ -605,6 +606,136 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PaginatedProductLineList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "catalog_products_create",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewProductRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/products/{id}/": {
+            "get": {
+                "operationId": "catalog_products_retrieve",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/tags/": {
+            "get": {
+                "operationId": "catalog_tags_list",
+                "tags": [
+                    "catalog"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Tag"
+                                    }
                                 }
                             }
                         },
@@ -4504,6 +4635,16 @@
                     "voided"
                 ]
             },
+            "BaseUnitEnum": {
+                "enum": [
+                    "kg",
+                    "L",
+                    "pcs",
+                    "m"
+                ],
+                "type": "string",
+                "description": "* `kg` - Kilogram\n* `L` - Litre\n* `pcs` - Piece\n* `m` - Metre"
+            },
             "BlankEnum": {
                 "enum": [
                     ""
@@ -6263,6 +6404,139 @@
                 "type": "string",
                 "description": "* `wrong_amount` - wrong_amount"
             },
+            "NewProductRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The product's new id, made by the app (ADR-0007)."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "other_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The words customers say for it."
+                    },
+                    "base_unit": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BaseUnitEnum"
+                            }
+                        ],
+                        "description": "What its stock is counted in.\n\n* `kg` - Kilogram\n* `L` - Litre\n* `pcs` - Piece\n* `m` - Metre"
+                    },
+                    "sides": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The sides it starts on."
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The tags it carries."
+                    },
+                    "tracks_batches": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "prescription_only": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NewUnitRequest"
+                        },
+                        "description": "Each kipimo, the first the default."
+                    }
+                },
+                "required": [
+                    "base_unit",
+                    "id",
+                    "name",
+                    "sides",
+                    "units"
+                ]
+            },
+            "NewUnitRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The kipimo's new id, made by the app (ADR-0007)."
+                    },
+                    "price_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Its first price's new id, made by the app."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The counter's label: Mfuko 50 kg."
+                    },
+                    "word_one": {
+                        "type": "string",
+                        "description": "Its word for one: \"mfuko\"."
+                    },
+                    "word_many": {
+                        "type": "string",
+                        "description": "Its word for many: \"mifuko\"."
+                    },
+                    "factor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "description": "Base units in one: 50 kg in a bag."
+                    },
+                    "is_weighed": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Sold by the scale: a kilo."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "description": "Its retail price from today."
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Its jumla price from today; none: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Its lowest price from today; none: no bargaining."
+                    }
+                },
+                "required": [
+                    "factor",
+                    "id",
+                    "name",
+                    "price_id",
+                    "retail",
+                    "word_many",
+                    "word_one"
+                ]
+            },
             "NoCorrectionEnum": {
                 "enum": [
                     "correction.left_paid",
@@ -7558,6 +7832,78 @@
                     "staff"
                 ]
             },
+            "Product": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "description": "What an edit sends back (02 §1)."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "other_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The words customers say for it."
+                    },
+                    "base_unit": {
+                        "type": "string",
+                        "description": "What its stock is counted in: kg, L, pcs or m."
+                    },
+                    "tracks_batches": {
+                        "type": "boolean",
+                        "description": "Kept by batch, with an expiry date (drugs)."
+                    },
+                    "prescription_only": {
+                        "type": "boolean",
+                        "description": "Sold only on a vet's or a doctor's paper."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "active or archived."
+                    },
+                    "sides": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SideSeen"
+                        },
+                        "description": "The sides it is sold on that the person sees."
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Tag"
+                        }
+                    },
+                    "units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UnitToday"
+                        },
+                        "description": "Its active kipimo, the default first."
+                    }
+                },
+                "required": [
+                    "base_unit",
+                    "id",
+                    "name",
+                    "other_names",
+                    "prescription_only",
+                    "sides",
+                    "status",
+                    "tags",
+                    "tracks_batches",
+                    "units",
+                    "version"
+                ]
+            },
             "ProductLine": {
                 "type": "object",
                 "properties": {
@@ -8593,6 +8939,22 @@
                     "sale_flow"
                 ]
             },
+            "SideSeen": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
             "Staff": {
                 "type": "object",
                 "properties": {
@@ -8941,6 +9303,27 @@
                 "type": "string",
                 "description": "* `active` - Active\n* `suspended` - Suspended\n* `left` - Left"
             },
+            "Tag": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "group": {
+                        "type": "string",
+                        "description": "animal, use, brand or type."
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "group",
+                    "id",
+                    "name"
+                ]
+            },
             "TapAnswer": {
                 "type": "object",
                 "properties": {
@@ -9156,6 +9539,74 @@
                     "quiet_laptops",
                     "still_clocked_in",
                     "waiting"
+                ]
+            },
+            "UnitToday": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The counter's label: \"Mfuko 50 kg\"."
+                    },
+                    "word_one": {
+                        "type": "string",
+                        "description": "Its word for one: \"mfuko\"."
+                    },
+                    "word_many": {
+                        "type": "string",
+                        "description": "Its word for many: \"mifuko\"."
+                    },
+                    "factor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "description": "Base units in one: 50 kg in a bag."
+                    },
+                    "is_weighed": {
+                        "type": "boolean",
+                        "description": "Sold by the scale, with decimals: a kilo."
+                    },
+                    "is_default": {
+                        "type": "boolean",
+                        "description": "The counter's first pick."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Today's retail price; none while none has started."
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Today's jumla price; none: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Today's lowest price; none: no bargaining."
+                    }
+                },
+                "required": [
+                    "factor",
+                    "floor",
+                    "id",
+                    "is_default",
+                    "is_weighed",
+                    "jumla",
+                    "name",
+                    "retail",
+                    "word_many",
+                    "word_one"
                 ]
             },
             "VoidAdvanceRequest": {

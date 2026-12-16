@@ -6,12 +6,14 @@ wipe empties every table each morning, units too, so the seed calls this after i
 The product's actions (CAT-1): add_product, change_product, archive_product and bring_back_product; a side's own row,
 put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Its selling units (CAT-2):
 add_selling_unit, change_selling_unit and make_default_unit; their dated prices, set_price; and the product's dated
-buying prices, set_cost. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py: `product.manage`
-on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and `price.change` for a
-buying price.
+buying prices, set_cost. And Bidhaa mpya's one Hifadhi (CAT-4), add_product_with_units: a product with each kipimo and
+its price, saved together or not at all. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
+`product.manage` on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and
+`price.change` for a buying price.
 
     the action                                       the key on
     add a product, with its tags                     every side it starts on
+    add it with its vipimo and prices (Bidhaa mpya)  every side it starts on, price.change too
     change it or its tags, archive it, bring back    every side it is sold on
     add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
     set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
@@ -36,12 +38,14 @@ each other. Every action on a unit holds its product's lock, so a product's unit
 
 import datetime as dt
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+import psycopg
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
 
 from apps.catalog.models import (
     CostSource,
@@ -143,9 +147,10 @@ def add_product(
             created_by=by,
         )
         # The table's checks first, so a person gets a code beside the box, not a database error (ADR-0032); it trims
-        # the name and tidies the lists. An INSERT, never an UPDATE: an id another row holds clashes, loudly (03 §5.4).
+        # the name and tidies the lists.
         product.full_clean()
-        product.save(force_insert=True)
+        _insert_product(product)
+        # After the insert's own part, at the block's own level (apps/core/changes.py).
         record_change(product)
         for start in sides:
             row = ProductSide(
@@ -164,6 +169,145 @@ def add_product(
         # Its tags reach every side it starts on, where the key was asked above.
         _set_tags(product, tags, by)
     return product
+
+
+@dataclass(frozen=True)
+class NewUnit:
+    """One kipimo a new product comes with, and its price from the shop's today (CAT-4): Pumba's "Mfuko 50 kg", counted
+    "mfuko 1", "mifuko 26", 50 kg in one, at 65,000 retail, 62,000 jumla and a floor of 60,000 (E2). `unit_id` and
+    `price_id`: the client's (ADR-0007), as for every row a person makes. `jumla` None: no jumla price; `floor` None: no
+    bargaining."""
+
+    unit_id: uuid.UUID
+    price_id: uuid.UUID
+    name: str
+    word_one: str
+    word_many: str
+    factor: Decimal
+    retail: Decimal
+    is_weighed: bool = False
+    jumla: Decimal | None = None
+    floor: Decimal | None = None
+
+
+def add_product_with_units(
+    shop: Shop,
+    *,
+    product_id: uuid.UUID,
+    name: str,
+    base_unit: str,
+    sides: Sequence[StartingSide],
+    units: Sequence[NewUnit],
+    by: StaffMember | None,
+    tags: Sequence[Tag] = (),
+    other_names: Sequence[str] = (),
+    tracks_batches: bool = False,
+    prescription_only: bool = False,
+) -> Product:
+    """Bidhaa mpya's one Hifadhi (CAT-4): a product with its sides and its tags (add_product), and each kipimo
+    (add_selling_unit) with its price from the shop's today (set_price), all saved, or none. A Pumba saved without its
+    price would reach the counters with nothing to sell it by. The first kipimo is the default, the counter's first
+    pick (CAT-2). `by`: who adds it, with product.manage and price.change on every side it starts on, as the form types
+    prices too; None for the system or the superuser. Refuses no kipimo at all (product.unit_required), what
+    add_product refuses, and then every kipimo's mistakes together, each under its place in the list, counted from 0,
+    as the route names a list's fields (`units.1.factor`). Returns the product as saved."""
+    with recording_changes(shop):
+        # Who may first, both keys at once, so someone without price.change learns nothing and has saved nothing when
+        # refused: not a product with no price. Each service below asks its own key again, as it would called alone; a
+        # few more reads of the person's keys, for a form saved once.
+        require_on_sides(by, [start.side for start in sides], keys=(Permission.PRODUCT_MANAGE, Permission.PRICE_CHANGE))
+        if not units:
+            # No kipimo, no way of selling it: a counter would find it and never sell it.
+            raise ValidationError(
+                {"units": ValidationError("A product comes with one kipimo at least.", code="product.unit_required")}
+            )
+        # The product's own mistakes come first, beside its boxes: a kipimo needs its product saved.
+        product = add_product(
+            shop,
+            product_id=product_id,
+            name=name,
+            base_unit=base_unit,
+            sides=sides,
+            by=by,
+            tags=tags,
+            other_names=other_names,
+            tracks_batches=tracks_batches,
+            prescription_only=prescription_only,
+        )
+        today = shop_today(shop)
+        errors: dict[str, list[ValidationError]] = {}
+        for place, new in enumerate(units):
+            # Each service opens its block inside this one, as its own savepoint (apps/core/changes.py): a kipimo
+            # refused goes back alone, and the next is still tried, so every kipimo's mistakes are said at once.
+            with _filed_under(errors, place, own_id="id"):
+                unit = add_selling_unit(
+                    product,
+                    unit_id=new.unit_id,
+                    name=new.name,
+                    word_one=new.word_one,
+                    word_many=new.word_many,
+                    factor=new.factor,
+                    is_weighed=new.is_weighed,
+                    by=by,
+                )
+            # A kipimo refused before its price is tried says only its own mistakes; its price's come once those are
+            # mended.
+            if any(field.startswith(f"units.{place}.") for field in errors):
+                continue
+            # The price's own id is the form's price_id: its clash is said there, not beside the kipimo's.
+            with _filed_under(errors, place, own_id="price_id"):
+                set_price(
+                    unit,
+                    price_id=new.price_id,
+                    retail=new.retail,
+                    jumla=new.jumla,
+                    floor=new.floor,
+                    effective_from=today,
+                    by=by,
+                )
+        if errors:
+            # Raised inside the block, so all of it goes back: the product, its sides, its tags and every kipimo saved.
+            raise ValidationError(errors)
+    return product
+
+
+@contextmanager
+def _filed_under(errors: dict[str, list[ValidationError]], place: int, *, own_id: str) -> Iterator[None]:
+    """Files what one service refuses for the kipimo at `place` (add_product_with_units) under that place, as the route
+    names a list's fields (`units.1.factor`), and lets the next kipimo be tried. `own_id`: the form's name for the
+    saved row's own id, "id" for a kipimo, "price_id" for its price."""
+    try:
+        yield
+    except ValidationError as refused:
+        for field, field_errors in refused.update_error_dict({}).items():
+            # A whole row's refusal goes beside the kipimo's name: the one a person can meet there is a name another
+            # kipimo of this product has (selling_unit.name_taken), "Kilo" typed twice. The row's own id is the form's
+            # `own_id`: one this shop's row holds, which full_clean finds, said as the id taken below.
+            box = "name" if field == NON_FIELD_ERRORS else own_id if field == "id" else field
+            refusals = [ID_TAKEN] if field == "id" else field_errors
+            errors.setdefault(f"units.{place}.{box}", []).extend(refusals)
+    except IntegrityError as clash:
+        # An id another shop's row holds, which only the insert finds, as the guard hides that row from full_clean:
+        # said as the id taken, beside this kipimo's place, nothing more about whose it is (03 §5.4), never a server
+        # error (CAT-4's review). The service's savepoint has rolled it back, so the next kipimo is still tried. Any
+        # other clash is a bug, and goes up as it came.
+        if not _broke_a_primary_key(clash):
+            raise
+        errors.setdefault(f"units.{place}.{own_id}", []).append(ID_TAKEN)
+
+
+# The client's id, taken by another row: the route's own code for it (apps/core/api/base.py, CreateOnceMixin).
+ID_TAKEN = ValidationError("This id is already in use.", code="id.taken")
+
+
+def _broke_a_primary_key(clash: IntegrityError) -> bool:
+    # PostgreSQL names the broken rule, a primary key "<table>_pkey": the kipimo's or the price's own id, found by the
+    # rule's name, never by its message's words, as _insert_product finds the name's.
+    cause = clash.__cause__
+    return isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name in {
+        f"{SellingUnit._meta.db_table}_pkey",
+        f"{Price._meta.db_table}_pkey",
+    }
 
 
 def change_product(
@@ -677,6 +821,31 @@ def _set_status(
         audit(action=action, subject=fresh, reason=reason, by=by, before={"status": was}, after={"status": to})
         record_change(fresh, op)
     return fresh
+
+
+def _insert_product(product: Product) -> None:
+    # An INSERT, never an UPDATE: an id another row holds clashes, loudly (03 §5.4), and CreateOnceMixin tells a twin
+    # from a stranger by it (CAT-4). full_clean asked whether the name is free, but two people adding one name at the
+    # same second each ask before the other has saved, so both find it free, and the table's rule refuses the second
+    # (CAT-1's review). Said as the check says it, beside the name's box, never as a server error. Its own savepoint,
+    # so the refusal leaves the block whole for the error to travel up, as a payslip's transaction number does
+    # (apps/staffpay/services/payment.py).
+    try:
+        with transaction.atomic():
+            product.save(force_insert=True)
+    except IntegrityError as clash:
+        # Found by the rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py),
+        # never by the words of its message, which a new version may say otherwise. Any other clash, an id taken among
+        # them, goes up as it came.
+        cause = clash.__cause__
+        if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == _NAME_RULE):
+            raise
+        refusal = ValidationError("Another product of this shop has this name.", code="product.name_taken")
+        raise ValidationError({"name": [refusal]}) from None
+
+
+# The table's rule of one active product per name, by the name Product's Meta gives it.
+_NAME_RULE = "catalog_product_name_unique"
 
 
 def _lock(product_id: uuid.UUID) -> Product:

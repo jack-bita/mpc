@@ -27,7 +27,7 @@ from decimal import Decimal
 
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex, OpClass
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import models
 from django.db.models.functions import Floor, Lower
 
@@ -181,6 +181,19 @@ class Product(Editable):
         super().clean()
         if not self.name:
             raise ValidationError({"name": ValidationError("A product needs a name.", code="product.name_blank")})
+
+    def validate_constraints(self, exclude: Collection[str] | None = None) -> None:
+        # full_clean runs this last, the rules in Meta. The name's rule is over Lower("name"), an expression, so Django
+        # files its refusal for the whole row (`__all__`), which Bidhaa mpya's form would show with no box. Moved under
+        # `name`, beside the box it is about, as add_product says it when two adds of one name race past this check
+        # (CAT-4): one mistake, said one way. The row's other rules stay where Django files them.
+        try:
+            super().validate_constraints(exclude=exclude)
+        except ValidationError as refused:
+            errors = refused.error_dict
+            for error in errors.pop(NON_FIELD_ERRORS, []):
+                errors.setdefault("name" if error.code == "product.name_taken" else NON_FIELD_ERRORS, []).append(error)
+            raise ValidationError(errors) from None
 
 
 class ProductSide(Editable):

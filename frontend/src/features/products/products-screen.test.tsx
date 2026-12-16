@@ -8,6 +8,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
 import {
   PRODUCTS_ROUTE,
@@ -87,6 +88,54 @@ describe("Bidhaa", () => {
     expect(pumba!.textContent).toMatch(/TSh\s65,000/);
     expect(lick!.textContent).toContain("Dawa, Vyakula");
     expect(lick!.textContent).toContain("jiwe la chumvi, mineral lick");
+  });
+
+  it("opens a product's own page from its name", async () => {
+    // A link, not a button: the move stays in the app, and the page's arrow comes back to this search (CAT-4).
+    const pumba = productLine();
+    theShopSells({ "": productsPage([pumba]) });
+
+    render(<ProductsScreen />);
+
+    const [box] = await boxes();
+    const name = within(box!).getByRole("link", { name: "Pumba ya mahindi" });
+    // The slash before "?" as the built app writes it (trailingSlash); Next.js's link in a test leaves it out.
+    expect(name.getAttribute("href")).toMatch(
+      new RegExp(`^/products/view/?\\?id=${pumba.id}$`),
+    );
+  });
+
+  it("shows Ongeza to someone who may add and price a product on a side, opening Bidhaa mpya (CAT-4)", async () => {
+    answer("GET", ME, {
+      status: 200,
+      body: whoIsHere([
+        { side: DAWA, permissions: ["sale.write"] },
+        { side: VYAKULA, permissions: ["product.manage", "price.change"] },
+      ]),
+    });
+    answer("GET", PRODUCTS_ROUTE, { status: 200, body: productsPage([]) });
+
+    render(<ProductsScreen />);
+
+    const add = await screen.findByRole("link", { name: "Ongeza" });
+    expect(add.getAttribute("href")).toMatch(/^\/products\/new\/?$/);
+  });
+
+  it.each([
+    ["a seller", ["sale.write"]],
+    // The form types prices: product.manage alone is not enough (CAT-4's default).
+    ["someone who may add but not price", ["product.manage"]],
+  ])("shows no Ongeza to %s", async (_who, keys) => {
+    answer("GET", ME, {
+      status: 200,
+      body: whoIsHere([{ side: DAWA, permissions: keys }]),
+    });
+    answer("GET", PRODUCTS_ROUTE, { status: 200, body: productsPage([]) });
+
+    render(<ProductsScreen />);
+
+    await screen.findByText("Bado hakuna bidhaa.");
+    expect(screen.queryByRole("link", { name: "Ongeza" })).toBeNull();
   });
 
   it("says when a product has no price yet, or nothing to sell by", async () => {

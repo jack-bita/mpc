@@ -106,6 +106,20 @@ describe("the design page", () => {
     expect(groups[2]?.hasAttribute("data-disabled")).toBe(true);
   });
 
+  it("shows ticks with a hint, ones with an error, ones switched off, and a lone tick (CAT-4)", () => {
+    render(<DesignPage />);
+    const groups = screen.getAllByRole("group", { name: t.ticks.label });
+    expect(groups).toHaveLength(3);
+    expect(groups[0]?.getAttribute("aria-describedby")).toBeTruthy();
+    expect(groups[1]?.getAttribute("aria-describedby")).toBeTruthy();
+    expect(
+      screen
+        .getAllByRole("checkbox", { name: t.topBar.sampleSides.blue })[2]
+        ?.hasAttribute("data-disabled"),
+    ).toBe(true);
+    expect(screen.getByRole("checkbox", { name: t.ticks.lone })).toBeDefined();
+  });
+
   it("shows each choice sample's sides with their bands before their words (SHOP-4)", () => {
     const { container } = render(<DesignPage />);
     // Three samples (hint, error, switched off), each row a sample side with its band, as the settings page shows one.

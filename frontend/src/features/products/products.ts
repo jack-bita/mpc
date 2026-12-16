@@ -1,29 +1,65 @@
 // products.ts — the shop's products as the office reads them (CAT-3, 03 §5.10): who may open Bidhaa, the list's place
-// in the store of server answers, and the list read a page at a time, with the server's search.
+// in the store of server answers, the list read a page at a time, with the server's search, and one product's own
+// page (CAT-4).
 //
 // GET /api/v1/catalog/products/?q=… answers the active products the person sees, A to Z, 50 at a time: those sold on a
 // side they work on, each with its sides, its default unit and today's price; and whether the search only came close
 // (`close`). The server searches: a product's name, other names and tags, case and accents ignored (03 §5.14).
+//
+// GET /api/v1/catalog/products/{id}/ answers one of them in full: its details, the sides it is sold on that the person
+// sees, its tags, and each active selling unit with today's prices; "not found" for one sold on no side they see.
+//
+// Bidhaa mpya (CAT-4): who may open it, the shop's tags it offers (GET /api/v1/catalog/tags/), and the new product
+// put in the store as POST /api/v1/catalog/products/ answers it.
 "use client";
 
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
 import type { components } from "@/api/schema";
-import type { WhoIsHere } from "@/features/people/who-is-here";
+import {
+  type SideKeys,
+  sidesWhere,
+  type WhoIsHere,
+} from "@/features/people/who-is-here";
 
 export type ProductLine = components["schemas"]["ProductLine"];
+/** One product in full, as its own page shows it, and as Bidhaa mpya's Hifadhi answers (CAT-4). */
+export type Product = components["schemas"]["Product"];
+/** One of the shop's tags, as Bidhaa mpya offers it: its group (animal, use, brand, type) and its name. */
+export type Tag = components["schemas"]["Tag"];
 /** A page of the server's answer, and the search it answers. */
 type ProductsPage = components["schemas"]["PaginatedProductLineList"] & {
   asked: string;
 };
+
+/** The four units a product is counted in (02 §6), by their codes: their words come from the books (ADR-0040). Shared by
+ * the product's page and Bidhaa mpya, and by CAT-9's change of a product. */
+export const UNIT_CODES = ["kg", "L", "pcs", "m"] as const;
+export type UnitCode = (typeof UNIT_CODES)[number];
 
 /** Bidhaa, the list. */
 export const PRODUCTS_PAGE = "/products/";
 
 /** The products' place in the store of server answers. */
 export const PRODUCTS = ["catalog", "products"] as const;
+
+/** Bidhaa mpya, the form, opened from Ongeza on Bidhaa (CAT-4). */
+export const NEW_PRODUCT_PAGE = "/products/new/";
+
+/** The address's name for the product a page shows: /products/view/?id=…. */
+export const PRODUCT_PARAM = "id";
+
+/** One product's own page. A query string, not a [id] page: the app is plain files built ahead of time (ADR-0016). */
+export function productPage(id: string): string {
+  return `${PRODUCTS_PAGE}view/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
+}
 
 /** The address's name for what was typed in the search box: /products/?q=kupe. */
 export const SEARCH_PARAM = "q";
@@ -35,6 +71,24 @@ export const SEARCH_MOST = 100;
  * on a side sees what is sold there, as the counter shows every seller the same names and prices (CAT-3). */
 export function mayOpenProducts(me: WhoIsHere): boolean {
   return me.permissions.sides.length > 0;
+}
+
+/** The sides a person may start a new product on: those where they hold both product.manage and price.change, in the
+ * server's order. The form types each kipimo's price, so a side where they may add a product but not price it is not
+ * offered, and nothing is refused at the end (CAT-4's default; every role with the first holds the second today). A key
+ * on the whole shop is counted on every side already (sidesWhere). */
+export function sidesToAddOn(me: WhoIsHere): SideKeys[] {
+  const pricing = new Set(
+    sidesWhere(me, "price.change").map((side) => side.id),
+  );
+  return sidesWhere(me, "product.manage").filter((side) =>
+    pricing.has(side.id),
+  );
+}
+
+/** Whether Ongeza shows on Bidhaa, and Bidhaa mpya has a form: a side at least to add a product on. */
+export function mayAddProducts(me: WhoIsHere): boolean {
+  return sidesToAddOn(me).length > 0;
 }
 
 /** The products a search finds, a page at a time; every product the person sees for an empty one. Asked once the page
@@ -64,4 +118,36 @@ export function useProducts(asked: string, on: boolean) {
     placeholderData: keepPreviousData,
     enabled: on,
   });
+}
+
+/** One product in full, from the store of server answers; nothing is asked while the address names none (`null`). */
+export function useProduct(id: string | null) {
+  return useQuery({
+    queryKey: [...PRODUCTS, "one", id],
+    queryFn: () =>
+      answerOf(
+        api.GET("/api/v1/catalog/products/{id}/", {
+          // Never null here: the query runs only once `enabled`.
+          params: { path: { id: id ?? "" } },
+        }),
+      ),
+    enabled: id !== null,
+  });
+}
+
+/** The shop's tags, by group, then A to Z, in one answer (CAT-4): a shop holds dozens, never thousands. Asked once
+ * Bidhaa mpya knows the person may add (`on`). */
+export function useTags(on: boolean) {
+  return useQuery({
+    queryKey: ["catalog", "tags"],
+    queryFn: () => answerOf(api.GET("/api/v1/catalog/tags/")),
+    enabled: on,
+  });
+}
+
+/** A product just added: its own page shows it at once from the answer, with no wait; Bidhaa's list asks again, as a
+ * new name may fall on any of its pages. */
+export function keepProduct(store: QueryClient, product: Product): void {
+  store.setQueryData([...PRODUCTS, "one", product.id], product);
+  void store.invalidateQueries({ queryKey: [...PRODUCTS, "list"] });
 }
