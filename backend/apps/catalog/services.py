@@ -44,6 +44,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 import psycopg
+from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 
@@ -339,6 +340,7 @@ def change_product(
         with _name_taken_beside_the_name(), editing(product, version=version, by=by) as fresh:
             # Who may first, so someone without the key learns nothing about the product, not even that it is archived.
             require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+            _check_seed_product_fixed_on_demo(fresh, by)
             _check_active(fresh)
             # Pumba counted in kg has "Mfuko 50 kg", 50 of them, and a buying price per kg: switched to litres, the bag
             # would silently be 50 L and the price per litre (Jack: A, CAT-2's review). So once a unit, archived ones
@@ -807,6 +809,7 @@ def _set_status(
             # reason is missing. Asked on the sides it is sold on now: an archived product keeps its rows as they were,
             # so bringing it back asks the same sides archiving did.
             require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+            _check_seed_product_fixed_on_demo(fresh, by)
             if fresh.status != was:
                 # An archived product archived again, or an active one brought back: a line for nothing.
                 code = "product.archived" if was == ProductStatus.ACTIVE else "product.not_archived"
@@ -865,6 +868,18 @@ def _lock(product_id: uuid.UUID) -> Product:
     # The product's row, read again and locked until the transaction ends (FOR NO KEY UPDATE, as editing() locks): the
     # first step of every action on a side's row, so the sides a change was checked on stay the sides it lands on.
     return Product.objects.select_for_update(no_key=True).get(pk=product_id)
+
+
+def _check_seed_product_fixed_on_demo(product: Product, by: StaffMember | None) -> None:
+    # Jack, CAT-9: A. On the demo every visitor logs in as Meneja (OPS-3), who holds product.manage on every side. A
+    # visitor who renamed the seed's Pumba "xxx", or stopped selling it, would spoil it for every other visitor until
+    # the next morning's seed. The seed's products are those the system made, with no one named as their adder: the seed
+    # passes no `by`, while a visitor's add names Meneja. A product a visitor added can be changed, as trying that is
+    # the point. Only for a person acting: the system, which is how the seed works, still may. Asked after who may, so
+    # someone without the key learns nothing, not even that the product is the seed's; the same sign and the same rule
+    # as the seed's people (demo.people_fixed, apps/people/services.py).
+    if settings.DEMO_SEED and by is not None and product.created_by_id is None:
+        raise ValidationError("On the demo, the products the seed made stay as they are.", code="demo.products_fixed")
 
 
 def _check_active(product: Product) -> None:

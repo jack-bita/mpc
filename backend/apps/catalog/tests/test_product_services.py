@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from pytest_django import Settings
 
 from apps.catalog.models import Product, ProductSide, ProductStatus
 from apps.catalog.selectors import tags_of
@@ -403,6 +404,62 @@ def test_bring_back_refused_while_the_name_is_taken(shop_a: Shop, side_a: Side, 
         _bring_back(old, manager)
 
     assert _code(refused) == {"product.name_taken"}
+
+
+def test_on_the_demo_the_seeds_products_stay_as_made(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # Jack, CAT-9: A. On the demo every visitor logs in as Meneja (OPS-3), who holds product.manage on every side. A
+    # visitor who renamed the seed's Pumba "xxx", or stopped selling it, would spoil it for every other visitor until
+    # the morning's seed. The seed's products are those the system made, with no one named as their adder (by=None),
+    # as the seed's people are (demo.people_fixed). Each refusal leaves the product as it was.
+    settings.DEMO_SEED = True
+    pumba = _add(shop_a, None, side_a, name="Pumba")
+    stopped = _add(shop_a, None, side_a, name="Pumba ya ngano")
+    _archive(stopped, None)
+
+    for act in (
+        lambda: _rename(pumba, "xxx", manager),
+        lambda: _archive(pumba, manager),
+        lambda: _bring_back(stopped, manager),
+    ):
+        with pytest.raises(ValidationError) as refused:
+            act()
+        assert _code(refused) == {"demo.products_fixed"}
+
+    with shop_context(shop_a):
+        assert Product.objects.get(pk=pumba.pk).version == 1
+        assert Product.objects.get(pk=stopped.pk).status == ProductStatus.ARCHIVED
+
+
+def test_a_visitors_own_product_changes_on_the_demo(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # A product a visitor added names Meneja as its adder: trying Badilisha, Acha kuuza and Rudisha on it is the point.
+    settings.DEMO_SEED = True
+    own = _add(shop_a, manager, side_a, name="Pumba ya mtama")
+
+    assert _rename(own, "Pumba ya mtama nyekundu", manager).name == "Pumba ya mtama nyekundu"
+    assert _archive(own, manager).status == ProductStatus.ARCHIVED
+    assert _bring_back(own, manager).status == ProductStatus.ACTIVE
+
+
+def test_the_system_still_changes_the_seeds_products_on_the_demo(
+    shop_a: Shop, side_a: Side, settings: Settings
+) -> None:
+    # The rule stops people, not the system, as for the seed's people: the seed itself passes no `by`.
+    settings.DEMO_SEED = True
+    pumba = _add(shop_a, None, side_a, name="Pumba")
+
+    assert _archive(pumba, None).status == ProductStatus.ARCHIVED
+
+
+def test_the_seeds_products_change_off_the_demo(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
+    # Off the demo nothing is a seed: a real shop's product made by the system, by an import one day (DATA-4), is the
+    # manager's to change.
+    pumba = _add(shop_a, None, side_a, name="Pumba")
+
+    assert _rename(pumba, "Pumba laini", manager).name == "Pumba laini"
 
 
 def test_product_side_changed_with_the_code_on_that_side(
