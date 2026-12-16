@@ -7361,7 +7361,7 @@
                     },
                     "stopped": {
                         "type": "integer",
-                        "description": "How many stopped products the person sees, for the link to Zisizouzwa tena."
+                        "description": "How many stopped products the person sees, for the link to Zisizouzwa tena; on the first page only, 0 on a later one."
                     }
                 }
             },

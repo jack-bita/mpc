@@ -1038,6 +1038,21 @@ def test_the_list_counts_the_stopped_products_a_person_sees(
     assert client_for(asha).get(PRODUCTS).json()["stopped"] == 0
 
 
+def test_only_the_first_page_counts_the_stopped_products(
+    stock: Shop, baraka: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Bidhaa reads the count from its first page alone: a later page, asked as the person scrolls, skips the count's
+    # query and says 0, so a long list costs no extra count per page.
+    monkeypatch.setattr(ProductPage, "page_size", 1)
+    stop(stock, PUMBA, "Msambazaji ameacha")
+    client = client_for(baraka)
+    first = client.get(PRODUCTS).json()
+    second = client.get(first["next"]).json()
+
+    assert first["stopped"] == 1
+    assert second["stopped"] == 0
+
+
 def test_the_stopped_list_costs_the_same_queries_for_many(stock: Shop, side_a: Side, baba: StaffMember) -> None:
     # One query for a page's sides and one for its stops, never one per line.
     def queries() -> int:

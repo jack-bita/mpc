@@ -2479,7 +2479,7 @@ export interface components {
             results: components["schemas"]["ProductLine"][];
             /** @description True when nothing held the typed text, and these products only come close to it. */
             close: boolean;
-            /** @description How many stopped products the person sees, for the link to Zisizouzwa tena. */
+            /** @description How many stopped products the person sees, for the link to Zisizouzwa tena; on the first page only, 0 on a later one. */
             stopped: number;
         };
         PaginatedRoleList: {

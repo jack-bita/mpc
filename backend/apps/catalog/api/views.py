@@ -109,8 +109,11 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         # cast: the page class named above; DRF types its paginator as any page's, and a page that may be no page.
         pages = cast(ProductPage, self.paginator)
         pages.close = found.close
-        # For Bidhaa's link to Zisizouzwa tena: the stopped products the same person sees, one count (CAT-9).
-        pages.stopped = stopped(self.get_queryset()).count()
+        # For Bidhaa's link to Zisizouzwa tena: the stopped products the same person sees, one count (CAT-9). Only on
+        # the first page, the one Bidhaa reads it from: a later page, asked as the person scrolls, says 0 and spares
+        # the count's query.
+        if pages.cursor_query_param not in request.query_params:
+            pages.stopped = stopped(self.get_queryset()).count()
         page = cast("list[Product]", self.paginate_queryset(found.products))
         today = shop_today(Shop.objects.get(pk=self.actor.shop_id))
         lines = product_lines(page, sides=self.visible_sides(request), today=today)

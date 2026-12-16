@@ -27,7 +27,8 @@ class ProductPage(CursorPage):
     # True when nothing held the typed text and the products only come close (products_found): the page says so. The
     # view sets it before it answers a page.
     close = False
-    # How many stopped products the person sees, for Bidhaa's link "Zisizouzwa tena (2)" (CAT-9). The view sets it.
+    # How many stopped products the person sees, for Bidhaa's link "Zisizouzwa tena (2)" (CAT-9). The view sets it on
+    # the first page only; a later page says 0.
     stopped = 0
 
     def paginate_queryset(
@@ -55,7 +56,10 @@ class ProductPage(CursorPage):
         }
         page["properties"]["stopped"] = {
             "type": "integer",
-            "description": "How many stopped products the person sees, for the link to Zisizouzwa tena.",
+            "description": (
+                "How many stopped products the person sees, for the link to Zisizouzwa tena; on the first page only,"
+                " 0 on a later one."
+            ),
         }
         page["required"] = [*page["required"], "close", "stopped"]
         return page
