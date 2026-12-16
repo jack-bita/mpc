@@ -13,7 +13,9 @@
 // put in the store as POST /api/v1/catalog/products/ answers it.
 //
 // Badilisha (CAT-9): its page's address, and the way back from it to the product's page (backToProduct); the product
-// as PATCH /api/v1/catalog/products/{id}/ answers it goes in the store as an add's does (keepProduct).
+// as PATCH /api/v1/catalog/products/{id}/ answers it goes in the store as an add's does (keepProduct). Zisizouzwa
+// tena: GET /api/v1/catalog/products/stopped/ answers the stopped products the person sees, newest stop first, 50 at
+// a time, each with since when and why; Bidhaa's list answer counts them (`stopped`) for its link.
 "use client";
 
 import {
@@ -66,6 +68,9 @@ export const PRODUCT_PARAM = "id";
 export function productPage(id: string): string {
   return `${PRODUCTS_PAGE}view/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
 }
+
+/** Zisizouzwa tena, the stopped products, opened from the link at Bidhaa's foot (CAT-9). */
+export const STOPPED_PAGE = "/products/stopped/";
 
 /** Badilisha, a product's fields and Lebo on a page of its own, opened from its page (CAT-9). */
 export function editProductPage(id: string): string {
@@ -153,6 +158,26 @@ export function useProduct(id: string | null) {
         }),
       ),
     enabled: id !== null,
+  });
+}
+
+/** The stopped products, newest stop first, a page at a time (CAT-9). Asked once the page knows who is here (`on`). */
+export function useStoppedProducts(on: boolean) {
+  return useInfiniteQuery({
+    queryKey: STOPPED_PRODUCTS,
+    queryFn: ({ pageParam }) =>
+      answerOf(
+        api.GET("/api/v1/catalog/products/stopped/", {
+          params: {
+            query: pageParam === null ? {} : { cursor: pageParam },
+          },
+        }),
+      ),
+    initialPageParam: null as string | null,
+    // The next page's address, in full; only its cursor is ours to send back.
+    getNextPageParam: (last) =>
+      last.next ? new URL(last.next).searchParams.get("cursor") : null,
+    enabled: on,
   });
 }
 

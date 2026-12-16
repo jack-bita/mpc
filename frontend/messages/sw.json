@@ -1439,6 +1439,13 @@
       "title": "Haiuzwi tena",
       "since": "Tangu",
       "reason": "Sababu"
+    },
+    "stoppedList": {
+      "title": "Zisizouzwa tena",
+      "intro": "Bidhaa ambazo duka limeacha kuuza. Fungua moja kuirudisha.",
+      "link": "Zisizouzwa tena ({count})",
+      "none": "Hakuna bidhaa iliyoachwa kuuzwa.",
+      "since": "Tangu {day}"
     }
   },
   "needsAttention": {

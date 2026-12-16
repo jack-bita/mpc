@@ -1439,6 +1439,13 @@
       "title": "No longer sold",
       "since": "Since",
       "reason": "Reason"
+    },
+    "stoppedList": {
+      "title": "No longer sold",
+      "intro": "Products the shop stopped selling. Open one to bring it back.",
+      "link": "No longer sold ({count})",
+      "none": "The shop has stopped selling no product.",
+      "since": "Since {day}"
     }
   },
   "needsAttention": {

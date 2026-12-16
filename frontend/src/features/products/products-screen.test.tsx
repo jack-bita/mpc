@@ -340,4 +340,24 @@ describe("Bidhaa", () => {
 
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
+
+  it("links to Zisizouzwa tena with its count, once the shop has stopped one (CAT-9)", async () => {
+    theShopSells({ "": productsPage([productLine()], { stopped: 2 }) });
+
+    render(<ProductsScreen />);
+
+    const link = await screen.findByRole("link", {
+      name: "Zisizouzwa tena (2)",
+    });
+    expect(link.getAttribute("href")).toMatch(/^\/products\/stopped\/?$/);
+  });
+
+  it("has no such link while the shop has stopped none (CAT-9)", async () => {
+    theShopSells({ "": productsPage([productLine()]) });
+
+    render(<ProductsScreen />);
+    await boxes();
+
+    expect(screen.queryByRole("link", { name: /Zisizouzwa tena/ })).toBeNull();
+  });
 });
