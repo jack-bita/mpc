@@ -37,7 +37,15 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.catalog.models import TagGroup
-from apps.catalog.services import StartingSide, add_product, add_selling_unit, add_tag, archive_product, set_price
+from apps.catalog.services import (
+    StartingSide,
+    add_product,
+    add_selling_unit,
+    add_tag,
+    archive_product,
+    set_price,
+    set_product_photo,
+)
 from apps.control.models import AttachmentKind, AttachmentType, FlagKind
 from apps.control.services import expect_attachment, explain_flag, raise_flag, receive_attachment_file
 from apps.core.permissions import RoleTemplate
@@ -457,6 +465,17 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
             stopped = add_product(
                 shop, product_id=uuid.uuid7(), name=gone, base_unit="kg", sides=[StartingSide(side)], by=None
             )
+            # Each product shows a photo (CAT-8), set before the stop, as a stopped one's page still shows it: the sweep
+            # opens it through the product's own route as A's staff, and asks for it about A's products as shop B. The
+            # bytes are no leak mark (texts_of reads texts only), but the route must answer B as for an id no shop has.
+            for photographed in (item, stopped):
+                set_product_photo(
+                    photographed,
+                    photo_id=uuid.uuid7(),
+                    instead_of=None,
+                    content=b"\xff\xd8\xff" + f"made-up photo of {photographed.name}".encode(),
+                    by=None,
+                )
             archive_product(stopped, version=stopped.version, reason=why, by=None)
     return sweep_sides
 

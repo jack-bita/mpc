@@ -549,6 +549,11 @@ def test_product_routes_name_their_permissions() -> None:
         "archive": Permission.PRODUCT_MANAGE,
         "bring_back": Permission.PRODUCT_MANAGE,
         "stopped": base.SEES_THE_SIDE,
+        # A product's photo (CAT-8): set and taken off with product.manage, on a side at least here and on every side
+        # it is sold on in the service, as Badilisha; seen by whoever sees the product, as its box is.
+        "photo": Permission.PRODUCT_MANAGE,
+        "remove_photo": Permission.PRODUCT_MANAGE,
+        "photo_file": base.SEES_THE_SIDE,
     }
     assert ProductViewSet.side_field is None
 

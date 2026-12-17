@@ -264,7 +264,8 @@ def test_buying_prices_never_show(stock: Shop, baba: StaffMember) -> None:
         set_cost(pumba, cost_id=uuid.uuid7(), cost=Decimal("1137"), effective_from=shop_today(stock), by=None)
     answer = client_for(baba).get(PRODUCTS)
     assert "1137" not in answer.content.decode()
-    assert set(answer.json()["results"][0]) == {"id", "name", "other_names", "sides", "unit", "retail"}
+    # The photo is its id alone (CAT-8): never a buying price beside it.
+    assert set(answer.json()["results"][0]) == {"id", "name", "other_names", "sides", "unit", "retail", "photo"}
 
 
 # --- Who sees nothing
@@ -411,6 +412,8 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
         "base_unit_fixed": True,
         "stopped_at": None,
         "stopped_reason": None,
+        # CAT-8: no photo yet.
+        "photo": None,
     }
     assert [side["name"] for side in found["sides"]] == ["Vyakula"]
     assert found["tags"] == [{"id": str(ngombe.pk), "group": "animal", "name": "Ng'ombe"}]

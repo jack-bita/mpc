@@ -52,6 +52,9 @@ class ProductLineSerializer(serializers.Serializer[Any]):
         allow_null=True,
         help_text="That unit's retail price today; none while it has no unit, or no price has started.",
     )
+    photo = serializers.UUIDField(
+        allow_null=True, help_text="The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none."
+    )
 
 
 class TagSerializer(serializers.Serializer[Any]):
@@ -184,6 +187,9 @@ class ProductSerializer(serializers.Serializer[Any]):
     base_unit_fixed = serializers.BooleanField(help_text="Whether its base unit is kept, as a kipimo counts in it.")
     stopped_at = serializers.DateTimeField(allow_null=True, help_text="When it stopped being sold; null while sold.")
     stopped_reason = serializers.CharField(allow_null=True, help_text="Why it stopped being sold; null while sold.")
+    photo = serializers.UUIDField(
+        allow_null=True, help_text="The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none."
+    )
 
 
 # Bidhaa mpya's form, as it is sent (CAT-4). Thin: each field's shape, nothing more. Blank words, sizes of 0, prices out
@@ -334,6 +340,24 @@ class StoppedLineSerializer(serializers.Serializer[Any]):
     )
     stopped_at = serializers.DateTimeField(allow_null=True, help_text="When it stopped being sold.")
     stopped_reason = serializers.CharField(allow_null=True, help_text="Why it stopped being sold.")
+
+
+class ProductPhotoQuery(serializers.Serializer[Any]):
+    # What a product's photo's address carries for its GET (CAT-8): the photo's id, as the page and the box read it.
+    # Given, the answer is that photo only while the product still shows it, and the browser may keep it, as those bytes
+    # never change under that id. Left out, the photo it shows now, never kept, as it may be another tomorrow.
+    photo = serializers.UUIDField(
+        required=False, default=None, help_text="The photo's id, as the product's answer names it; kept by the browser."
+    )
+
+
+class RemoveProductPhotoSerializer(serializers.Serializer[Any]):
+    # What Ondoa picha sends (CAT-8): which photo, the one the page shows, so that a tap held up by a slow network never
+    # takes off a newer one; and why (T3), kept on the photo's row. A blank reason is let through, so the service
+    # refuses it with its own code, product.reason_required, beside the Sheet's box. 500 characters at most, as the
+    # photo's row keeps.
+    photo = serializers.UUIDField(help_text="The photo the page shows.")
+    reason = serializers.CharField(max_length=500, allow_blank=True)
 
 
 class ProductReasonSerializer(serializers.Serializer[Any]):

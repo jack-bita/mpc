@@ -217,6 +217,8 @@ class ProductLine:
     sides: list[str]
     unit: str | None
     retail: Decimal | None
+    # CAT-8: the photo it shows, by its id, which the box opens through the product's own route; None for none.
+    photo: uuid.UUID | None
 
 
 def prices_on(units: Iterable[SellingUnit], day: dt.date) -> dict[uuid.UUID, Price]:
@@ -258,6 +260,7 @@ def product_lines(
                 sides=side_names[product.pk],
                 unit=None if unit is None else unit.name,
                 retail=None if unit is None else retail.get(unit.pk),
+                photo=product.photo_id,
             )
         )
     return lines
@@ -402,6 +405,8 @@ class ProductInFull:
     # CAT-9: for a stopped product, when it stopped and why, as its page says above Rudisha; None while it is sold.
     stopped_at: dt.datetime | None
     stopped_reason: str | None
+    # CAT-8: the photo it shows, by its id, opened through the product's own route; None for none.
+    photo: uuid.UUID | None
 
 
 def base_unit_fixed(product: Product) -> bool:
@@ -492,6 +497,7 @@ def product_in_full(
         base_unit_fixed=base_unit_fixed(product),
         stopped_at=None if stop is None else stop.created_at,
         stopped_reason=None if stop is None else stop.reason,
+        photo=product.photo_id,
     )
 
 
