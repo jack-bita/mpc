@@ -76,7 +76,7 @@ export function NewProductScreen() {
             <CardContent>
               <ProductForm
                 sides={sidesToAddOn(who.data)}
-                tags={tags.data}
+                tags={tags.data.tags}
                 onSaved={(product) => {
                   if (done.current) return;
                   done.current = true;

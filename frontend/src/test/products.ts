@@ -1,12 +1,15 @@
 // products.ts — made-up answers of GET /api/v1/catalog/products/ for Bidhaa's tests (CAT-3): a box of the list, a page
-// of it, and a seller who may open it; and one product in full, as its own page reads it (CAT-4). Tests only. Fake
-// data: the made-up MPC of devices.ts, its sides, made-up products.
+// of it, and a seller who may open it; and one product in full, as its own page reads it (CAT-4). The shop's Lebo, as
+// GET /api/v1/catalog/tags/ answers them (CAT-10). Tests only. Fake data: the made-up MPC of devices.ts, its sides,
+// made-up products and tags.
 import type { components } from "@/api/schema";
 
 import { DAWA, VYAKULA, whoIsHere } from "./devices";
 
 type ProductLine = components["schemas"]["ProductLine"];
 type Product = components["schemas"]["Product"];
+type ShopTags = components["schemas"]["ShopTags"];
+type ShopTag = components["schemas"]["ShopTag"];
 
 /** The list's address, as the tests answer it. */
 export const PRODUCTS_ROUTE = "/api/v1/catalog/products/";
@@ -120,5 +123,22 @@ export function product(fields: Partial<Product> = {}): Product {
     stopped_at: null,
     stopped_reason: null,
     ...fields,
+  };
+}
+
+/** The shop's Lebo's address, as the tests answer it. */
+export const TAGS_ROUTE = "/api/v1/catalog/tags/";
+
+/** GET tags/'s answer: each tag given, with no synonyms and at version 1 unless it says, and what the person may do,
+ * Meneja's both unless told. */
+export function shopTags(
+  tags: (Pick<ShopTag, "id" | "group" | "name"> & Partial<ShopTag>)[],
+  may: Partial<Pick<ShopTags, "may_add" | "may_change">> = {},
+): ShopTags {
+  return {
+    tags: tags.map((tag) => ({ synonyms: [], version: 1, ...tag })),
+    may_add: true,
+    may_change: true,
+    ...may,
   };
 }

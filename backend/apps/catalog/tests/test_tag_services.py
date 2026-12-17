@@ -297,3 +297,53 @@ def test_a_tag_changed_by_a_person_of_another_shop_is_a_bug(
 
     with shop_context(shop_a), pytest.raises(ShopMismatch):
         change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=staff_b)
+
+
+def test_a_taken_name_is_said_beside_the_name(shop_a: Shop, manager: StaffMember) -> None:
+    # CAT-10: the rule is over the name in small letters, an expression, so Django files its refusal for the whole row;
+    # Lebo za duka's Sheet shows it beside Jina instead, for an add and for a rename alike (Tag.validate_constraints).
+    _tag(shop_a, manager, "Kupe", TagGroup.USE)
+    minyoo = _tag(shop_a, manager, "Minyoo", TagGroup.USE)
+
+    with pytest.raises(ValidationError) as added:
+        _tag(shop_a, manager, "KUPE", TagGroup.USE)
+    with shop_context(shop_a), pytest.raises(ValidationError) as renamed:
+        change_tag(minyoo, version=minyoo.version, name="kupe", synonyms=[], by=manager)
+
+    for refused in (added, renamed):
+        assert {field: [e.code for e in errors] for field, errors in refused.value.error_dict.items()} == {
+            "name": ["tag.name_taken"]
+        }
+
+
+def test_two_adds_of_one_name_at_once_answer_name_taken(
+    shop_a: Shop, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CAT-10 (CAT-4's race note): two people add Nguruwe at the same second; each asks whether the name is free before
+    # the other has saved, so both find it free, and the table's rule refuses the second. Shown by letting the second
+    # skip the check. Said beside the name, never as a server error, and nothing is added.
+    _tag(shop_a, manager, "Nguruwe")
+    monkeypatch.setattr(Tag, "validate_constraints", lambda self, exclude=None: None)
+
+    with pytest.raises(ValidationError) as refused:
+        _tag(shop_a, manager, "NGURUWE")
+
+    assert [error.code for error in refused.value.error_dict["name"]] == ["tag.name_taken"]
+    with shop_context(shop_a):
+        assert Tag.objects.count() == 1
+
+
+def test_two_renames_of_one_name_at_once_answer_name_taken(
+    shop_a: Shop, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The same race for a rename: Minyoo renamed Kupe while Kupe is added. The tag is left as it was.
+    _tag(shop_a, manager, "Kupe", TagGroup.USE)
+    minyoo = _tag(shop_a, manager, "Minyoo", TagGroup.USE)
+    monkeypatch.setattr(Tag, "validate_constraints", lambda self, exclude=None: None)
+
+    with shop_context(shop_a), pytest.raises(ValidationError) as refused:
+        change_tag(minyoo, version=minyoo.version, name="Kupe", synonyms=[], by=manager)
+
+    assert [error.code for error in refused.value.error_dict["name"]] == ["tag.name_taken"]
+    with shop_context(shop_a):
+        assert Tag.objects.values_list("name", "version").get(pk=minyoo.pk) == ("Minyoo", 1)

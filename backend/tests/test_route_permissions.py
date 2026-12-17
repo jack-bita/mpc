@@ -578,9 +578,14 @@ def test_product_side_routes_name_their_permissions() -> None:
 
 
 def test_tag_routes_name_their_permissions() -> None:
-    # The shop's Lebo, for Bidhaa mpya's form (CAT-4): the whole shop's words, seen by whoever works on a side, as the
-    # products are. Adding and changing one come with CAT-10. Written out in full, as above.
-    assert TagViewSet.action_permissions == {"list": base.SEES_THE_SIDE}
+    # The shop's Lebo (CAT-4, CAT-10): the whole shop's words, seen by whoever works on a side, as the products are.
+    # Adding and changing one ask product.manage, on a side at least here, as a tag has no side of its own; changing
+    # one asks it on every side of the shop in the service. Written out in full, as above.
+    assert TagViewSet.action_permissions == {
+        "list": base.SEES_THE_SIDE,
+        "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
+    }
     assert TagViewSet.side_field is None
 
 

@@ -333,6 +333,18 @@ class Tag(Editable):
         if not self.name:
             raise ValidationError({"name": ValidationError("A tag needs a name.", code="tag.name_blank")})
 
+    def validate_constraints(self, exclude: Collection[str] | None = None) -> None:
+        # The name's rule is over Lower("name"), an expression, so Django files its refusal for the whole row
+        # (`__all__`). Moved under `name`, beside the box it is about, as Product.validate_constraints does: Lebo za
+        # duka's Sheets say it beside Jina (CAT-10), as add_tag and change_tag do when two saves race past this check.
+        try:
+            super().validate_constraints(exclude=exclude)
+        except ValidationError as refused:
+            errors = refused.error_dict
+            for error in errors.pop(NON_FIELD_ERRORS, []):
+                errors.setdefault("name" if error.code == "tag.name_taken" else NON_FIELD_ERRORS, []).append(error)
+            raise ValidationError(errors) from None
+
 
 class ProductTag(Editable):
     # A tag on a product (02 §6): the mineral lick carries Ng'ombe and Madini. A row of its own, with a key to each, not

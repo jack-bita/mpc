@@ -1042,6 +1042,7 @@
         "/api/v1/catalog/tags/": {
             "get": {
                 "operationId": "catalog_tags_list",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
                 "tags": [
                     "catalog"
                 ],
@@ -1055,10 +1056,109 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/Tag"
-                                    }
+                                    "$ref": "#/components/schemas/ShopTags"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "catalog_tags_create",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewTagRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShopTag"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/tags/{id}/": {
+            "patch": {
+                "operationId": "catalog_tags_partial_update",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this tag.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangedTagRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShopTag"
                                 }
                             }
                         },
@@ -5423,6 +5523,30 @@
                     "version"
                 ]
             },
+            "ChangedTagRequest": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "description": "The version the page was read at (02 §1)."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "synonyms": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The other words people say for it."
+                    }
+                },
+                "required": [
+                    "name",
+                    "synonyms",
+                    "version"
+                ]
+            },
             "ChangedUnitRequest": {
                 "type": "object",
                 "properties": {
@@ -6616,6 +6740,16 @@
                     "template"
                 ]
             },
+            "GroupEnum": {
+                "enum": [
+                    "animal",
+                    "use",
+                    "brand",
+                    "type"
+                ],
+                "type": "string",
+                "description": "* `animal` - Animal\n* `use` - Use\n* `brand` - Brand\n* `type` - Type"
+            },
             "Health": {
                 "type": "object",
                 "properties": {
@@ -7210,6 +7344,39 @@
                     "reorder_level",
                     "shelf_label",
                     "side"
+                ]
+            },
+            "NewTagRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tag's new id, made by the app (ADR-0007)."
+                    },
+                    "group": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GroupEnum"
+                            }
+                        ],
+                        "description": "animal, use, brand or type.\n\n* `animal` - Animal\n* `use` - Use\n* `brand` - Brand\n* `type` - Type"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "synonyms": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The other words people say for it."
+                    }
+                },
+                "required": [
+                    "group",
+                    "id",
+                    "name"
                 ]
             },
             "NewUnitRequest": {
@@ -9555,6 +9722,63 @@
                 "required": [
                     "rules",
                     "today"
+                ]
+            },
+            "ShopTag": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "group": {
+                        "type": "string",
+                        "description": "animal, use, brand or type."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "synonyms": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The other words people say for it."
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "group",
+                    "id",
+                    "name",
+                    "synonyms",
+                    "version"
+                ]
+            },
+            "ShopTags": {
+                "type": "object",
+                "properties": {
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ShopTag"
+                        }
+                    },
+                    "may_add": {
+                        "type": "boolean",
+                        "description": "Whether + Ongeza lebo would let this person through."
+                    },
+                    "may_change": {
+                        "type": "boolean",
+                        "description": "Whether a tag's Badilisha would let this person through."
+                    }
+                },
+                "required": [
+                    "may_add",
+                    "may_change",
+                    "tags"
                 ]
             },
             "Side": {

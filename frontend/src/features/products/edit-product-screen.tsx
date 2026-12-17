@@ -92,7 +92,7 @@ export function EditProductScreen({ id }: { id: string | null }) {
         ) : tags.data ? (
           // A form of its own for each product: as the browser's back and forward move the address between two of
           // these pages, Pumba's boxes and version never go to another.
-          <Change key={product.id} product={product} tags={tags.data} />
+          <Change key={product.id} product={product} tags={tags.data.tags} />
         ) : null
       ) : null}
     </div>

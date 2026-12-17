@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { product, PRODUCTS_ROUTE, SELLER } from "@/test/products";
+import { product, PRODUCTS_ROUTE, SELLER, shopTags } from "@/test/products";
 import { render } from "@/test/render";
 import { router } from "@/test/router";
 
@@ -48,7 +48,7 @@ const CHAKULA = {
 /** The page opened by `me`, with the shop's tags. */
 function opened(me = MANAGER, tags = [NGOMBE, KUKU, CHAKULA]) {
   answer("GET", ME, { status: 200, body: me });
-  answer("GET", TAGS, { status: 200, body: tags });
+  answer("GET", TAGS, { status: 200, body: shopTags(tags) });
   render(<NewProductScreen />);
 }
 

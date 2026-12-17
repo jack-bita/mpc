@@ -184,8 +184,9 @@ export function useStoppedProducts(on: boolean) {
   });
 }
 
-/** The shop's tags, by group, then A to Z, in one answer (CAT-4): a shop holds dozens, never thousands. Asked once
- * Bidhaa mpya knows the person may add (`on`). */
+/** The shop's tags, by group, then A to Z, in one answer (CAT-4): a shop holds dozens, never thousands; each with its
+ * synonyms and version, and whether the person may add one and change one, for Lebo za duka (CAT-10). Asked once the
+ * screen knows who is here (`on`). One read for both screens, so a lebo added on Lebo za duka is on Bidhaa mpya's form. */
 export function useTags(on: boolean) {
   return useQuery({
     queryKey: ["catalog", "tags"],
