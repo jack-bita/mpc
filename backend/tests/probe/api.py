@@ -20,6 +20,8 @@ Each route is built to pass the sweep, or to break one of its checks in one way:
 - NoteDiaryViewSet shows the notes of one day, as a day's report will: it needs ?date=.
 - note_count is a plain view, built on no ShopViewSet, so the sweep could never call it as a shop: it must
   refuse such a route.
+- ShownNoteViewSet and LeakyShownNoteViewSet open only the notes a person made, and refuse the system's to everyone,
+  as the general photo address refuses a product's photo (CAT-8): guarded and not.
 - DeletableNoteViewSet and LeakyDeletableNoteViewSet take a DELETE, guarded and not; LeakyNoteByTextViewSet
   crashes on a key both shops have.
 - DeviceShopView, LeakyDeviceView and BlindDeviceView are device routes (apps/people/api/base.py), for the sweep's
@@ -29,7 +31,9 @@ Each route is built to pass the sweep, or to break one of its checks in one way:
 - DeviceNoteView and LeakyDeviceNoteView are device routes whose address names one note (CTRL-3), as a photo's file
   does: the first finds it through the guard, so another shop's note is "not found", like an id no shop has; the
   second reads past the guard, so it shows and changes another shop's note. DeviceNoteFileView takes only a PUT,
-  as the photo's file does, with no GET for its own device to look first through.
+  as the photo's file does, with no GET for its own device to look first through. DeviceShownNoteView and
+  LeakyDeviceShownNoteView show only some notes of their table, those a person made (`created_by`), as the laptops'
+  face route opens workers' faces and not products' photos (CAT-8): guarded and not.
 
 tests/probe/urls.py mounts them, but for the last three, which have address lists of their own
 (urls_delete.py, urls_crash.py). Only the sweep's tests use these lists.
@@ -232,6 +236,28 @@ class LeakyNoteTextViewSet(LeakyNoteViewSet):
 # whole check, so neither may sit among the other routes.
 
 
+class _OpensOnlyMadeNotes(NoteViewSet):
+    # A detail route that opens only some rows of its table: the general photo address (CTRL-3) opens a worker's face
+    # and refuses a product's photo to everyone, the owner included (CAT-8). A note nobody made, the system's, is
+    # refused (403), whoever asks. Shop A's own staff must still find one it opens, whichever of A's notes comes first.
+    # By who made it, never by its text, which the leaky routes' edits write over as the sweep runs.
+    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        note = self.get_object()
+        if note.created_by_id is None:
+            raise PermissionDenied
+        return Response(self.get_serializer(note).data)
+
+
+class ShownNoteViewSet(_OpensOnlyMadeNotes):
+    pass
+
+
+class LeakyShownNoteViewSet(_OpensOnlyMadeNotes):
+    # The same, read past the guard: shop B's staff opens shop A's note by its id.
+    def get_queryset(self) -> models.QuerySet[Note]:
+        return Note.all_shops.all()
+
+
 class DeletableNoteViewSet(mixins.DestroyModelMixin, NoteViewSet):
     # Takes a DELETE, which an app route never would (rule 7: nothing is deleted), so that the sweep's DELETE is
     # tried: through the guard, another shop's note is "not found".
@@ -353,6 +379,28 @@ class DeviceNoteFileView(DeviceView):
     def put(self, request: Request, pk: str) -> Response:
         _note(Note.objects, pk)
         return Response(status=204)
+
+
+class DeviceShownNoteView(DeviceNoteView):
+    # A route that shows only some rows of the table it names, as the laptops' face route (PPL-14) opens a worker's face
+    # and answers a product's photo as an id no shop has (CAT-8). A note nobody made, the system's, is "not found",
+    # alike. Shop A's own device must still find one it is shown, whichever of A's notes comes first. By who made it,
+    # never by its text, which the leaky routes' PUT writes over for every shop's notes as the sweep runs.
+    def get(self, request: Request, pk: str) -> Response:
+        return Response(NoteSerializer(_shown(_note(Note.objects, pk))).data)
+
+
+class LeakyDeviceShownNoteView(DeviceShownNoteView):
+    # The same, read past the guard: shop B's device reads shop A's shown note by its id.
+    def get(self, request: Request, pk: str) -> Response:
+        return Response(NoteSerializer(_shown(_note(Note.all_shops, pk))).data)
+
+
+def _shown(note: Note) -> Note:
+    # Only a note a person made; any other is "not found", as an id no shop has.
+    if note.created_by_id is None:
+        raise NotFound()
+    return note
 
 
 def _note(notes: models.Manager[Note], pk: str) -> Note:

@@ -80,6 +80,7 @@ from apps.core.api.base import ShopViewSet
 from apps.core.models import ShopScoped, ShopScopedManager, UUIDModel
 from apps.core.tenancy import NoShopSelected, shop_context
 from apps.people.api.base import DeviceView
+from apps.people.models import StaffMember
 from apps.shops.models import PaymentAccount, PaymentAccountKind, Shop, Side, StockLocation
 from tests.probe.models import Note, VoidableEntry
 from tests.sweep_lists import (
@@ -572,6 +573,25 @@ def own_problems(
     ]
 
 
+def office_own_look(
+    client_a: APIClient, address: tuple[str, str], rows: list[str], params: Mapping[str, str] | None, marks: Marks
+) -> list[str]:
+    # Shop A's own staff looks at A's rows in turn, and the first it is shown is the look: a route may open only some
+    # rows of the table it names, as the general photo address opens a worker's face and refuses a product's photo to
+    # everyone, the owner included (CAT-8; Jack: A). None shown: the first row's problem, as when only the first was
+    # looked at. This loosens nothing: shop A's staff must still be shown something of A's, and shop B's staff is
+    # still asked about every one of A's rows, those the route never opens included (detail_problems). The device
+    # routes' look is the same (device_own_look).
+    name, lookup = address
+    first: list[str] = []
+    for row in rows:
+        problems = own_problems(client_a, reverse(name, kwargs={lookup: row}), params, marks, pages=False)
+        if not problems:
+            return []
+        first = first or problems
+    return first
+
+
 def detail_problems(
     client_b: APIClient,
     lookup: str,
@@ -700,7 +720,11 @@ def route_problems(
         if unsent:
             found.append(f"answers {unsent}, which the sweep doesn't send here: teach it, in a reviewed change")
         table = route.view.model
-        rows = [str(value) for value in rows_of(table, shop_a).values_list(route.view.lookup_field, flat=True)]
+        # In their ids' order, so a detail route's own look reads A's rows the same way at every run.
+        rows = [
+            str(value)
+            for value in rows_of(table, shop_a).order_by("pk").values_list(route.view.lookup_field, flat=True)
+        ]
         if not sends:
             pass  # nothing the sweep can send: only what is reported above
         elif route.name is None or route.takes - {route.lookup}:
@@ -717,12 +741,11 @@ def route_problems(
         else:
             params = queries.get(route.name)
             own: list[str] = []
-            if "get" in sends:
-                # A detail route is looked at through A's first row; a list, page after page.
-                own_url = (
-                    reverse(route.name, kwargs={route.lookup: rows[0]}) if route.takes_row else reverse(route.name)
-                )
-                own = own_problems(client_a, own_url, params, marks, pages=not route.takes_row)
+            if "get" in sends and route.takes_row:
+                # A detail route is looked at through A's rows in turn (office_own_look); a list, page after page.
+                own = office_own_look(client_a, (route.name, route.lookup), rows, params, marks)
+            elif "get" in sends:
+                own = own_problems(client_a, reverse(route.name), params, marks, pages=True)
             found += own
             if own:
                 pass  # shop A's own look failed: shop B's answers would prove nothing
@@ -952,6 +975,21 @@ NO_LOOK = (
 )
 
 
+def device_own_look(device_a: APIClient, name: str, rows: list[str], marks: Marks) -> list[str]:
+    # Shop A's own device looks at A's rows in turn, and the first it is shown is the look: a route may show only some
+    # rows of the table it names, as the laptops' face route opens a worker's face and answers a product's photo as an
+    # id no shop has (CAT-8; Jack: A). None shown: the first row's problem, as when only the first was looked at. This
+    # loosens nothing: shop A's device must still be shown something of A's, and shop B's device, and a visitor with no
+    # key, are still asked about every one of A's rows, those the route never shows included (device_row_problems).
+    first: list[str] = []
+    for row in rows:
+        problems = device_own_problems(device_a, reverse(name, kwargs={"pk": row}), marks)
+        if not problems:
+            return []
+        first = first or problems
+    return first
+
+
 def device_row_problems(
     device_a: APIClient,
     device_b: APIClient,
@@ -965,19 +1003,20 @@ def device_row_problems(
     # shop A's rows, by every request the route takes, and each answer must be exactly the answer to the same request
     # about an id no shop has, and show nothing of A's (detail_problems, as for an office detail route). A laptop of
     # shop B sending shop A's photo id learns nothing, not even that the photo exists. Shop A's own device looks first
-    # through a GET, as on any device route; a route with no GET names its own leak test (NO_LOOK).
+    # through a GET, as on any device route (device_own_look); a route with no GET names its own leak test (NO_LOOK).
     shop_a, shop_b = shops
     table = route.view.model
     # takes_row has checked it; mypy can't see that.
     assert table is not None
-    rows = [str(pk) for pk in rows_of(table, shop_a).values_list("pk", flat=True)]
+    # In their ids' order, so the own look reads A's rows the same way at every run.
+    rows = [str(pk) for pk in rows_of(table, shop_a).order_by("pk").values_list("pk", flat=True)]
     if not rows:
         # With no row of shop A's in its own table, the route could leak and still pass.
         return [f"shop A has no {table._meta.label} rows to look for: add some in backend/tests/conftest.py"]
     found: list[str] = []
     own: list[str] = []
     if "get" in sends:
-        own = device_own_problems(device_a, reverse(name, kwargs={"pk": rows[0]}), marks)
+        own = device_own_look(device_a, name, rows, marks)
     elif name not in DEVICE_ROUTES_WITHOUT_A_LOOK:
         found.append(NO_LOOK)
     found += own
@@ -1324,6 +1363,38 @@ def test_route_check_finds_a_route_that_leaks(
     assert {"leaky-note-list", "leaky-note-detail"} <= problems.keys()
     assert not problems.keys() & {"note-list", "note-detail"}
     assert problems["leaky-note-detail"][0].endswith("GET answered 200, but 404 for an id no shop has")
+
+
+@pytest.mark.django_db
+def test_office_own_look_finds_a_row_its_route_shows(
+    settings: Settings,
+    shop_a: Shop,
+    shop_b: Shop,
+    staff_a: StaffMember,
+    staff_client_a: APIClient,
+    staff_client_b: APIClient,
+) -> None:
+    # A route that opens only some rows of its table (CAT-8: the general photo address refuses a product's photo):
+    # shop A's first note is one it refuses, so a look at the first row alone would end at a 403 and prove nothing.
+    # The own look goes on to a note it opens; shop B's staff is still asked about every one of A's notes.
+    settings.ROOT_URLCONF = "tests.probe.urls"
+    # The system's note is refused by the route; one a person made is opened (tests/probe/api.py).
+    hidden = Note(shop=shop_a, text="Hidden note of shop A")
+    hidden.save()
+    shown = Note(shop=shop_a, text="Shown note of shop A", created_by=staff_a)
+    shown.save()
+    Note(shop=shop_b, text="Note of shop B").save()
+    # UUIDv7: the note made first has the smaller id, and the sweep reads A's rows in their ids' order.
+    assert hidden.pk < shown.pk
+
+    problems = route_problems(staff_client_a, staff_client_b, shop_a, shop_b)
+
+    # Guarded: found a note it opens, and nothing of A's reaches shop B.
+    assert "shown-note-detail" not in problems
+    # Leaky: the same own look, then shop B's staff reads A's shown note, and is caught.
+    assert any(
+        line.endswith("GET answered 200, but 404 for an id no shop has") for line in problems["leaky-shown-note-detail"]
+    )
 
 
 @pytest.mark.django_db
@@ -1807,6 +1878,38 @@ def test_device_route_check_asks_about_each_row(
         "no address the sweep can build: it needs a name, and no part but a row's id (`pk`), whose table the view names"
         " (`model`)"
     ]
+
+
+@pytest.mark.django_db
+def test_device_own_look_finds_a_row_its_route_shows(
+    settings: Settings,
+    sweep_shops: tuple[Shop, Shop],
+    sweep_device_clients: tuple[APIClient, APIClient],
+    staff_a: StaffMember,
+    staff_b: StaffMember,
+) -> None:
+    # A route that shows only some rows of its table (CAT-8: the laptops' face route among the products' photos): shop
+    # A's first note is one it doesn't show, so a look at the first row alone would end at a 404 and prove nothing.
+    # The own look goes on to a note it shows; shop B's device is still asked about every one of A's notes, the hidden
+    # one included.
+    settings.ROOT_URLCONF = "tests.probe.urls"
+    shop_a, shop_b = sweep_shops
+    # The system's note is hidden from the route; one a person made is shown (tests/probe/api.py).
+    hidden = Note(shop=shop_a, text="Hidden note of shop A")
+    hidden.save()
+    shown = Note(shop=shop_a, text="Shown note of shop A", created_by=staff_a)
+    shown.save()
+    Note(shop=shop_b, text="Shown note of shop B", created_by=staff_b).save()
+    # UUIDv7: the note made first has the smaller id, and the sweep reads A's rows in their ids' order.
+    assert hidden.pk < shown.pk
+
+    problems = device_route_problems(*sweep_device_clients, shop_a, shop_b)
+
+    # Guarded: found a note it is shown, and nothing of A's reaches shop B.
+    assert "probe-device-shown-note" not in problems
+    # Leaky: the same own look, then shop B's device reads A's shown note, and is caught.
+    leaky = problems["probe-device-leaky-shown-note"]
+    assert f"shop B's device, shop A's row {shown.pk}: GET answered 200, but 404 for an id no shop has" in leaky
 
 
 @pytest.mark.django_db
