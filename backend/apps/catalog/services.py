@@ -577,10 +577,13 @@ def change_tag(tag: Tag, *, version: int, name: str, synonyms: Sequence[str], by
     """Change a tag's name and synonyms, as the form sends them, unless someone else changed it since `version` was read
     (02 §1). `by`: who changes it, with product.manage on every side of the shop, as it changes how every product
     carrying it is found, on any side; None for the system or the superuser. Its group stays: a word moved to another
-    group is another tag. Refuses what add_tag's table refuses, and a stale version. Returns the tag as saved."""
+    group is another tag. Refuses what add_tag's table refuses, a stale version, and on the demo the seed's tags
+    (demo.tags_fixed). A person of another shop is refused by editing(), as a bug (T1). Returns the tag as saved."""
     with recording_changes(tag.shop_id):
         with editing(tag, version=version, by=by) as fresh:
+            # Who may first, then the demo's seed, as in every product action here.
             _require_on_every_side_of_the_shop(by, fresh.shop_id)
+            _check_seed_tag_fixed_on_demo(fresh, by)
             fresh.name = name
             fresh.synonyms = list(synonyms)
         record_change(fresh)
@@ -947,6 +950,15 @@ def _check_seed_product_fixed_on_demo(product: Product, by: StaffMember | None) 
     # (CAT-11): the five services that change them ask it too.
     if settings.DEMO_SEED and by is not None and product.created_by_id is None:
         raise ValidationError("On the demo, the products the seed made stay as they are.", code="demo.products_fixed")
+
+
+def _check_seed_tag_fixed_on_demo(tag: Tag, by: StaffMember | None) -> None:
+    # CAT-10, as the seed's products (Jack, CAT-9: A): every visitor is Meneja, and one who renamed the seed's Kupe, or
+    # took "dawa ya kupe" off it, would spoil the search for every other visitor until the next morning's seed. The
+    # seed's tags are the system's, with no one named as their adder; a visitor's own can be changed. Only a person
+    # acting: the system, the seed's way, still may. Adding asks nothing of it, as a new word changes no seed tag.
+    if settings.DEMO_SEED and by is not None and tag.created_by_id is None:
+        raise ValidationError("On the demo, the tags the seed made stay as they are.", code="demo.tags_fixed")
 
 
 def _check_active(product: Product) -> None:

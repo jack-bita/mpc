@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from pytest_django import Settings
 
 from apps.catalog.models import Product, ProductTag, Tag, TagGroup
 from apps.catalog.selectors import tags_of
@@ -259,3 +260,40 @@ def test_tag_saves_recorded_for_the_laptops(shop_a: Shop, foods_a: Side, writer:
         catalog = Change.objects.filter(entity__in=["tag", "product_tag"]).order_by("seq")
         lines = list(catalog.values_list("entity", "op"))
     assert lines == [("tag", ChangeOp.UPSERT), ("product_tag", ChangeOp.UPSERT), ("product_tag", ChangeOp.UPSERT)]
+
+
+def test_on_the_demo_the_seeds_lebo_stay_as_made(shop_a: Shop, manager: StaffMember, settings: Settings) -> None:
+    # CAT-10 (demo.tags_fixed): every visitor is Meneja, with product.manage on every side, and one who renamed the
+    # seed's Kupe "xxx" would spoil the search for every other visitor until the morning's seed. The seed's tags are
+    # the system's, with no one named as their adder. Refused, the tag stays as it was.
+    settings.DEMO_SEED = True
+    kupe = _tag(shop_a, None, "Kupe", TagGroup.USE, "ticks")
+
+    with shop_context(shop_a), pytest.raises(ValidationError) as refused:
+        change_tag(kupe, version=kupe.version, name="xxx", synonyms=[], by=manager)
+
+    assert [e.code for e in refused.value.error_list] == ["demo.tags_fixed"]
+    with shop_context(shop_a):
+        assert Tag.objects.values_list("name", "synonyms", "version").get(pk=kupe.pk) == ("Kupe", ["ticks"], 1)
+
+
+def test_a_visitors_own_lebo_changes_on_the_demo(shop_a: Shop, manager: StaffMember, settings: Settings) -> None:
+    # A visitor's own tag, and adding one, are theirs to try: that is what the demo is for.
+    settings.DEMO_SEED = True
+    nguruwe = _tag(shop_a, manager, "Nguruwe", TagGroup.ANIMAL, "pig")
+
+    with shop_context(shop_a):
+        changed = change_tag(nguruwe, version=nguruwe.version, name="Nguruwe", synonyms=["pig", "pigs"], by=manager)
+
+    assert changed.synonyms == ["pig", "pigs"]
+
+
+def test_a_tag_changed_by_a_person_of_another_shop_is_a_bug(
+    shop_a: Shop, manager: StaffMember, staff_b: StaffMember
+) -> None:
+    # T1: shop B's person on shop A's tag is a bug in the calling code, never a person's mistake: a server error,
+    # before anything is read or written, as add_tag refuses it.
+    kupe = _tag(shop_a, manager, "Kupe", TagGroup.USE)
+
+    with shop_context(shop_a), pytest.raises(ShopMismatch):
+        change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=staff_b)
