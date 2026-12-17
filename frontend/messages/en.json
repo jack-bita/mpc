@@ -1440,6 +1440,12 @@
       "since": "Since",
       "reason": "Reason"
     },
+    "tagsPage": {
+      "title": "The shop's tags",
+      "intro": "When customers search for a tag's word, they find its products.",
+      "link": "The shop's tags",
+      "none": "None yet."
+    },
     "stoppedList": {
       "title": "No longer sold",
       "intro": "Products the shop stopped selling. Open one to bring it back.",

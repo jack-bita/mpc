@@ -401,10 +401,13 @@ describe("Bidhaa mpya", { timeout: 15_000 }, () => {
     ]);
   });
 
-  it("says the shop has no tags yet", async () => {
+  it("says the shop has no tags yet, as a link to Lebo za duka (CAT-10)", async () => {
     opened(MANAGER, []);
 
-    expect(await screen.findByText("Duka bado halina lebo.")).toBeTruthy();
+    const link = await screen.findByRole("link", {
+      name: "Duka bado halina lebo.",
+    });
+    expect(link.getAttribute("href")).toMatch(/^\/products\/tags\/?$/);
   });
 
   it("holds Ondoa and + Kipimo kingine while Hifadhi's send is on its way", async () => {

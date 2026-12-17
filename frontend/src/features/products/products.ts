@@ -42,6 +42,13 @@ export type ProductLine = components["schemas"]["ProductLine"];
 export type Product = components["schemas"]["Product"];
 /** One of the shop's tags, as Bidhaa mpya offers it: its group (animal, use, brand, type) and its name. */
 export type Tag = components["schemas"]["Tag"];
+/** One of the shop's tags as Lebo za duka shows it: with its synonyms and the version its Badilisha sends (CAT-10). */
+export type ShopTag = components["schemas"]["ShopTag"];
+
+/** A tag's group, as the server names it, in the books' order, the one every screen shows them in: Mnyama, Matumizi,
+ * Chapa, Aina. Their words come from the books, by code (ADR-0040). Bidhaa mpya's form and Lebo za duka (CAT-10). */
+export const TAG_GROUPS = ["animal", "use", "brand", "type"] as const;
+export type TagGroup = (typeof TAG_GROUPS)[number];
 /** A page of the server's answer, and the search it answers. */
 type ProductsPage = components["schemas"]["PaginatedProductLineList"] & {
   asked: string;
@@ -74,6 +81,10 @@ export function productPage(id: string): string {
 
 /** Zisizouzwa tena, the stopped products, opened from the link at Bidhaa's foot (CAT-9). */
 export const STOPPED_PAGE = "/products/stopped/";
+
+/** Lebo za duka, the shop's Lebo, opened from Bidhaa, under its search box, and from Bidhaa mpya's form while the shop
+ * has none (CAT-10). */
+export const TAGS_PAGE = "/products/tags/";
 
 /** Badilisha, a product's fields and Lebo on a page of its own, opened from its page (CAT-9). */
 export function editProductPage(id: string): string {

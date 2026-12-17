@@ -1440,6 +1440,12 @@
       "since": "Tangu",
       "reason": "Sababu"
     },
+    "tagsPage": {
+      "title": "Lebo za duka",
+      "intro": "Wateja wakitafuta neno la lebo, wanapata bidhaa zake.",
+      "link": "Lebo za duka",
+      "none": "Hakuna bado."
+    },
     "stoppedList": {
       "title": "Zisizouzwa tena",
       "intro": "Bidhaa ambazo duka limeacha kuuza. Fungua moja kuirudisha.",

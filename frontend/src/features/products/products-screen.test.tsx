@@ -361,6 +361,16 @@ describe("Bidhaa", () => {
 
     expect(screen.queryByRole("link", { name: /Zisizouzwa tena/ })).toBeNull();
   });
+
+  it("links to Lebo za duka under the search box, for anyone who sees a side (CAT-10)", async () => {
+    // A seller sees the shop's Lebo too, as the form shows them; the page holds its buttons for whoever may.
+    theShopSells({ "": productsPage([productLine()]) });
+
+    render(<ProductsScreen />);
+
+    const link = await screen.findByRole("link", { name: "Lebo za duka" });
+    expect(link.getAttribute("href")).toMatch(/^\/products\/tags\/?$/);
+  });
 });
 
 describe("Bidhaa after a side's Ondoa", () => {
