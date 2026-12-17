@@ -52,7 +52,8 @@ def foods(shop_a: Shop, side_a: Side) -> Side:
 
 
 @pytest.fixture
-def baba(staff_a2: StaffMember, give_role: GiveRole) -> StaffMember:
+def baba(staff_a2: StaffMember, side_a: Side, give_role: GiveRole) -> StaffMember:
+    # The shop has Dawa at least (side_a): a shop with no side refuses every person's tag change (CAT-10's review).
     give_role(staff_a2, RoleTemplate.OWNER, None)
     return staff_a2
 

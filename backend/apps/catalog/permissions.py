@@ -111,7 +111,13 @@ def require_on_every_side_of_the_shop(
     # a plain read would bring shop B's sides too, and asking for a key there is refused as a bug (ShopMismatch).
     if by is None:
         return
-    require_on_sides(by, Side.objects.filter(shop_id=shop_id).order_by("pk"), keys=keys, held=held)
+    sides = list(Side.objects.filter(shop_id=shop_id).order_by("pk"))
+    # A shop with no side yet: "every side of none" would ask nobody's key, an open door, so refused, whoever asks, as
+    # a product sold on no side is (require_on_every_side, ADR-0022: fail closed). The system sets a shop up (by=None).
+    # English for the logs; the screens show permission_denied's words.
+    if not sides:
+        raise PermissionDenied("The shop has no side, so no key can be asked.")
+    require_on_sides(by, sides, keys=keys, held=held)
 
 
 def may_add_tags(by: StaffMember | None, *, held: HeldPermissions | None = None) -> bool:

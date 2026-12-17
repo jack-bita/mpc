@@ -23,6 +23,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from pytest_django import Settings
 
 from apps.catalog.models import Product, ProductTag, Tag, TagGroup
+from apps.catalog.permissions import may_change_tags
 from apps.catalog.selectors import tags_of
 from apps.catalog.services import StartingSide, add_product, add_tag, change_product, change_tag
 from apps.core.models import Change, ChangeOp
@@ -52,7 +53,8 @@ def writer(staff_a: StaffMember, foods_a: Side, give_role: GiveRole) -> StaffMem
 
 
 @pytest.fixture
-def manager(staff_a2: StaffMember, give_role: GiveRole) -> StaffMember:
+def manager(staff_a2: StaffMember, side_a: Side, give_role: GiveRole) -> StaffMember:
+    # The shop has Dawa at least (side_a): a shop with no side refuses every person's tag change (CAT-10's review).
     give_role(staff_a2, RoleTemplate.MANAGER, None)
     return staff_a2
 
@@ -347,3 +349,16 @@ def test_two_renames_of_one_name_at_once_answer_name_taken(
     assert [error.code for error in refused.value.error_dict["name"]] == ["tag.name_taken"]
     with shop_context(shop_a):
         assert Tag.objects.values_list("name", "version").get(pk=minyoo.pk) == ("Minyoo", 1)
+
+
+def test_a_tag_change_in_a_shop_with_no_sides_is_refused(shop_a: Shop, staff_a: StaffMember) -> None:
+    # CAT-10's review: "every side of none" asks nobody's key, an open door, so a person changing a tag of a shop with
+    # no side yet is refused instead, as a product sold on no side is (require_on_every_side, ADR-0022: fail closed).
+    # The page says the same, never a Badilisha the server would refuse. The system, which sets a shop up, still may.
+    kupe = _tag(shop_a, None, "Kupe", TagGroup.USE)
+
+    with shop_context(shop_a), pytest.raises(PermissionDenied):
+        change_tag(kupe, version=kupe.version, name="Kupee", synonyms=[], by=staff_a)
+    with shop_context(shop_a):
+        assert not may_change_tags(staff_a, shop_a.pk)
+        assert change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=None).version == 2
