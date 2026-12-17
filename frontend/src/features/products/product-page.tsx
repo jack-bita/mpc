@@ -9,9 +9,12 @@
 //     Lebo:               Ng'ombe
 //     Bechi na tarehe:    Hapana
 //     Cheti cha daktari:  Hapana
-//   Vipimo na bei za leo
-//     Mfuko 50 kg   TSh 65,000 · jumla 62,000 · chini 60,000
-//     Kilo          TSh 1,400
+//   Vipimo na bei za leo                                        [Ongeza kipimo]
+//     Mfuko 50 kg cha kwanza   TSh 65,000 · jumla 62,000 · chini 60,000   [Badilisha]
+//     Kilo                     TSh 1,400                                 [Badilisha]
+//   Pande                                                         [Weka upande]
+//     Vyakula   Rafu 2 · Agiza ikifika kg 5                       [Badilisha]
+//   [Acha kuuza]
 //
 // At /products/view/?id=…, as the app has no [id] pages (ADR-0016): the page around it reads the id from the address.
 // Opened by Bidhaa mpya's Hifadhi, it shows the line that form left, "Pumba ya mahindi imeongezwa." (page-news.ts), above
@@ -26,7 +29,8 @@
 // Badilisha changes its words, makes it the counter's first pick, or stops it; a stopped one shows under Vilivyoachwa,
 // its Badilisha bringing it back (unit-sheets.tsx, CAT-11).
 // Pande lists the product's row on each side the person sees, its shelf and when to buy more, switched off ones as
-// Haiuzwi hapa; Weka upande puts it on one more side, and each side's Badilisha changes its row (side-sheets.tsx).
+// Haiuzwi hapa; Weka upande puts it on one more side, and each side's Badilisha changes its row (side-sheets.tsx);
+// an Ondoa that takes it off the last side the person sees moves them to Bidhaa, with its line (CAT-11's review).
 // Every Sheet's done line shows in one place, the page's line (news-line.tsx).
 // Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
 //

@@ -1,12 +1,15 @@
-// unit-sheets.test.tsx — Ongeza kipimo on a product's page (CAT-11): a Sheet with one kipimo's boxes and its prices
-// from today, saved together, and the page stays, with the line that says what happened (Jack: A, 17 Dec 2026).
+// unit-sheets.test.tsx — a product's vipimo on its page (CAT-11), each in a Sheet, and the page stays, with the line
+// that says what happened (Jack: A, 17 Dec 2026). Ongeza kipimo: one kipimo's boxes and its prices from today, saved
+// together. A kipimo's Badilisha: its words, Fanya cha kwanza, Acha kipimo hiki, and Rudisha for a stopped one.
 //
 //     Pumba:   Vipimo na bei za leo [Ongeza kipimo] → Sheet: Kilo · kilo / kilo · 1 · ☑ mzani · 700
 //              → "Kipimo Kilo kimeongezwa kwenye Pumba ya mahindi." · the kilo on the page
 //
 // And: the Sheet's own checks beside their boxes, nothing sent; the server's beside their boxes; the same boxes tried
 // again send the same ids; a product stopped meanwhile closes the Sheet with the server's words; the demo's refusal
-// shows inside the Sheet; who may not, or a stopped product, has no button.
+// shows inside the Sheet; who may not, or a stopped product, has no button. A kipimo's Badilisha sends the version it
+// opened on; the first pick has neither Fanya cha kwanza nor Acha; Fanya cha kwanza waits while a box was typed into;
+// a page read meanwhile leaves its buttons as they opened.
 import { fireEvent, screen, within } from "@testing-library/react";
 import { focusManager } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";

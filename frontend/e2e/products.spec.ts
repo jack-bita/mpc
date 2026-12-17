@@ -352,6 +352,8 @@ test("Meneja renames Mtama mwekundu, stops selling it, and brings it back; the s
   });
 });
 
+// Needs Mtama mwekundu safi, which the two tests above make and rename: it runs after them, in this file's order
+// (workers: 1, playwright.config.ts), as the one above runs after the add; alone, with --grep, it finds no Mtama.
 test("Meneja adds Nusu kilo to Mtama, makes it first, and puts Mtama on Dawa; the seed's Pumba stays", async ({
   managersPhone,
 }) => {
