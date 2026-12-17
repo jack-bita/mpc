@@ -50,9 +50,10 @@ from apps.catalog.services import (
     set_price,
 )
 from apps.control.models import AuditAction, AuditEvent
-from apps.core.permissions import RoleTemplate
+from apps.core.permissions import HeldPermissions, RoleTemplate
 from apps.core.tenancy import shop_context
 from apps.people.models import StaffMember, User
+from apps.people.permissions import held_permissions
 from apps.people.services import add_staff, suspend
 from apps.shops.models import Shop, Side
 from apps.shops.selectors import shop_today
@@ -517,6 +518,25 @@ def test_a_page_says_who_may_add_a_kipimo(
     assert page(client_for(writer), PUMBA, shop=stock).json()["may_add_unit"] is True
     assert page(client_for(writer), LICK, shop=stock).json()["may_add_unit"] is False
     assert page(client_for(asha), AMITRAZ, shop=stock).json()["may_add_unit"] is False
+
+
+def test_a_page_reads_the_persons_keys_once(stock: Shop, writer: StaffMember, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Each side row's may_change, may_change and may_add_unit all come from one read of the person's keys (CAT-11's
+    # review): the page answers every Sheet's change too, so a read per question would add up. The rule itself is
+    # still the one the services ask (may_on_every_side), handed the keys already read.
+    reads: list[StaffMember] = []
+
+    def counted(staff: StaffMember) -> HeldPermissions:
+        reads.append(staff)
+        return held_permissions(staff)
+
+    monkeypatch.setattr("apps.catalog.selectors.held_permissions", counted)
+    monkeypatch.setattr("apps.catalog.permissions.held_permissions", counted)
+
+    answer = page(client_for(writer), LICK, shop=stock).json()
+
+    assert (answer["may_change"], answer["may_add_unit"]) == (False, False)
+    assert len(reads) == 1
 
 
 def test_a_page_offers_the_sides_to_put_it_on(

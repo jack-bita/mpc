@@ -406,7 +406,8 @@ def product_in_full(
     # whether or not the person sees it.
     rows = list(ProductSide.objects.filter(product_id=product.pk).select_related("side").order_by("side__code"))
     seen = [row for row in rows if sides is None or row.side_id in sides]
-    # The person's keys, read once, for each row's may_change and the sides to offer; the system may everywhere.
+    # The person's keys, read once, for each row's may_change, the sides to offer, and the page's two may_; the system
+    # may everywhere.
     held = None if by is None else held_permissions(by)
 
     def may_manage_on(side_id: uuid.UUID) -> bool:
@@ -460,8 +461,11 @@ def product_in_full(
             for side in Side.objects.order_by("code")
             if side.pk not in on_a_side and may_manage_on(side.pk)
         ],
-        may_change=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,)),
-        may_add_unit=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE, Permission.PRICE_CHANGE)),
+        # Through the one rule the services ask, handed the keys read above, so the page reads them once.
+        may_change=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,), held=held),
+        may_add_unit=may_on_every_side(
+            by, product, keys=(Permission.PRODUCT_MANAGE, Permission.PRICE_CHANGE), held=held
+        ),
         base_unit_fixed=base_unit_fixed(product),
         stopped_at=None if stop is None else stop.created_at,
         stopped_reason=None if stop is None else stop.reason,

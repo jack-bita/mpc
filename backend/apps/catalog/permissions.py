@@ -5,7 +5,8 @@ One rule, read by the services that write (apps/catalog/services.py), the select
 is asked on every side a product is sold on, never on the whole shop, as a change to the product, its units or its
 price reaches each of those sides' counters, and its buying price is the same on each. require_on_sides asks keys on
 the sides given; require_on_every_side finds a product's sides first. Both read the person's keys once
-(held_permissions, PPL-5), and ask nothing of the system or the superuser (by=None).
+(held_permissions, PPL-5), or take them already read (`held`), as a product's page asks several questions of one person
+(CAT-11's review), and ask nothing of the system or the superuser (by=None).
 """
 
 from collections.abc import Iterable, Sequence
@@ -13,14 +14,16 @@ from collections.abc import Iterable, Sequence
 from django.core.exceptions import PermissionDenied
 
 from apps.catalog.models import Product, ProductSide
-from apps.core.permissions import Permission
+from apps.core.permissions import HeldPermissions, Permission
 from apps.core.tenancy import ShopMismatch
 from apps.people.models import StaffMember
 from apps.people.permissions import held_permissions
 from apps.shops.models import Side
 
 
-def require_on_sides(by: StaffMember | None, sides: Iterable[Side], *, keys: Sequence[Permission]) -> None:
+def require_on_sides(
+    by: StaffMember | None, sides: Iterable[Side], *, keys: Sequence[Permission], held: HeldPermissions | None = None
+) -> None:
     # Each of `keys` on each of `sides`, named by every caller: no key is asked by default, so a new caller that forgot
     # to say which key would fail at once, never let product.manage holders through to a price or a buying price
     # (CAT-2's review). From one read of the person's keys (held_permissions, two queries), not one per side as
@@ -29,7 +32,9 @@ def require_on_sides(by: StaffMember | None, sides: Iterable[Side], *, keys: Seq
     # another shop being a bug in the calling code, then the keys. Nothing asked of the system or the superuser.
     if by is None:
         return
-    held = held_permissions(by)
+    # The keys a caller read already are `by`'s own, read the same way: the page's, for its several questions.
+    if held is None:
+        held = held_permissions(by)
     for side in sides:
         if side.shop_id != by.shop_id:
             raise ShopMismatch("The side belongs to another shop than the person.")
@@ -39,7 +44,9 @@ def require_on_sides(by: StaffMember | None, sides: Iterable[Side], *, keys: Seq
                 raise PermissionDenied(f"This person may not {key} here.")
 
 
-def require_on_every_side(by: StaffMember | None, product: Product, *, keys: Sequence[Permission]) -> None:
+def require_on_every_side(
+    by: StaffMember | None, product: Product, *, keys: Sequence[Permission], held: HeldPermissions | None = None
+) -> None:
     # Jack's B (02 §6): each of `keys` on every side the product is sold on, named by every caller: product.manage for
     # the product and its units, price.change for a price, cost.view (and price.change) for a buying price (CAT-2). A
     # service that writes holds the product's lock, so no side is put on or taken off while it asks; a read
@@ -57,15 +64,17 @@ def require_on_every_side(by: StaffMember | None, product: Product, *, keys: Seq
     # on, which asks the key on that side alone. English for the logs; the screens show permission_denied's words.
     if not sides:
         raise PermissionDenied("The product is sold on no side, so no key can be asked. Switch a side on first.")
-    require_on_sides(by, sides, keys=keys)
+    require_on_sides(by, sides, keys=keys, held=held)
 
 
-def may_on_every_side(by: StaffMember | None, product: Product, *, keys: Sequence[Permission]) -> bool:
+def may_on_every_side(
+    by: StaffMember | None, product: Product, *, keys: Sequence[Permission], held: HeldPermissions | None = None
+) -> bool:
     # The same rule as require_on_every_side, as a yes or no, for a page that shows a button only to whoever its action
     # would let through (CAT-9's may_change): asked through the one rule, never a copy of it, so the button and the
     # refusal can never disagree. A product on no side is a no, as it is refused.
     try:
-        require_on_every_side(by, product, keys=keys)
+        require_on_every_side(by, product, keys=keys, held=held)
     except PermissionDenied:
         return False
     return True
