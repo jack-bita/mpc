@@ -1472,6 +1472,34 @@
       },
       "firstMark": "first",
       "stoppedTitle": "Stopped"
+    },
+    "sideSheet": {
+      "title": "Sides",
+      "side": "Side",
+      "shelf": "Shelf",
+      "shelfHint": "Such as Rafu 4. Optional.",
+      "level": "Reorder at ({unit})",
+      "levelHint": "Optional. When stock falls to this, it is time to buy more. 0: when it runs out.",
+      "levelLine": "Reorder at {level} {unit}",
+      "noShelf": "No shelf",
+      "off": "Not sold here",
+      "put": {
+        "button": "Put on a side",
+        "title": "Put {name} on another side",
+        "description": "That side starts selling it now.",
+        "done": "{name} is now sold on {side}."
+      },
+      "change": {
+        "buttonFor": "Change {side}",
+        "title": "{name}: the {side} side",
+        "description": "Its shelf and reorder level change here.",
+        "offDescription": "This side no longer sells it. Bring it back for this side's counter to sell it again.",
+        "offButton": "Take off this side",
+        "onButton": "Bring back to this side",
+        "saved": "{name}: the {side} side was changed.",
+        "off": "{name} is no longer sold on {side}.",
+        "on": "{name} is sold on {side} again."
+      }
     }
   },
   "needsAttention": {
@@ -1945,14 +1973,15 @@
       "reason_required": "Write the reason.",
       "archived": "This product is no longer sold. Bring it back first.",
       "not_archived": "This product is still sold.",
-      "last_side": "A product is sold on one side at least. Archive it instead.",
+      "last_side": "A product is sold on one side at least. To stop selling it, use Stop selling.",
       "base_unit_fixed": "The base unit can't change: this product already has selling units or a buying price.",
       "unit_required": "Add at least one selling unit for this product."
     },
     "product_side": {
       "taken": "This product is already on this side.",
       "reorder_level_negative": "The reorder level can't be below zero.",
-      "reorder_qty_not_positive": "The amount to order must be more than zero."
+      "reorder_qty_not_positive": "The amount to order must be more than zero.",
+      "reorder_level_invalid": "Type a number, such as 5 or 2.5."
     },
     "selling_unit": {
       "name_blank": "Write the unit's name, such as Mfuko 50 kg.",

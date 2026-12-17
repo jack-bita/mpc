@@ -1472,6 +1472,34 @@
       },
       "firstMark": "cha kwanza",
       "stoppedTitle": "Vilivyoachwa"
+    },
+    "sideSheet": {
+      "title": "Pande",
+      "side": "Upande",
+      "shelf": "Rafu",
+      "shelfHint": "Kwa mfano Rafu 4. Si lazima.",
+      "level": "Agiza ikifika ({unit})",
+      "levelHint": "Si lazima. Kiasi kikishuka hadi hapa, ni wakati wa kununua zaidi. 0: ikiisha.",
+      "levelLine": "Agiza ikifika {unit} {level}",
+      "noShelf": "Haina rafu",
+      "off": "Haiuzwi hapa",
+      "put": {
+        "button": "Weka upande",
+        "title": "Weka {name} upande mwingine",
+        "description": "Upande huo utaanza kuiuza sasa.",
+        "done": "{name} sasa inauzwa upande wa {side}."
+      },
+      "change": {
+        "buttonFor": "Badilisha {side}",
+        "title": "{name}: upande wa {side}",
+        "description": "Rafu na kiwango cha kuagiza vinabadilika hapa.",
+        "offDescription": "Upande huu hauiuzi tena. Irudishe ili kaunta ya upande huu iiuze tena.",
+        "offButton": "Ondoa upande huu",
+        "onButton": "Rudisha upande huu",
+        "saved": "{name}: upande wa {side} umebadilishwa.",
+        "off": "{name} haiuzwi tena upande wa {side}.",
+        "on": "{name} inauzwa tena upande wa {side}."
+      }
     }
   },
   "needsAttention": {
@@ -1945,14 +1973,15 @@
       "reason_required": "Andika sababu.",
       "archived": "Bidhaa hii haiuzwi tena. Irudishe kwanza.",
       "not_archived": "Bidhaa hii bado inauzwa.",
-      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Iondoe badala yake.",
+      "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Ikiwa haitauzwa tena, tumia Acha kuuza.",
       "base_unit_fixed": "Kipimo cha msingi hakiwezi kubadilishwa: bidhaa hii tayari ina vipimo vya kuuza au bei ya kununulia.",
       "unit_required": "Ongeza angalau kipimo kimoja cha kuuza bidhaa hii."
     },
     "product_side": {
       "taken": "Bidhaa hii tayari iko upande huu.",
       "reorder_level_negative": "Kiwango cha kuagiza tena hakiwezi kuwa chini ya sifuri.",
-      "reorder_qty_not_positive": "Kiasi cha kuagiza lazima kiwe zaidi ya sifuri."
+      "reorder_qty_not_positive": "Kiasi cha kuagiza lazima kiwe zaidi ya sifuri.",
+      "reorder_level_invalid": "Andika namba, kwa mfano 5 au 2.5."
     },
     "selling_unit": {
       "name_blank": "Andika jina la kipimo, kwa mfano Mfuko 50 kg.",

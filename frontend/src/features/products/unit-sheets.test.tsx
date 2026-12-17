@@ -413,8 +413,13 @@ describe("a kipimo's Badilisha", () => {
 
   it("has no Badilisha on a kipimo for someone the server says may not", async () => {
     opened({ ...WITH_NDOO_STOPPED, may_change: false });
-    await screen.findByRole("region", { name: "Vipimo na bei za leo" });
-    expect(screen.queryByRole("button", { name: /^Badilisha / })).toBeNull();
+    const units = await screen.findByRole("region", {
+      name: "Vipimo na bei za leo",
+    });
+    // Inside the vipimo's card only: a side's row has a Badilisha of its own, by its own may_change (side-sheets.tsx).
+    expect(
+      within(units).queryByRole("button", { name: /^Badilisha / }),
+    ).toBeNull();
     // The stopped ones still show, as anyone who sees the product may know them.
     expect(screen.getByText("Ndoo 20 kg")).toBeTruthy();
   });
