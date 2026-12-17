@@ -19,7 +19,9 @@ shows it, its sides, its default unit and today's price.
 
 product_in_full(product, sides, today, by): one product as its own page shows it (CAT-4): its words, the sides the
 person sees, its tags, and each active kipimo with today's retail, jumla and floor; and for Badilisha (CAT-9), whether
-the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why.
+the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why; and for
+its Sheets (CAT-11), each kipimo's version and the stopped ones apart, its rows on the sides the person sees, each with
+whether they may change it, the sides they may put it on, and whether they may add a kipimo.
 base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
 """
 

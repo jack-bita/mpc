@@ -4,7 +4,10 @@ Thin: they describe fields and check their shape. The products are found and rea
 (apps/catalog/selectors.py). The list takes a search (ProductsQuery) and answers a box per product
 (ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4). One
 product as its own page shows it (ProductSerializer, CAT-4), and Bidhaa mpya's form as it is sent
-(NewProductSerializer, each kipimo a NewUnitSerializer, CAT-4).
+(NewProductSerializer, each kipimo a NewUnitSerializer, CAT-4). The page's Sheets (CAT-11): each side's row on it
+(SideRowSerializer); + Ongeza kipimo (AddedUnitSerializer, a product found by ProductField), a kipimo's Badilisha
+(ChangedUnitSerializer) and Fanya cha kwanza (VersionSerializer); + Weka upande (NewProductSideSerializer) and a
+side's Badilisha (ChangedProductSideSerializer).
 """
 
 from typing import Any

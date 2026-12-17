@@ -7,7 +7,8 @@ The product's actions (CAT-1): add_product, change_product, archive_product and 
 put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Its selling units (CAT-2):
 add_selling_unit, change_selling_unit and make_default_unit; their dated prices, set_price; and the product's dated
 buying prices, set_cost. And Bidhaa mpya's one Hifadhi (CAT-4), add_product_with_units: a product with each kipimo and
-its price, saved together or not at all. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
+its price, saved together or not at all; and + Ongeza kipimo's (CAT-11), add_unit_with_price: one more kipimo with its
+price from today, the same way. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
 `product.manage` on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and
 `price.change` for a buying price.
 
@@ -16,6 +17,7 @@ its price, saved together or not at all. Who may is one rule, 02 §6 (Jack, CAT-
     add it with its vipimo and prices (Bidhaa mpya)  every side it starts on, price.change too
     change it or its tags, archive it, bring back    every side it is sold on
     add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
+    add one with its price (Ongeza kipimo)           every side it is sold on, price.change too
     set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
     type a buying price (cost.view and price.change) every side it is sold on: seeing it and setting prices both
     put it on a new side                             the new side
@@ -336,12 +338,15 @@ def _filed_under(errors: dict[str, list[ValidationError]], place: str, *, own_id
         yield
     except ValidationError as refused:
         for field, field_errors in refused.update_error_dict({}).items():
-            # A whole row's refusal goes beside the kipimo's name: the one a person can meet there is a name another
-            # kipimo of this product has (selling_unit.name_taken), "Kilo" typed twice. The row's own id is the form's
-            # `own_id`: one this shop's row holds, which full_clean finds, said as the id taken below.
-            box = "name" if field == NON_FIELD_ERRORS else own_id if field == "id" else field
-            refusals = [ID_TAKEN] if field == "id" else field_errors
-            errors.setdefault(f"{place}{box}", []).extend(refusals)
+            # The row's own id is the form's `own_id`: one this shop's row holds, which full_clean finds, said as the
+            # id taken below. A name another kipimo of this product has comes beside `name` already
+            # (SellingUnit.validate_constraints), so a refusal of no box stays one: the kipimo's as a whole in a list
+            # (`units.1`), the whole request's in the Sheet, never a box it isn't about (CAT-11's review).
+            if field == NON_FIELD_ERRORS:
+                key = place.removesuffix(".") or NON_FIELD_ERRORS
+            else:
+                key = f"{place}{own_id if field == 'id' else field}"
+            errors.setdefault(key, []).extend([ID_TAKEN] if field == "id" else field_errors)
     except IntegrityError as clash:
         # An id another shop's row holds, which only the insert finds, as the guard hides that row from full_clean:
         # said as the id taken, beside this kipimo's place, nothing more about whose it is (03 §5.4), never a server
@@ -599,8 +604,9 @@ def add_selling_unit(
     product's first unit is its default, the counter's first pick. `by`: who adds it, with product.manage on every side
     the product is sold on, as the bag is sold on each of them; None for the system or the superuser. Refuses an
     archived product (product.archived), and what the table refuses: beside its box, a blank name or word
-    (selling_unit.name_blank, selling_unit.word_blank) and a size of 0 or less (selling_unit.factor_invalid); for the
-    whole row, as a product's taken name is, a name another active unit of the product has (selling_unit.name_taken).
+    (selling_unit.name_blank, selling_unit.word_blank) and a size of 0 or less (selling_unit.factor_invalid), and
+    beside the name too, a name another active unit of the product has (selling_unit.name_taken, filed there by
+    SellingUnit.validate_constraints, CAT-11).
     On the demo it refuses the seed's products (demo.products_fixed). The size is kept as written from here on (P1): a
     new size is a new unit. Returns the unit as saved."""
     # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.

@@ -6,6 +6,10 @@
 Each box: the name, the other names, the sides it is sold on that the person sees, and its default unit with today's
 retail price, or none. A product has no one side, so it shows to whoever sees a side it is sold on.
 
+And the routes that grew around a product since, each in its part below: its own page (CAT-4); Badilisha, Acha kuuza,
+Rudisha and the stopped ones (CAT-9); its vipimo, `units/`, and its sides' rows, `product-sides/` (CAT-11), each
+answering with the page.
+
     shop      sides                    who asks
     MFANO     Dawa (D), Vyakula (F)    Baba, the owner; Asha, a seller on Dawa; Baraka, a seller on Vyakula
 
@@ -32,7 +36,7 @@ from pytest_django import Settings
 from rest_framework.test import APIClient
 
 from apps.catalog.api.pagination import ProductPage, StoppedPage
-from apps.catalog.models import Product, ProductSide, SellingUnit, SellingUnitStatus, Tag, TagGroup
+from apps.catalog.models import Price, Product, ProductSide, SellingUnit, SellingUnitStatus, Tag, TagGroup
 from apps.catalog.services import (
     StartingSide,
     add_product,
@@ -1030,6 +1034,7 @@ def test_a_kipimo_sent_twice_makes_one(stock: Shop, baba: StaffMember) -> None:
     assert first.json() == again.json()
     with shop_context(stock):
         assert SellingUnit.objects.filter(name="Kilo moja").count() == 1
+        assert Price.objects.filter(selling_unit__name="Kilo moja").count() == 1
 
 
 def test_a_kipimos_mistakes_come_beside_their_boxes(stock: Shop, baba: StaffMember) -> None:

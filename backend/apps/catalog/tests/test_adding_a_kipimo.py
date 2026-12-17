@@ -14,11 +14,17 @@ from collections.abc import Callable
 from decimal import Decimal
 
 import pytest
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 
 from apps.catalog.models import Price, Product, SellingUnit
 from apps.catalog.selectors import price_on
-from apps.catalog.services import NewUnit, StartingSide, add_product_with_units, add_unit_with_price
+from apps.catalog.services import (
+    NewUnit,
+    StartingSide,
+    add_product_with_units,
+    add_unit_with_price,
+    archive_product,
+)
 from apps.core.models import Change
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import ShopMismatch, shop_context
@@ -129,11 +135,46 @@ def test_a_price_mistake_saves_no_kipimo(shop_a: Shop, foods_a: Side, manager: S
     # A floor above the retail: the price is refused beside its box, and the kilo goes back with it, so no kipimo with
     # no price reaches a counter.
     pumba = _pumba(shop_a, foods_a)
+    kilo = _kilo(floor=Decimal("800"))
 
     with pytest.raises(ValidationError) as refused:
-        _add(pumba, _kilo(floor=Decimal("800")), manager)
+        _add(pumba, kilo, manager)
 
     assert _fields(refused) == {"floor": ["price.floor_above_retail"]}
+    assert _units(pumba) == ["Mfuko 50 kg"]
+    # Nor a line for the laptops naming the kilo that went back (SYNC-1): its savepoint took its change with it.
+    with shop_context(shop_a):
+        assert not Change.objects.filter(record_id=kilo.unit_id).exists()
+
+
+def test_a_refusal_of_no_box_stays_the_whole_requests(
+    shop_a: Shop, foods_a: Side, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No rule of a kipimo or a price refuses the whole row today; one that comes is said for the whole request, never
+    # beside the name, which it isn't about (CAT-11's review). A price service that refuses so stands in for it here.
+    def refuses_the_whole_row(*args: object, **kwargs: object) -> None:
+        raise ValidationError("Not today.", code="price.closed")
+
+    pumba = _pumba(shop_a, foods_a)
+    monkeypatch.setattr("apps.catalog.services.set_price", refuses_the_whole_row)
+
+    with pytest.raises(ValidationError) as refused:
+        _add(pumba, _kilo(), manager)
+
+    assert _fields(refused) == {NON_FIELD_ERRORS: ["price.closed"]}
+    assert _units(pumba) == ["Mfuko 50 kg"]
+
+
+def test_a_stopped_product_takes_no_kipimo(shop_a: Shop, foods_a: Side, manager: StaffMember) -> None:
+    # Refused for the whole request, before any box is tried, never as the name's fault (CAT-11's review).
+    pumba = _pumba(shop_a, foods_a)
+    with shop_context(shop_a):
+        archive_product(pumba, version=pumba.version, reason="Msambazaji ameacha", by=None)
+
+    with pytest.raises(ValidationError) as refused:
+        _add(pumba, _kilo(), manager)
+
+    assert (refused.value.code, hasattr(refused.value, "error_dict")) == ("product.archived", False)
     assert _units(pumba) == ["Mfuko 50 kg"]
 
 
