@@ -48,6 +48,7 @@ import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Button } from "@/components/design/button";
 import { Choice } from "@/components/design/choice";
 import { Field } from "@/components/design/field";
+import { TextLink } from "@/components/design/text-link";
 import { Tick, Ticks } from "@/components/design/ticks";
 import type { SideKeys } from "@/features/people/who-is-here";
 import { codeMessage, useCodeWords } from "@/i18n/codes";
@@ -60,15 +61,14 @@ import {
   keepProduct,
   type Product,
   type Tag,
+  TAG_GROUPS,
+  type TagGroup,
+  TAGS_PAGE,
   UNIT_CODES,
   type UnitCode,
 } from "./products";
 
 type NewProduct = components["schemas"]["NewProductRequest"];
-
-/** A tag's group, as the server names it; its words come from the books, by code (ADR-0040). */
-const TAG_GROUPS = ["animal", "use", "brand", "type"] as const;
-type TagGroup = (typeof TAG_GROUPS)[number];
 
 /** One kipimo as it is typed: text in every box, read only as the form is sent. `key` names it on the screen alone.
  * + Ongeza kipimo's Sheet types one the same way (CAT-11, unit-sheets.tsx). */
@@ -432,7 +432,10 @@ export function TagBoxes({
     return (
       <div className="grid gap-2">
         <p className="text-base leading-snug font-semibold">{t("form.tags")}</p>
-        <p className="text-muted-foreground">{t("form.noTags")}</p>
+        {/* A new shop has none to tick: the line takes the person where they are made (CAT-10). */}
+        <p>
+          <TextLink href={TAGS_PAGE}>{t("form.noTags")}</TextLink>
+        </p>
       </div>
     );
   const groups = TAG_GROUPS.filter((group) =>

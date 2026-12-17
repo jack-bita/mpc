@@ -1440,6 +1440,30 @@
       "since": "Since",
       "reason": "Reason"
     },
+    "tagSheet": {
+      "add": {
+        "button": "+ Add a tag",
+        "title": "New tag",
+        "description": "Pick its group, then type its name and the other words customers say.",
+        "done": "The tag {name} was added to {group}."
+      },
+      "change": {
+        "title": "Change {name}",
+        "description": "Group: {group}. The group stays: a tag in another group is a new tag.",
+        "done": "The tag {name} was changed."
+      },
+      "group": "Group",
+      "name": "Name",
+      "nameHint": "For example Kupe.",
+      "synonyms": "Other words customers say",
+      "synonymsHint": "Separate them with commas, for example dawa ya kupe, ticks. Optional."
+    },
+    "tagsPage": {
+      "title": "The shop's tags",
+      "intro": "When customers search for a tag's word, they find its products.",
+      "link": "The shop's tags",
+      "none": "None yet."
+    },
     "stoppedList": {
       "title": "No longer sold",
       "intro": "Products the shop stopped selling. Open one to bring it back.",
@@ -1824,6 +1848,7 @@
       "sides_fixed": "On the demo, the sides stay as they are, so every visitor can try them.",
       "people_fixed": "On the demo, the first workers stay as they are, so every visitor finds them the same. Add a new worker to try this.",
       "products_fixed": "On the demo, the first products stay as they are, so every visitor finds them the same. Add a new product to try this.",
+      "tags_fixed": "On the demo, the first tags stay as they are, so every visitor finds them the same. Add a new tag to try this.",
       "phones_fixed": "On the demo, workers get no phone number, so nobody's real number is shown to every visitor.",
       "photos_fixed": "On the demo, the photo isn't kept, so nobody's real face is shown to every visitor.",
       "rules_from_tomorrow": "On the demo, a new value starts tomorrow or later, so every visitor today finds the shop as it is.",

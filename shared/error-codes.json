@@ -124,6 +124,12 @@
       ]
     },
     {
+      "note": "The demo's Lebo stay as the seed made them, so no visitor renames the seed's Kupe and spoils every other visitor's search; a lebo a visitor added can be changed (CAT-10).",
+      "codes": [
+        "demo.tags_fixed"
+      ]
+    },
+    {
       "note": "And no worker gets a phone there, so no stranger's real number is shown to every visitor (PPL-10).",
       "codes": [
         "demo.phones_fixed"

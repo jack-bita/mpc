@@ -20,8 +20,10 @@ from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from pytest_django import Settings
 
 from apps.catalog.models import Product, ProductTag, Tag, TagGroup
+from apps.catalog.permissions import may_change_tags
 from apps.catalog.selectors import tags_of
 from apps.catalog.services import StartingSide, add_product, add_tag, change_product, change_tag
 from apps.core.models import Change, ChangeOp
@@ -51,7 +53,8 @@ def writer(staff_a: StaffMember, foods_a: Side, give_role: GiveRole) -> StaffMem
 
 
 @pytest.fixture
-def manager(staff_a2: StaffMember, give_role: GiveRole) -> StaffMember:
+def manager(staff_a2: StaffMember, side_a: Side, give_role: GiveRole) -> StaffMember:
+    # The shop has Dawa at least (side_a): a shop with no side refuses every person's tag change (CAT-10's review).
     give_role(staff_a2, RoleTemplate.MANAGER, None)
     return staff_a2
 
@@ -259,3 +262,103 @@ def test_tag_saves_recorded_for_the_laptops(shop_a: Shop, foods_a: Side, writer:
         catalog = Change.objects.filter(entity__in=["tag", "product_tag"]).order_by("seq")
         lines = list(catalog.values_list("entity", "op"))
     assert lines == [("tag", ChangeOp.UPSERT), ("product_tag", ChangeOp.UPSERT), ("product_tag", ChangeOp.UPSERT)]
+
+
+def test_on_the_demo_the_seeds_lebo_stay_as_made(shop_a: Shop, manager: StaffMember, settings: Settings) -> None:
+    # CAT-10 (demo.tags_fixed): every visitor is Meneja, with product.manage on every side, and one who renamed the
+    # seed's Kupe "xxx" would spoil the search for every other visitor until the morning's seed. The seed's tags are
+    # the system's, with no one named as their adder. Refused, the tag stays as it was.
+    settings.DEMO_SEED = True
+    kupe = _tag(shop_a, None, "Kupe", TagGroup.USE, "ticks")
+
+    with shop_context(shop_a), pytest.raises(ValidationError) as refused:
+        change_tag(kupe, version=kupe.version, name="xxx", synonyms=[], by=manager)
+
+    assert [e.code for e in refused.value.error_list] == ["demo.tags_fixed"]
+    with shop_context(shop_a):
+        assert Tag.objects.values_list("name", "synonyms", "version").get(pk=kupe.pk) == ("Kupe", ["ticks"], 1)
+
+
+def test_a_visitors_own_lebo_changes_on_the_demo(shop_a: Shop, manager: StaffMember, settings: Settings) -> None:
+    # A visitor's own tag, and adding one, are theirs to try: that is what the demo is for.
+    settings.DEMO_SEED = True
+    nguruwe = _tag(shop_a, manager, "Nguruwe", TagGroup.ANIMAL, "pig")
+
+    with shop_context(shop_a):
+        changed = change_tag(nguruwe, version=nguruwe.version, name="Nguruwe", synonyms=["pig", "pigs"], by=manager)
+
+    assert changed.synonyms == ["pig", "pigs"]
+
+
+def test_a_tag_changed_by_a_person_of_another_shop_is_a_bug(
+    shop_a: Shop, manager: StaffMember, staff_b: StaffMember
+) -> None:
+    # T1: shop B's person on shop A's tag is a bug in the calling code, never a person's mistake: a server error,
+    # before anything is read or written, as add_tag refuses it.
+    kupe = _tag(shop_a, manager, "Kupe", TagGroup.USE)
+
+    with shop_context(shop_a), pytest.raises(ShopMismatch):
+        change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=staff_b)
+
+
+def test_a_taken_name_is_said_beside_the_name(shop_a: Shop, manager: StaffMember) -> None:
+    # CAT-10: the rule is over the name in small letters, an expression, so Django files its refusal for the whole row;
+    # Lebo za duka's Sheet shows it beside Jina instead, for an add and for a rename alike (Tag.validate_constraints).
+    _tag(shop_a, manager, "Kupe", TagGroup.USE)
+    minyoo = _tag(shop_a, manager, "Minyoo", TagGroup.USE)
+
+    with pytest.raises(ValidationError) as added:
+        _tag(shop_a, manager, "KUPE", TagGroup.USE)
+    with shop_context(shop_a), pytest.raises(ValidationError) as renamed:
+        change_tag(minyoo, version=minyoo.version, name="kupe", synonyms=[], by=manager)
+
+    for refused in (added, renamed):
+        assert {field: [e.code for e in errors] for field, errors in refused.value.error_dict.items()} == {
+            "name": ["tag.name_taken"]
+        }
+
+
+def test_two_adds_of_one_name_at_once_answer_name_taken(
+    shop_a: Shop, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CAT-10 (CAT-4's race note): two people add Nguruwe at the same second; each asks whether the name is free before
+    # the other has saved, so both find it free, and the table's rule refuses the second. Shown by letting the second
+    # skip the check. Said beside the name, never as a server error, and nothing is added.
+    _tag(shop_a, manager, "Nguruwe")
+    monkeypatch.setattr(Tag, "validate_constraints", lambda self, exclude=None: None)
+
+    with pytest.raises(ValidationError) as refused:
+        _tag(shop_a, manager, "NGURUWE")
+
+    assert [error.code for error in refused.value.error_dict["name"]] == ["tag.name_taken"]
+    with shop_context(shop_a):
+        assert Tag.objects.count() == 1
+
+
+def test_two_renames_of_one_name_at_once_answer_name_taken(
+    shop_a: Shop, manager: StaffMember, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The same race for a rename: Minyoo renamed Kupe while Kupe is added. The tag is left as it was.
+    _tag(shop_a, manager, "Kupe", TagGroup.USE)
+    minyoo = _tag(shop_a, manager, "Minyoo", TagGroup.USE)
+    monkeypatch.setattr(Tag, "validate_constraints", lambda self, exclude=None: None)
+
+    with shop_context(shop_a), pytest.raises(ValidationError) as refused:
+        change_tag(minyoo, version=minyoo.version, name="Kupe", synonyms=[], by=manager)
+
+    assert [error.code for error in refused.value.error_dict["name"]] == ["tag.name_taken"]
+    with shop_context(shop_a):
+        assert Tag.objects.values_list("name", "version").get(pk=minyoo.pk) == ("Minyoo", 1)
+
+
+def test_a_tag_change_in_a_shop_with_no_sides_is_refused(shop_a: Shop, staff_a: StaffMember) -> None:
+    # CAT-10's review: "every side of none" asks nobody's key, an open door, so a person changing a tag of a shop with
+    # no side yet is refused instead, as a product sold on no side is (require_on_every_side, ADR-0022: fail closed).
+    # The page says the same, never a Badilisha the server would refuse. The system, which sets a shop up, still may.
+    kupe = _tag(shop_a, None, "Kupe", TagGroup.USE)
+
+    with shop_context(shop_a), pytest.raises(PermissionDenied):
+        change_tag(kupe, version=kupe.version, name="Kupee", synonyms=[], by=staff_a)
+    with shop_context(shop_a):
+        assert not may_change_tags(staff_a, shop_a.pk)
+        assert change_tag(kupe, version=kupe.version, name="Kupe", synonyms=["ticks"], by=None).version == 2

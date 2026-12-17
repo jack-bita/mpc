@@ -1440,6 +1440,30 @@
       "since": "Tangu",
       "reason": "Sababu"
     },
+    "tagSheet": {
+      "add": {
+        "button": "+ Ongeza lebo",
+        "title": "Lebo mpya",
+        "description": "Chagua kundi lake, kisha andika jina lake na maneno mengine wanayosema wateja.",
+        "done": "Lebo {name} imeongezwa kwenye {group}."
+      },
+      "change": {
+        "title": "Badilisha {name}",
+        "description": "Kundi: {group}. Kundi halibadiliki: lebo ya kundi jingine ni lebo mpya.",
+        "done": "Lebo {name} imebadilishwa."
+      },
+      "group": "Kundi",
+      "name": "Jina",
+      "nameHint": "Kwa mfano Kupe.",
+      "synonyms": "Maneno mengine wanayosema wateja",
+      "synonymsHint": "Tenganisha kwa koma, kwa mfano dawa ya kupe, ticks. Si lazima."
+    },
+    "tagsPage": {
+      "title": "Lebo za duka",
+      "intro": "Wateja wakitafuta neno la lebo, wanapata bidhaa zake.",
+      "link": "Lebo za duka",
+      "none": "Hakuna bado."
+    },
     "stoppedList": {
       "title": "Zisizouzwa tena",
       "intro": "Bidhaa ambazo duka limeacha kuuza. Fungua moja kuirudisha.",
@@ -1824,6 +1848,7 @@
       "sides_fixed": "Kwenye demo, pande hazibadilishwi, ili kila mgeni aweze kujaribu.",
       "people_fixed": "Kwenye demo, wafanyakazi wa mwanzo hawabadilishwi, ili kila mgeni awakute kama walivyo. Ongeza mfanyakazi mpya ujaribu.",
       "products_fixed": "Kwenye demo, bidhaa za mwanzo hazibadilishwi, ili kila mgeni azikute kama zilivyo. Ongeza bidhaa mpya ujaribu.",
+      "tags_fixed": "Kwenye demo, lebo za mwanzo hazibadilishwi, ili kila mgeni azikute kama zilivyo. Ongeza lebo mpya ujaribu.",
       "phones_fixed": "Kwenye demo, wafanyakazi hawawekewi namba ya simu, ili namba halisi ya mtu isionekane kwa kila mgeni.",
       "photos_fixed": "Kwenye demo, picha haihifadhiwi, ili uso wa mtu halisi usionekane kwa kila mgeni.",
       "rules_from_tomorrow": "Kwenye demo, thamani mpya huanza kesho au baadaye, ili kila mgeni wa leo akute duka lilivyo.",
@@ -2006,8 +2031,8 @@
       "date_past": "Bei mpya ya kununulia haiwezi kuanza kabla ya leo."
     },
     "tag": {
-      "name_blank": "Andika jina la neno, kwa mfano Kupe.",
-      "name_taken": "Kundi hili tayari lina neno lenye jina hili."
+      "name_blank": "Andika jina la lebo, kwa mfano Kupe.",
+      "name_taken": "Kundi hili tayari lina lebo yenye jina hili."
     },
     "item_invalid": "Neno moja kwenye orodha si sahihi au ni refu mno."
   },

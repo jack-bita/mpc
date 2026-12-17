@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { product, productRoute } from "@/test/products";
+import { product, productRoute, shopTags } from "@/test/products";
 import { render } from "@/test/render";
 import { router } from "@/test/router";
 
@@ -46,7 +46,7 @@ function opened(body = PUMBA) {
   forgetNews();
   answer("GET", ME, { status: 200, body: MANAGER });
   answer("GET", productRoute(body.id), { status: 200, body });
-  answer("GET", TAGS, { status: 200, body: [NGOMBE, KUKU] });
+  answer("GET", TAGS, { status: 200, body: shopTags([NGOMBE, KUKU]) });
   render(<EditProductScreen id={body.id} />);
 }
 

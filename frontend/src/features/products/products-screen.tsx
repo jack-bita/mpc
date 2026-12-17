@@ -11,7 +11,8 @@
 // A box's name opens the product's own page (product-page.tsx, CAT-4). Ongeza, at the title row's far end, opens Bidhaa
 // mpya (new-product-screen.tsx, CAT-4), for someone who may add a product on a side (mayAddProducts). At its foot,
 // once the shop has stopped selling one, "Zisizouzwa tena (2)" opens those (stopped-screen.tsx, CAT-9), each with
-// Rudisha on its page. A photo comes with CAT-8. Arrived from a product's page whose side's Ondoa took the product off
+// Rudisha on its page. Under the search box, "Lebo za duka" opens the shop's Lebo (tags-screen.tsx, CAT-10). A photo
+// comes with CAT-8. Arrived from a product's page whose side's Ondoa took the product off
 // every side the person sees, it shows that Sheet's line at its top (page-news.ts, CAT-11's review).
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
@@ -52,6 +53,7 @@ import {
   SEARCH_MOST,
   SEARCH_PARAM,
   STOPPED_PAGE,
+  TAGS_PAGE,
   useProducts,
 } from "./products";
 
@@ -133,6 +135,11 @@ export function ProductsScreen() {
               {searching ? t("searching") : null}
             </p>
           </div>
+          {/* The shop's Lebo, which the search finds products by (CAT-10): for anyone who sees a side, as the form
+              shows them too; the page holds its buttons for whoever may. */}
+          <p>
+            <TextLink href={TAGS_PAGE}>{t("tagsPage.link")}</TextLink>
+          </p>
           <ProductList
             products={list.data?.pages.flatMap((page) => page.results)}
             // The search the boxes on show answer: while a new one goes, the last answer stays (keepPreviousData), and

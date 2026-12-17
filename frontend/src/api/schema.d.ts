@@ -428,13 +428,56 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
         get: operations["catalog_tags_list"];
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_tags_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/tags/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        patch: operations["catalog_tags_partial_update"];
         trace?: never;
     };
     "/api/v1/catalog/units/": {
@@ -1852,6 +1895,13 @@ export interface components {
              */
             reorder_qty: string | null;
         };
+        ChangedTagRequest: {
+            /** @description The version the page was read at (02 §1). */
+            version: number;
+            name: string;
+            /** @description The other words people say for it. */
+            synonyms: string[];
+        };
         ChangedUnitRequest: {
             /** @description The version the Sheet opened on (02 §1). */
             version: number;
@@ -2281,6 +2331,14 @@ export interface components {
             /** Format: uuid */
             readonly side: string | null;
         };
+        /**
+         * @description * `animal` - Animal
+         *     * `use` - Use
+         *     * `brand` - Brand
+         *     * `type` - Type
+         * @enum {string}
+         */
+        GroupEnum: "animal" | "use" | "brand" | "type";
         Health: {
             status: string;
             version: string;
@@ -2489,6 +2547,25 @@ export interface components {
              * @description How much to buy then; none: not said.
              */
             reorder_qty?: string | null;
+        };
+        NewTagRequest: {
+            /**
+             * Format: uuid
+             * @description The tag's new id, made by the app (ADR-0007).
+             */
+            id: string;
+            /**
+             * @description animal, use, brand or type.
+             *
+             *     * `animal` - Animal
+             *     * `use` - Use
+             *     * `brand` - Brand
+             *     * `type` - Type
+             */
+            group: components["schemas"]["GroupEnum"];
+            name: string;
+            /** @description The other words people say for it. */
+            synonyms?: string[];
         };
         NewUnitRequest: {
             /**
@@ -3393,6 +3470,23 @@ export interface components {
             /** Format: date */
             today: string;
             rules: components["schemas"]["RuleAnswer"][];
+        };
+        ShopTag: {
+            /** Format: uuid */
+            id: string;
+            /** @description animal, use, brand or type. */
+            group: string;
+            name: string;
+            /** @description The other words people say for it. */
+            synonyms: string[];
+            version: number;
+        };
+        ShopTags: {
+            tags: components["schemas"]["ShopTag"][];
+            /** @description Whether + Ongeza lebo would let this person through. */
+            may_add: boolean;
+            /** @description Whether a tag's Badilisha would let this person through. */
+            may_change: boolean;
         };
         Side: {
             /** Format: uuid */
@@ -4579,7 +4673,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Tag"][];
+                    "application/json": components["schemas"]["ShopTags"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_tags_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTagRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopTag"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_tags_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this tag. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangedTagRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopTag"];
                 };
             };
             default: {

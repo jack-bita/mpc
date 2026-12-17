@@ -47,7 +47,7 @@ from decimal import Decimal
 
 import psycopg
 from django.conf import settings
-from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import IntegrityError, transaction
 
 from apps.catalog.models import (
@@ -64,7 +64,12 @@ from apps.catalog.models import (
     Unit,
     UnitCode,
 )
-from apps.catalog.permissions import require_on_every_side, require_on_sides
+from apps.catalog.permissions import (
+    require_on_a_side_at_least,
+    require_on_every_side,
+    require_on_every_side_of_the_shop,
+    require_on_sides,
+)
 from apps.catalog.selectors import base_unit_fixed
 from apps.control.models import AuditAction
 from apps.control.services import audit
@@ -74,7 +79,7 @@ from apps.core.models import ChangeOp
 from apps.core.permissions import Permission
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.people.models import StaffMember
-from apps.people.permissions import held_permissions, require
+from apps.people.permissions import require
 from apps.shops.models import Shop, Side
 from apps.shops.selectors import shop_today
 
@@ -564,11 +569,14 @@ def add_tag(
     if by is not None and by.shop_id != shop.pk:
         raise ShopMismatch("add_tag was given a person of another shop.")
     with recording_changes(shop):
-        _require_somewhere(by)
+        require_on_a_side_at_least(by, keys=(Permission.PRODUCT_MANAGE,))
         tag = Tag(id=tag_id, shop=shop, group=group, name=name, synonyms=list(synonyms), created_by=by)
         # Trims the name and tidies the synonyms (Tag.clean), then the table's rules, each with its code.
         tag.full_clean()
-        tag.save(force_insert=True)
+        # Two adds of one name at the same second both pass full_clean; the table refuses the second, said beside the
+        # name (CAT-10, CAT-4's race note). Its own savepoint, so the refusal leaves the block whole.
+        with _name_taken_beside_the_name(_TAG_NAME_RULE), transaction.atomic():
+            tag.save(force_insert=True)
         record_change(tag)
     return tag
 
@@ -577,10 +585,14 @@ def change_tag(tag: Tag, *, version: int, name: str, synonyms: Sequence[str], by
     """Change a tag's name and synonyms, as the form sends them, unless someone else changed it since `version` was read
     (02 §1). `by`: who changes it, with product.manage on every side of the shop, as it changes how every product
     carrying it is found, on any side; None for the system or the superuser. Its group stays: a word moved to another
-    group is another tag. Refuses what add_tag's table refuses, and a stale version. Returns the tag as saved."""
+    group is another tag. Refuses what add_tag's table refuses, a stale version, and on the demo the seed's tags
+    (demo.tags_fixed). A person of another shop is refused by editing(), as a bug (T1). Returns the tag as saved."""
     with recording_changes(tag.shop_id):
-        with editing(tag, version=version, by=by) as fresh:
-            _require_on_every_side_of_the_shop(by, fresh.shop_id)
+        # A rename races an add of the same name as two adds do: said beside the name, the tag left as it was.
+        with _name_taken_beside_the_name(_TAG_NAME_RULE), editing(tag, version=version, by=by) as fresh:
+            # Who may first, then the demo's seed, as in every product action here.
+            require_on_every_side_of_the_shop(by, fresh.shop_id, keys=(Permission.PRODUCT_MANAGE,))
+            _check_seed_tag_fixed_on_demo(fresh, by)
             fresh.name = name
             fresh.synonyms = list(synonyms)
         record_change(fresh)
@@ -907,27 +919,33 @@ def _insert_product(product: Product) -> None:
         product.save(force_insert=True)
 
 
+# The table's rule of one active product per name, and of one tag per name in a group, by the names their Meta give
+# them, each with what it says (the same words and codes as their full_clean's).
+_NAME_RULE = "catalog_product_name_unique"
+_TAG_NAME_RULE = "catalog_tag_name_unique"
+_TAKEN = {
+    _NAME_RULE: ("Another product of this shop has this name.", "product.name_taken"),
+    _TAG_NAME_RULE: ("Another tag of this group has this name.", "tag.name_taken"),
+}
+
+
 @contextmanager
-def _name_taken_beside_the_name() -> Iterator[None]:
+def _name_taken_beside_the_name(rule: str = _NAME_RULE) -> Iterator[None]:
     # The table's rule of one active product per name refused a save that full_clean let through, as another add,
     # rename or bring-back of the same name saved first, at the same second (CAT-1's review, CAT-4, CAT-9). Said as the
     # check says it, beside the name's box, never as a server error. The save inside must be in a savepoint of its own
     # (an atomic() or editing()), so the refusal leaves the outer block whole for the error to travel up. Found by the
     # rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py), never by the words
     # of its message, which a new version may say otherwise. Any other clash, an id taken among them, goes up as it
-    # came.
+    # came. `rule`: a product's, unless a tag's is named (CAT-10), which says its own code.
     try:
         yield
     except IntegrityError as clash:
         cause = clash.__cause__
-        if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == _NAME_RULE):
+        if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == rule):
             raise
-        refusal = ValidationError("Another product of this shop has this name.", code="product.name_taken")
-        raise ValidationError({"name": [refusal]}) from None
-
-
-# The table's rule of one active product per name, by the name Product's Meta gives it.
-_NAME_RULE = "catalog_product_name_unique"
+        message, code = _TAKEN[rule]
+        raise ValidationError({"name": [ValidationError(message, code=code)]}) from None
 
 
 def _lock(product_id: uuid.UUID) -> Product:
@@ -947,6 +965,15 @@ def _check_seed_product_fixed_on_demo(product: Product, by: StaffMember | None) 
     # (CAT-11): the five services that change them ask it too.
     if settings.DEMO_SEED and by is not None and product.created_by_id is None:
         raise ValidationError("On the demo, the products the seed made stay as they are.", code="demo.products_fixed")
+
+
+def _check_seed_tag_fixed_on_demo(tag: Tag, by: StaffMember | None) -> None:
+    # CAT-10, as the seed's products (Jack, CAT-9: A): every visitor is Meneja, and one who renamed the seed's Kupe, or
+    # took "dawa ya kupe" off it, would spoil the search for every other visitor until the next morning's seed. The
+    # seed's tags are the system's, with no one named as their adder; a visitor's own can be changed. Only a person
+    # acting: the system, the seed's way, still may. Adding asks nothing of it, as a new word changes no seed tag.
+    if settings.DEMO_SEED and by is not None and tag.created_by_id is None:
+        raise ValidationError("On the demo, the tags the seed made stay as they are.", code="demo.tags_fixed")
 
 
 def _check_active(product: Product) -> None:
@@ -1003,24 +1030,3 @@ def _set_tags(product: Product, tags: Sequence[Tag], by: StaffMember | None) -> 
             with editing(link, version=link.version, by=by) as switched:
                 switched.is_on = is_on
             record_change(switched)
-
-
-def _require_somewhere(by: StaffMember | None) -> None:
-    # product.manage on a side at least: the sides where it is held, or None for every side. Nothing asked of the system
-    # or the superuser (by=None). A person suspended, or gone, holds it nowhere (X2).
-    if by is None:
-        return
-    held_on = held_permissions(by).sides_with(Permission.PRODUCT_MANAGE)
-    if held_on is not None and not held_on:
-        # English for the logs; the screens translate the code (ADR-0032), as require's own refusal.
-        raise PermissionDenied("This person may not product.manage on any side.")
-
-
-def _require_on_every_side_of_the_shop(by: StaffMember | None, shop_id: uuid.UUID) -> None:
-    # product.manage on each side of the tag's own shop, side by side, as a product on every side asks
-    # (require_on_every_side): someone given the key on Dawa and on Vyakula, each by a role of its own, holds it on
-    # both. Filtered by the shop, never read whole: a nightly job or a command opens every shop (system_context()),
-    # where a plain read would bring shop B's sides too, and asking for a key there is refused as a bug (ShopMismatch).
-    if by is None:
-        return
-    require_on_sides(by, Side.objects.filter(shop_id=shop_id).order_by("pk"), keys=(Permission.PRODUCT_MANAGE,))

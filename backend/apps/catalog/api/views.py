@@ -3,7 +3,7 @@
 The products, as Bidhaa shows them (CAT-3): the list, with the server's search; one product's own page; and Bidhaa
 mpya's one Hifadhi, a product with each kipimo and its price (CAT-4). A product's kipimo added, changed and made the
 counter's first pick, and its row on a side put there and changed, each answered with its product's page (CAT-11). And
-the shop's tags, which that form ticks.
+the shop's tags, which that form ticks, and Lebo za duka adds and changes (CAT-10).
 
 Thin, as every route is (ADR-0015): the products are found and read by the selectors (apps/catalog/selectors.py).
 """
@@ -24,26 +24,30 @@ from apps.catalog.api.serializers import (
     AddedUnitSerializer,
     ChangedProductSerializer,
     ChangedProductSideSerializer,
+    ChangedTagSerializer,
     ChangedUnitSerializer,
     NewProductSerializer,
     NewProductSideSerializer,
+    NewTagSerializer,
     ProductLineSerializer,
     ProductReasonSerializer,
     ProductSerializer,
     ProductsQuery,
+    ShopTagSerializer,
+    ShopTagsSerializer,
     StoppedLineSerializer,
-    TagSerializer,
     VersionSerializer,
 )
 from apps.catalog.models import Product, ProductSide, SellingUnit, Tag
+from apps.catalog.permissions import require_on_a_side_at_least
 from apps.catalog.selectors import (
     ProductInFull,
-    in_tag_order,
     on_the_list,
     product_in_full,
     product_lines,
     products_found,
     products_sold_on,
+    shop_tags,
     stopped,
     stopped_lines,
 )
@@ -51,12 +55,14 @@ from apps.catalog.services import (
     NewUnit,
     StartingSide,
     add_product_with_units,
+    add_tag,
     add_unit_with_price,
     archive_product,
     bring_back_product,
     change_product,
     change_product_side,
     change_selling_unit,
+    change_tag,
     make_default_unit,
     put_on_side,
 )
@@ -429,18 +435,71 @@ class ProductSideViewSet(CreateOnceMixin[ProductSide], EditMixin[ProductSide]):
         )
 
 
-class TagViewSet(ShopViewSet[Tag]):
-    # GET tags/: the shop's Lebo, for Bidhaa mpya's form to tick (CAT-4). Adding one and changing one come with CAT-10.
+class TagViewSet(CreateOnceMixin[Tag], EditMixin[Tag]):
+    # GET tags/: the shop's Lebo, for Bidhaa mpya's form to tick (CAT-4) and for Lebo za duka, with whether the person
+    # may add one and change one (CAT-10). POST tags/: + Ongeza lebo, once however often it is sent. PATCH tags/{id}/:
+    # a lebo's Badilisha, its name and synonyms, by the version its Sheet opened on. Each change answers with the tag.
     model = Tag
     # A tag is the whole shop's: one list of words serves both sides' searches (CAT-1). Whoever sees a side sees every
     # one; whoever sees none, as a person suspended, sees none (the base's get_queryset).
     side_field = None
-    # Seeing them asks no key of its own, as seeing the products doesn't (CAT-3).
-    action_permissions = {"list": SEES_THE_SIDE}
-    serializer_class = TagSerializer
-    # In one answer, never in pages: a shop holds dozens of words, and the form shows them all at once.
+    # Seeing them asks no key of its own, as seeing the products doesn't (CAT-3). Adding and changing one ask
+    # product.manage, here on a side at least (check_side_permission below), and in the service: on a side at least to
+    # add, on every side of the shop to change.
+    action_permissions = {
+        "list": SEES_THE_SIDE,
+        "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
+    }
+    create_serializer_class = NewTagSerializer
+    edit_serializer_class = ChangedTagSerializer
+    # In one answer, never in pages: a shop holds dozens of words, and the form and the page show them all at once.
     pagination_class = None
 
-    @extend_schema(responses=TagSerializer(many=True))
+    def get_serializer_class(self) -> type[serializers.BaseSerializer[Any]]:
+        # A change answers with the tag as Lebo za duka shows it, read by drf-spectacular for each answer's type.
+        return ShopTagSerializer
+
+    @extend_schema(responses=ShopTagsSerializer)
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return Response(TagSerializer(in_tag_order(self.get_queryset()), many=True).data)
+        # The person's keys, read once by the base (self.held), for both questions.
+        found = shop_tags(self.get_queryset(), by=cast(StaffMember, self.actor), held=self.held)
+        return Response(ShopTagsSerializer(found).data)
+
+    def check_side_permission(self, request: Request, side_id: uuid.UUID | None) -> None:
+        # A tag has no side, so the base would ask the key on the whole shop, where an Order writer on Vyakula alone
+        # doesn't hold it, and would refuse even adding Nguruwe. On a side at least instead, so someone who holds it
+        # nowhere is refused before the service is called: a change before its form is read, an add once its form's
+        # shape is checked (CreateOnceMixin._create reads the form first, to find the new row's side), so a form of the
+        # wrong shape is answered 400 even to them, which tells them nothing, as on the products' route. The service
+        # asks its own rule (add_tag, change_tag). Asked through add_tag's own function, with the keys the visit read
+        # once (self.held), the one the page's may_add asks too, so the route, the button and the service can never
+        # drift apart (CAT-10's review). A create sent again is a read, as the base answers it.
+        if self._replaying:
+            super().check_side_permission(request, side_id)
+            return
+        self.permission_needed()
+        require_on_a_side_at_least(cast(StaffMember, self.actor), keys=(Permission.PRODUCT_MANAGE,), held=self.held)
+
+    def create_row(self, data: dict[str, Any]) -> Tag:
+        # add_tag trims and tidies, asks who may, and refuses a blank or taken name beside it.
+        # cast: the login leaves the staff member acting in `request.auth`, which mypy reads as an Actor.
+        return add_tag(
+            Shop.objects.get(pk=self.actor.shop_id),
+            tag_id=data["id"],
+            group=data["group"],
+            name=data["name"],
+            synonyms=data["synonyms"],
+            by=cast(StaffMember, self.actor),
+        )
+
+    def edit_row(self, row: Tag, data: dict[str, Any]) -> Tag:
+        # change_tag asks who may on every side of the shop, refuses a stale version (409), a blank or taken name beside
+        # it, and the seed's tags on the demo. Its group stays.
+        return change_tag(
+            row,
+            version=data["version"],
+            name=data["name"],
+            synonyms=data["synonyms"],
+            by=cast(StaffMember, self.actor),
+        )

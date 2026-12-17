@@ -2,7 +2,10 @@
 
 Thin: they describe fields and check their shape. The products are found and read by the selectors
 (apps/catalog/selectors.py). The list takes a search (ProductsQuery) and answers a box per product
-(ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4). One
+(ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4), and as
+Lebo za duka shows them, each with its synonyms and version, with whether the person may add and change one
+(ShopTagsSerializer, ShopTagSerializer); + Ongeza lebo (NewTagSerializer) and a lebo's Badilisha (ChangedTagSerializer)
+as they are sent (CAT-10). One
 product as its own page shows it (ProductSerializer, CAT-4), and Bidhaa mpya's form as it is sent
 (NewProductSerializer, each kipimo a NewUnitSerializer, CAT-4). The page's Sheets (CAT-11): each side's row on it
 (SideRowSerializer); + Ongeza kipimo (AddedUnitSerializer, a product found by ProductField), a kipimo's Badilisha
@@ -13,10 +16,10 @@ side's Badilisha (ChangedProductSideSerializer).
 from typing import Any
 
 from django.db.models import QuerySet
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
-from apps.catalog.models import Product, SellingUnitStatus, Tag, UnitCode
+from apps.catalog.models import Product, SellingUnitStatus, Tag, TagGroup, UnitCode
 from apps.catalog.selectors import products_sold_on
 from apps.shops.api.fields import SideField
 
@@ -54,10 +57,56 @@ class ProductLineSerializer(serializers.Serializer[Any]):
 class TagSerializer(serializers.Serializer[Any]):
     # One of the shop's Lebo, as the form ticks it (CAT-4): its id, sent back with the product; its group, whose name a
     # screen takes from the word books (ADR-0040); and its name, as the shop typed it. Its synonyms stay on the server:
-    # the form ticks a tag by its name, and the search reads them there (CAT-3). CAT-10's page shows them.
+    # the form ticks a tag by its name, and the search reads them there (CAT-3). Lebo za duka's ShopTagSerializer
+    # shows them (CAT-10).
     id = serializers.UUIDField()
     group = serializers.CharField(help_text="animal, use, brand or type.")
     name = serializers.CharField()
+
+
+class ShopTagSerializer(TagSerializer):
+    # One of the shop's Lebo as Lebo za duka shows it (CAT-10): what the form ticks, and the words customers say for it,
+    # shown after its name, and the version its Badilisha sends back (02 §1). A product's page keeps TagSerializer, as
+    # it shows only the names.
+    synonyms = serializers.ListField(child=serializers.CharField(), help_text="The other words people say for it.")
+    version = serializers.IntegerField()
+
+
+# many=False, as for the settings' answer (apps/shops/api/serializers.py): the answer is one object, not a list,
+# although the route's action is `list`. Without it the schema would describe a list of them, and the app's types would
+# be wrong.
+@extend_schema_serializer(many=False)
+class ShopTagsSerializer(serializers.Serializer[Any]):
+    # GET tags/ (ShopTags): every tag of the shop, for Bidhaa mpya's form and Lebo za duka, in one answer, and whether
+    # the person may add one and change one, which the page reads to show its buttons.
+    tags = ShopTagSerializer(many=True)
+    may_add = serializers.BooleanField(help_text="Whether + Ongeza lebo would let this person through.")
+    may_change = serializers.BooleanField(help_text="Whether a tag's Badilisha would let this person through.")
+
+
+class NewTagSerializer(serializers.Serializer[Any]):
+    # + Ongeza lebo's one Hifadhi (CAT-10). Thin, as the product's: a blank name or one its group has is the service's
+    # to refuse (add_tag), beside the name; the group must be one of the four, never picked for the person.
+    id = serializers.UUIDField(help_text="The tag's new id, made by the app (ADR-0007).")
+    group = serializers.ChoiceField(choices=TagGroup.choices, help_text="animal, use, brand or type.")
+    name = serializers.CharField(allow_blank=True)
+    synonyms = serializers.ListField(
+        child=serializers.CharField(allow_blank=True),
+        required=False,
+        default=list,
+        help_text="The other words people say for it.",
+    )
+
+
+class ChangedTagSerializer(serializers.Serializer[Any]):
+    # A lebo's Badilisha (CAT-10): its name and synonyms as they now read, and the version the page was read at, a
+    # stale one refused 409 by editing(). No group: a word moved to another group is another tag (CAT-1), so one sent
+    # is let go unread.
+    version = serializers.IntegerField(help_text="The version the page was read at (02 §1).")
+    name = serializers.CharField(allow_blank=True)
+    synonyms = serializers.ListField(
+        child=serializers.CharField(allow_blank=True), help_text="The other words people say for it."
+    )
 
 
 class SideSeenSerializer(serializers.Serializer[Any]):

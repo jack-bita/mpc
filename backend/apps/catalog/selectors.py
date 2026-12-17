@@ -2,7 +2,8 @@
 
 tags_of(product): the tags a product carries now, the links switched on (CAT-1). CAT-3's list and CAT-4's form read it,
 and the tests that change a product send it back as it is. in_tag_order(rows): the shop's tags in that same order, for
-Bidhaa mpya's form to tick (CAT-4).
+Bidhaa mpya's form to tick (CAT-4). shop_tags(rows, by, held): the same, with whether the person may add one and change
+one, for Lebo za duka (CAT-10).
 
 price_on(unit, day): a selling unit's price on a day (CAT-2), the one rule of which row counts. A sale's server check
 (SALE-2) and CAT-5's page read it; the laptops pick the same way from their copy (CAT-6).
@@ -46,10 +47,10 @@ from apps.catalog.models import (
     SellingUnitStatus,
     Tag,
 )
-from apps.catalog.permissions import may_on_every_side, require_on_every_side
+from apps.catalog.permissions import may_add_tags, may_change_tags, may_on_every_side, require_on_every_side
 from apps.control.models import AuditAction, AuditEvent
 from apps.core.links import link_type_of
-from apps.core.permissions import Permission
+from apps.core.permissions import HeldPermissions, Permission
 from apps.core.search import Fold, SearchWords
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.people.models import StaffMember
@@ -77,6 +78,28 @@ def in_tag_order(rows: QuerySet[Tag]) -> QuerySet[Tag]:
     """The tags given, by group, then by name (TAG_ORDER), as tags_of reads a product's: what Bidhaa mpya's form ticks
     (CAT-4). The route hands in the shop's, kept to whoever sees a side."""
     return rows.order_by(*TAG_ORDER)
+
+
+@dataclass(frozen=True)
+class ShopTags:
+    """The shop's Lebo as Lebo za duka shows them (CAT-10): every tag in TAG_ORDER, and whether the person may add one
+    (+ Ongeza lebo) and change one (each Badilisha), from the services' own rules."""
+
+    tags: list[Tag]
+    may_add: bool
+    may_change: bool
+
+
+def shop_tags(rows: QuerySet[Tag], *, by: StaffMember, held: HeldPermissions) -> ShopTags:
+    """The tags given, in TAG_ORDER, with what `by` may do: add_tag's rule and change_tag's, asked through the same
+    functions they ask (may_add_tags, may_change_tags), never a copy, so a button and a refusal can't disagree. `held`:
+    `by`'s keys, read once by the route, for both questions. The route hands in the shop's, kept to whoever sees a
+    side."""
+    return ShopTags(
+        tags=list(in_tag_order(rows)),
+        may_add=may_add_tags(by, held=held),
+        may_change=may_change_tags(by, by.shop_id, held=held),
+    )
 
 
 def price_on(unit: SellingUnit, day: dt.date) -> Price | None:
