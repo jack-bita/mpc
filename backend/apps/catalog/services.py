@@ -919,26 +919,6 @@ def _insert_product(product: Product) -> None:
         product.save(force_insert=True)
 
 
-@contextmanager
-def _name_taken_beside_the_name(rule: str = "") -> Iterator[None]:
-    # The table's rule of one active product per name refused a save that full_clean let through, as another add,
-    # rename or bring-back of the same name saved first, at the same second (CAT-1's review, CAT-4, CAT-9). Said as the
-    # check says it, beside the name's box, never as a server error. The save inside must be in a savepoint of its own
-    # (an atomic() or editing()), so the refusal leaves the outer block whole for the error to travel up. Found by the
-    # rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py), never by the words
-    # of its message, which a new version may say otherwise. Any other clash, an id taken among them, goes up as it
-    # came. `rule`: a tag's (CAT-10), which says its own code; else a product's.
-    rule = rule or _NAME_RULE
-    try:
-        yield
-    except IntegrityError as clash:
-        cause = clash.__cause__
-        if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == rule):
-            raise
-        message, code = _TAKEN[rule]
-        raise ValidationError({"name": [ValidationError(message, code=code)]}) from None
-
-
 # The table's rule of one active product per name, and of one tag per name in a group, by the names their Meta give
 # them, each with what it says (the same words and codes as their full_clean's).
 _NAME_RULE = "catalog_product_name_unique"
@@ -947,6 +927,25 @@ _TAKEN = {
     _NAME_RULE: ("Another product of this shop has this name.", "product.name_taken"),
     _TAG_NAME_RULE: ("Another tag of this group has this name.", "tag.name_taken"),
 }
+
+
+@contextmanager
+def _name_taken_beside_the_name(rule: str = _NAME_RULE) -> Iterator[None]:
+    # The table's rule of one active product per name refused a save that full_clean let through, as another add,
+    # rename or bring-back of the same name saved first, at the same second (CAT-1's review, CAT-4, CAT-9). Said as the
+    # check says it, beside the name's box, never as a server error. The save inside must be in a savepoint of its own
+    # (an atomic() or editing()), so the refusal leaves the outer block whole for the error to travel up. Found by the
+    # rule's own name, as PostgreSQL names the broken rule (as id_taken does, apps/core/api/ids.py), never by the words
+    # of its message, which a new version may say otherwise. Any other clash, an id taken among them, goes up as it
+    # came. `rule`: a product's, unless a tag's is named (CAT-10), which says its own code.
+    try:
+        yield
+    except IntegrityError as clash:
+        cause = clash.__cause__
+        if not (isinstance(cause, psycopg.errors.UniqueViolation) and cause.diag.constraint_name == rule):
+            raise
+        message, code = _TAKEN[rule]
+        raise ValidationError({"name": [ValidationError(message, code=code)]}) from None
 
 
 def _lock(product_id: uuid.UUID) -> Product:
