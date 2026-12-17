@@ -175,10 +175,10 @@ def add_product(
 
 @dataclass(frozen=True)
 class NewUnit:
-    """One kipimo a new product comes with, and its price from the shop's today (CAT-4): Pumba's "Mfuko 50 kg", counted
-    "mfuko 1", "mifuko 26", 50 kg in one, at 65,000 retail, 62,000 jumla and a floor of 60,000 (E2). `unit_id` and
-    `price_id`: the client's (ADR-0007), as for every row a person makes. `jumla` None: no jumla price; `floor` None: no
-    bargaining."""
+    """One kipimo a new product comes with (CAT-4), or one added to it later (CAT-11), and its price from the shop's
+    today: Pumba's "Mfuko 50 kg", counted "mfuko 1", "mifuko 26", 50 kg in one, at 65,000 retail, 62,000 jumla and a
+    floor of 60,000 (E2). `unit_id` and `price_id`: the client's (ADR-0007), as for every row a person makes. `jumla`
+    None: no jumla price; `floor` None: no bargaining."""
 
     unit_id: uuid.UUID
     price_id: uuid.UUID
@@ -241,7 +241,7 @@ def add_product_with_units(
         for place, new in enumerate(units):
             # Each service opens its block inside this one, as its own savepoint (apps/core/changes.py): a kipimo
             # refused goes back alone, and the next is still tried, so every kipimo's mistakes are said at once.
-            with _filed_under(errors, place, own_id="id"):
+            with _filed_under(errors, f"units.{place}.", own_id="id"):
                 unit = add_selling_unit(
                     product,
                     unit_id=new.unit_id,
@@ -257,7 +257,7 @@ def add_product_with_units(
             if any(field.startswith(f"units.{place}.") for field in errors):
                 continue
             # The price's own id is the form's price_id: its clash is said there, not beside the kipimo's.
-            with _filed_under(errors, place, own_id="price_id"):
+            with _filed_under(errors, f"units.{place}.", own_id="price_id"):
                 set_price(
                     unit,
                     price_id=new.price_id,
@@ -273,10 +273,60 @@ def add_product_with_units(
     return product
 
 
+def add_unit_with_price(product: Product, new: NewUnit, *, by: StaffMember | None) -> SellingUnit:
+    """+ Ongeza kipimo's one Hifadhi (CAT-11): one more kipimo for a product already sold (add_selling_unit), with its
+    price from the shop's today (set_price), both saved, or neither: a kilo saved without its price would reach the
+    counters with nothing to sell it by. Pumba sold by the bag gets "Kilo" at 700, weighed. It comes after the product's
+    first kipimo, so the counter's first pick stays until someone moves it (make_default_unit). `by`: who adds it, with
+    product.manage and price.change on every side the product is sold on, as the kilo and its price are sold on each;
+    None for the system or the superuser. Refuses what add_selling_unit refuses, each beside its box, and then, once the
+    kipimo is right, what set_price refuses, beside its own; an id another row holds is said beside `id` or `price_id`.
+    Returns the unit as saved."""
+    _check_person_of(product.shop_id, by, "add_unit_with_price")
+    with recording_changes(product.shop_id):
+        # The product's row first, as every action here: the sides both keys are asked on stay its sides until the
+        # commit. Both keys at once, so someone without price.change learns nothing and has saved nothing when refused.
+        # Each service below asks its own key again, as it would called alone.
+        fresh = _lock(product.pk)
+        require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE, Permission.PRICE_CHANGE))
+        errors: dict[str, list[ValidationError]] = {}
+        # Each service opens its block inside this one, as its own savepoint (apps/core/changes.py), so a refusal is
+        # filed beside its box, by the same rules as Bidhaa mpya's form (CAT-4), and travels up from here whole.
+        with _filed_under(errors, "", own_id="id"):
+            unit = add_selling_unit(
+                fresh,
+                unit_id=new.unit_id,
+                name=new.name,
+                word_one=new.word_one,
+                word_many=new.word_many,
+                factor=new.factor,
+                is_weighed=new.is_weighed,
+                by=by,
+            )
+        if errors:
+            # The kipimo's own mistakes alone: its price can't be tried without it saved.
+            raise ValidationError(errors)
+        with _filed_under(errors, "", own_id="price_id"):
+            set_price(
+                unit,
+                price_id=new.price_id,
+                retail=new.retail,
+                jumla=new.jumla,
+                floor=new.floor,
+                effective_from=shop_today(fresh.shop),
+                by=by,
+            )
+        if errors:
+            # Raised inside the block, so the kipimo goes back too: never a kilo with no price.
+            raise ValidationError(errors)
+    return unit
+
+
 @contextmanager
-def _filed_under(errors: dict[str, list[ValidationError]], place: int, *, own_id: str) -> Iterator[None]:
-    """Files what one service refuses for the kipimo at `place` (add_product_with_units) under that place, as the route
-    names a list's fields (`units.1.factor`), and lets the next kipimo be tried. `own_id`: the form's name for the
+def _filed_under(errors: dict[str, list[ValidationError]], place: str, *, own_id: str) -> Iterator[None]:
+    """Files what one service refuses for a kipimo under the box it names, behind `place`: in add_product_with_units
+    the kipimo's place in the list, as the route names a list's fields (`units.1.factor`), so the next kipimo is still
+    tried; in add_unit_with_price nothing, as the Sheet holds one kipimo (`factor`). `own_id`: the form's name for the
     saved row's own id, "id" for a kipimo, "price_id" for its price."""
     try:
         yield
@@ -287,7 +337,7 @@ def _filed_under(errors: dict[str, list[ValidationError]], place: int, *, own_id
             # `own_id`: one this shop's row holds, which full_clean finds, said as the id taken below.
             box = "name" if field == NON_FIELD_ERRORS else own_id if field == "id" else field
             refusals = [ID_TAKEN] if field == "id" else field_errors
-            errors.setdefault(f"units.{place}.{box}", []).extend(refusals)
+            errors.setdefault(f"{place}{box}", []).extend(refusals)
     except IntegrityError as clash:
         # An id another shop's row holds, which only the insert finds, as the guard hides that row from full_clean:
         # said as the id taken, beside this kipimo's place, nothing more about whose it is (03 §5.4), never a server
@@ -295,7 +345,7 @@ def _filed_under(errors: dict[str, list[ValidationError]], place: int, *, own_id
         # other clash is a bug, and goes up as it came.
         if not _broke_a_primary_key(clash):
             raise
-        errors.setdefault(f"units.{place}.{own_id}", []).append(ID_TAKEN)
+        errors.setdefault(f"{place}{own_id}", []).append(ID_TAKEN)
 
 
 # The client's id, taken by another row: the route's own code for it (apps/core/api/base.py, CreateOnceMixin).
