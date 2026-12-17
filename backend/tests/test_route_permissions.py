@@ -44,7 +44,7 @@ from rest_framework.response import Response
 from rest_framework.routers import SimpleRouter
 from rest_framework.test import APIClient
 
-from apps.catalog.api.views import ProductViewSet, TagViewSet
+from apps.catalog.api.views import ProductSideViewSet, ProductViewSet, SellingUnitViewSet, TagViewSet
 from apps.control.api.views import AttachmentViewSet, FlagViewSet
 from apps.control.models import AttachmentKind, AttachmentType
 from apps.control.services import expect_attachment, receive_attachment_file
@@ -551,6 +551,30 @@ def test_product_routes_name_their_permissions() -> None:
         "stopped": base.SEES_THE_SIDE,
     }
     assert ProductViewSet.side_field is None
+
+
+def test_unit_routes_name_their_permissions() -> None:
+    # A product's kipimo (CAT-11): its add, its Badilisha and Fanya cha kwanza each ask product.manage, on a side at
+    # least here, as a kipimo has no side of its own, and on every side its product is sold on in the service, with
+    # price.change for the add, which types a price. No read of its own: the product's page shows them. Written out in
+    # full, as above.
+    assert SellingUnitViewSet.action_permissions == {
+        "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
+        "make_default": Permission.PRODUCT_MANAGE,
+    }
+    assert SellingUnitViewSet.side_field is None
+
+
+def test_product_side_routes_name_their_permissions() -> None:
+    # A product's row on one side (CAT-11): putting it there and changing it each ask product.manage on that side
+    # alone, as a side's shelf and reorder level are its own business (Jack, CAT-1: B). No read of its own: the
+    # product's page shows each row. Written out in full, as above.
+    assert ProductSideViewSet.action_permissions == {
+        "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
+    }
+    assert ProductSideViewSet.side_field == "side"
 
 
 def test_tag_routes_name_their_permissions() -> None:

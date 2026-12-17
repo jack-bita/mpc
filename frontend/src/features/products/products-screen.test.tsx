@@ -18,6 +18,7 @@ import {
 } from "@/test/products";
 import { render } from "@/test/render";
 
+import { forgetNews, leaveNews } from "./page-news";
 import { ProductsScreen } from "./products-screen";
 
 vi.mock("@/api/client", async (importOriginal) =>
@@ -359,5 +360,43 @@ describe("Bidhaa", () => {
     await boxes();
 
     expect(screen.queryByRole("link", { name: /Zisizouzwa tena/ })).toBeNull();
+  });
+});
+
+describe("Bidhaa after a side's Ondoa", () => {
+  it("shows the line it left once, with the keyboard on it", async () => {
+    // A side's Ondoa took the product off the last side the person sees (side-sheets.tsx, CAT-11's review).
+    leaveNews({
+      product: null,
+      sentence: "Pumba ya mahindi haiuzwi tena upande wa Vyakula.",
+    });
+    theShopSells({ "": productsPage([productLine()]) });
+    const { unmount } = render(<ProductsScreen />);
+
+    const line = await screen.findByText(
+      "Pumba ya mahindi haiuzwi tena upande wa Vyakula.",
+    );
+    await waitFor(() =>
+      expect(line.closest("[tabindex='-1']")).toBe(document.activeElement),
+    );
+    unmount();
+    render(<ProductsScreen />);
+    await boxes();
+    expect(
+      screen.queryByText("Pumba ya mahindi haiuzwi tena upande wa Vyakula."),
+    ).toBeNull();
+  });
+
+  it("leaves a line for a product's page to that page", async () => {
+    leaveNews({
+      product: "019a9000-0000-7000-8000-000000000001",
+      sentence: "Imebadilishwa.",
+    });
+    theShopSells({ "": productsPage([productLine()]) });
+    render(<ProductsScreen />);
+
+    await boxes();
+    expect(screen.queryByText("Imebadilishwa.")).toBeNull();
+    forgetNews();
   });
 });

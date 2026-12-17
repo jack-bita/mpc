@@ -19,7 +19,9 @@ shows it, its sides, its default unit and today's price.
 
 product_in_full(product, sides, today, by): one product as its own page shows it (CAT-4): its words, the sides the
 person sees, its tags, and each active kipimo with today's retail, jumla and floor; and for Badilisha (CAT-9), whether
-the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why.
+the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why; and for
+its Sheets (CAT-11), each kipimo's version and the stopped ones apart, its rows on the sides the person sees, each with
+whether they may change it, the sides they may put it on, and whether they may add a kipimo.
 base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
 """
 
@@ -51,6 +53,8 @@ from apps.core.permissions import Permission
 from apps.core.search import Fold, SearchWords
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.people.models import StaffMember
+from apps.people.permissions import held_permissions
+from apps.shops.models import Side
 
 # Which dated row counts, first: the latest day that has started, then the row written last on that day, then the id,
 # which is time-ordered (UUIDv7), for two rows written in the same instant (02 §6). One order for a price and a buying
@@ -308,9 +312,11 @@ class SideSeen:
 
 @dataclass(frozen=True)
 class UnitToday:
-    # One active kipimo as the product's page shows it (CAT-4): its words, its size in the base unit, whether it is
-    # weighed and the counter's first pick, and its prices on the day read, each None while none has started.
+    # One kipimo as the product's page shows it (CAT-4): its words, its size in the base unit, whether it is weighed and
+    # the counter's first pick, and its prices on the day read, each None while none has started. Its version, which
+    # its Sheet sends back (CAT-11, 02 §1).
     id: uuid.UUID
+    version: int
     name: str
     word_one: str
     word_many: str
@@ -320,6 +326,24 @@ class UnitToday:
     retail: Decimal | None
     jumla: Decimal | None
     floor: Decimal | None
+
+
+@dataclass(frozen=True)
+class SideRow:
+    # The product's row on one side, as its page's Pande card shows it (CAT-11): the side, whether it sells it there
+    # (a row switched off stays, as haiuzwi hapa, rule 7), its shelf label and when to buy more, the version its Sheet
+    # sends back (02 §1), and whether the person reading may change this row: product.manage on this side alone, as a
+    # side's shelf is that side's business (Jack, CAT-1: B). The reorder amount rides along, which the Sheet doesn't
+    # show, so a change sends it back as it was.
+    id: uuid.UUID
+    version: int
+    side_id: uuid.UUID
+    side_name: str
+    sold_here: bool
+    shelf_label: str
+    reorder_level: Decimal | None
+    reorder_qty: Decimal | None
+    may_change: bool
 
 
 @dataclass(frozen=True)
@@ -337,10 +361,19 @@ class ProductInFull:
     sides: list[SideSeen]
     tags: list[Tag]
     units: list[UnitToday]
+    # CAT-11: its stopped kipimo, under Vilivyoachwa, each Sheet with Rudisha; in the order they were added.
+    stopped_units: list[UnitToday]
+    # CAT-11: its row on each side the person sees, switched off too, in the sides' letters' order.
+    side_rows: list[SideRow]
+    # CAT-11: the sides + Weka upande offers: no row of the product's there yet, and product.manage held there.
+    sides_to_put_on: list[SideSeen]
     # CAT-9: whether the person holds product.manage on every side it is sold on, so the page shows Badilisha, Acha
     # kuuza or Rudisha only to whoever they would let through. The screen can't tell alone: it sees only the sides the
     # person sees, and the product may be on one more.
     may_change: bool
+    # CAT-11: whether + Ongeza kipimo shows: product.manage and price.change on every side it is sold on, as the Sheet
+    # types a price.
+    may_add_unit: bool
     # CAT-9: whether its base unit is kept (product.base_unit_fixed), so Badilisha shows it as words, not a box.
     base_unit_fixed: bool
     # CAT-9: for a stopped product, when it stopped and why, as its page says above Rudisha; None while it is sold.
@@ -364,17 +397,35 @@ def product_in_full(
 ) -> ProductInFull:
     """`product` as its own page shows it (CAT-4): a few queries, whatever the number of its sides, tags and units. Its
     sides: those it is sold on that the person sees (`sides`, None for every side), as Bidhaa's box names them, a side
-    someone doesn't see not shown to exist (PPL-5). Its tags as tags_of reads them. Its active units, the default
+    someone doesn't see not shown to exist (PPL-5); its rows on them, switched off too, each with whether `by` may
+    change it, and the sides it could go on (CAT-11). Its tags as tags_of reads them. Its active units, the default
     first, then in the order they were added (their ids are time-ordered, UUIDv7), each with its prices on `today`, a
-    shop's day. An archived unit is left out: the counter no longer sells by it. `by`: who reads it, for may_change;
-    None for the system or the superuser, who may. Read inside the product's shop."""
-    sold = ProductSide.objects.filter(product_id=product.pk, sold_here=True).select_related("side")
-    if sides is not None:
-        sold = sold.filter(side_id__in=sides)
-    units = list(
-        SellingUnit.objects.filter(product_id=product.pk, status=SellingUnitStatus.ACTIVE).order_by("-is_default", "id")
-    )
-    prices = prices_on(units, today)
+    shop's day; its archived ones apart, as the counter no longer sells by them (CAT-11). `by`: who reads it, for what
+    they may do; None for the system or the superuser, who may. Read inside the product's shop."""
+    # Every row of the product, those the person doesn't see too: a side it is on already is no side to put it on,
+    # whether or not the person sees it.
+    rows = list(ProductSide.objects.filter(product_id=product.pk).select_related("side").order_by("side__code"))
+    seen = [row for row in rows if sides is None or row.side_id in sides]
+    # The person's keys, read once, for each row's may_change, the sides to offer, and the page's two may_; the system
+    # may everywhere.
+    held = None if by is None else held_permissions(by)
+
+    def may_manage_on(side_id: uuid.UUID) -> bool:
+        return held is None or Permission.PRODUCT_MANAGE in held.on(side_id)
+
+    # Whether the product is still sold on a side the person sees: the side routes find a row only then (their
+    # base_rows), so a row of a product gone from every side they see is no longer theirs to change. Jack, CAT-11's
+    # review (B): an Order writer on Vyakula alone takes the lick off Vyakula, Dawa still selling it; the answer then
+    # offers them no Rudisha the route would refuse, and the screen takes them back to Bidhaa.
+    still_theirs = any(row.sold_here for row in seen)
+
+    on_a_side = {row.side_id for row in rows}
+    all_units = list(SellingUnit.objects.filter(product_id=product.pk).order_by("-is_default", "id"))
+    prices = prices_on(all_units, today)
+    units = [_unit_today(unit, prices.get(unit.pk)) for unit in all_units if unit.status == SellingUnitStatus.ACTIVE]
+    stopped_units = [
+        _unit_today(unit, prices.get(unit.pk)) for unit in all_units if unit.status == SellingUnitStatus.ARCHIVED
+    ]
     stop = _last_stop(product) if product.status == ProductStatus.ARCHIVED else None
     return ProductInFull(
         id=product.pk,
@@ -386,10 +437,35 @@ def product_in_full(
         prescription_only=product.prescription_only,
         status=product.status,
         # In their letters' order (D before F), as a box names them.
-        sides=[SideSeen(id=row.side_id, name=row.side.name) for row in sold.order_by("side__code")],
+        sides=[SideSeen(id=row.side_id, name=row.side.name) for row in seen if row.sold_here],
         tags=tags_of(product),
-        units=[_unit_today(unit, prices.get(unit.pk)) for unit in units],
-        may_change=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,)),
+        units=units,
+        stopped_units=stopped_units,
+        side_rows=[
+            SideRow(
+                id=row.pk,
+                version=row.version,
+                side_id=row.side_id,
+                side_name=row.side.name,
+                sold_here=row.sold_here,
+                shelf_label=row.shelf_label,
+                reorder_level=row.reorder_level,
+                reorder_qty=row.reorder_qty,
+                may_change=still_theirs and may_manage_on(row.side_id),
+            )
+            for row in seen
+        ],
+        # The shop's sides, few, in their letters' order; one query.
+        sides_to_put_on=[
+            SideSeen(id=side.pk, name=side.name)
+            for side in Side.objects.order_by("code")
+            if side.pk not in on_a_side and may_manage_on(side.pk)
+        ],
+        # Through the one rule the services ask, handed the keys read above, so the page reads them once.
+        may_change=may_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,), held=held),
+        may_add_unit=may_on_every_side(
+            by, product, keys=(Permission.PRODUCT_MANAGE, Permission.PRICE_CHANGE), held=held
+        ),
         base_unit_fixed=base_unit_fixed(product),
         stopped_at=None if stop is None else stop.created_at,
         stopped_reason=None if stop is None else stop.reason,
@@ -412,6 +488,7 @@ def _last_stop(product: Product) -> AuditEvent | None:
 def _unit_today(unit: SellingUnit, price: Price | None) -> UnitToday:
     return UnitToday(
         id=unit.pk,
+        version=unit.version,
         name=unit.name,
         word_one=unit.word_one,
         word_many=unit.word_many,

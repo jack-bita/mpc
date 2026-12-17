@@ -7,7 +7,8 @@ The product's actions (CAT-1): add_product, change_product, archive_product and 
 put_on_side and change_product_side; and the shop's tags, add_tag and change_tag. Its selling units (CAT-2):
 add_selling_unit, change_selling_unit and make_default_unit; their dated prices, set_price; and the product's dated
 buying prices, set_cost. And Bidhaa mpya's one Hifadhi (CAT-4), add_product_with_units: a product with each kipimo and
-its price, saved together or not at all. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
+its price, saved together or not at all; and + Ongeza kipimo's (CAT-11), add_unit_with_price: one more kipimo with its
+price from today, the same way. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
 `product.manage` on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and
 `price.change` for a buying price.
 
@@ -16,6 +17,7 @@ its price, saved together or not at all. Who may is one rule, 02 §6 (Jack, CAT-
     add it with its vipimo and prices (Bidhaa mpya)  every side it starts on, price.change too
     change it or its tags, archive it, bring back    every side it is sold on
     add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
+    add one with its price (Ongeza kipimo)           every side it is sold on, price.change too
     set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
     type a buying price (cost.view and price.change) every side it is sold on: seeing it and setting prices both
     put it on a new side                             the new side
@@ -175,10 +177,10 @@ def add_product(
 
 @dataclass(frozen=True)
 class NewUnit:
-    """One kipimo a new product comes with, and its price from the shop's today (CAT-4): Pumba's "Mfuko 50 kg", counted
-    "mfuko 1", "mifuko 26", 50 kg in one, at 65,000 retail, 62,000 jumla and a floor of 60,000 (E2). `unit_id` and
-    `price_id`: the client's (ADR-0007), as for every row a person makes. `jumla` None: no jumla price; `floor` None: no
-    bargaining."""
+    """One kipimo a new product comes with (CAT-4), or one added to it later (CAT-11), and its price from the shop's
+    today: Pumba's "Mfuko 50 kg", counted "mfuko 1", "mifuko 26", 50 kg in one, at 65,000 retail, 62,000 jumla and a
+    floor of 60,000 (E2). `unit_id` and `price_id`: the client's (ADR-0007), as for every row a person makes. `jumla`
+    None: no jumla price; `floor` None: no bargaining."""
 
     unit_id: uuid.UUID
     price_id: uuid.UUID
@@ -241,7 +243,7 @@ def add_product_with_units(
         for place, new in enumerate(units):
             # Each service opens its block inside this one, as its own savepoint (apps/core/changes.py): a kipimo
             # refused goes back alone, and the next is still tried, so every kipimo's mistakes are said at once.
-            with _filed_under(errors, place, own_id="id"):
+            with _filed_under(errors, f"units.{place}.", own_id="id"):
                 unit = add_selling_unit(
                     product,
                     unit_id=new.unit_id,
@@ -257,7 +259,7 @@ def add_product_with_units(
             if any(field.startswith(f"units.{place}.") for field in errors):
                 continue
             # The price's own id is the form's price_id: its clash is said there, not beside the kipimo's.
-            with _filed_under(errors, place, own_id="price_id"):
+            with _filed_under(errors, f"units.{place}.", own_id="price_id"):
                 set_price(
                     unit,
                     price_id=new.price_id,
@@ -273,21 +275,78 @@ def add_product_with_units(
     return product
 
 
+def add_unit_with_price(product: Product, new: NewUnit, *, by: StaffMember | None) -> SellingUnit:
+    """+ Ongeza kipimo's one Hifadhi (CAT-11): one more kipimo for a product already sold (add_selling_unit), with its
+    price from the shop's today (set_price), both saved, or neither: a kilo saved without its price would reach the
+    counters with nothing to sell it by. Pumba sold by the bag gets "Kilo" at 700, weighed. It comes after the product's
+    first kipimo, so the counter's first pick stays until someone moves it (make_default_unit). `by`: who adds it, with
+    product.manage and price.change on every side the product is sold on, as the kilo and its price are sold on each;
+    None for the system or the superuser. Refuses what add_selling_unit refuses, each beside its box, and then, once the
+    kipimo is right, what set_price refuses, beside its own; an id another row holds is said beside `id` or `price_id`.
+    Returns the unit as saved."""
+    _check_person_of(product.shop_id, by, "add_unit_with_price")
+    with recording_changes(product.shop_id):
+        # The product's row first, as every action here: the sides both keys are asked on stay its sides until the
+        # commit. Both keys at once, so someone without price.change learns nothing and has saved nothing when refused.
+        # Each service below asks its own key again, as it would called alone.
+        fresh = _lock(product.pk)
+        require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE, Permission.PRICE_CHANGE))
+        # The product's own refusals here, before a kipimo is tried: inside _filed_under, a refusal of no box would be
+        # filed beside the kipimo's name, and the demo's or a stopped product's words would read as the name's fault.
+        _check_seed_product_fixed_on_demo(fresh, by)
+        _check_active(fresh)
+        errors: dict[str, list[ValidationError]] = {}
+        # Each service opens its block inside this one, as its own savepoint (apps/core/changes.py), so a refusal is
+        # filed beside its box, by the same rules as Bidhaa mpya's form (CAT-4), and travels up from here whole.
+        with _filed_under(errors, "", own_id="id"):
+            unit = add_selling_unit(
+                fresh,
+                unit_id=new.unit_id,
+                name=new.name,
+                word_one=new.word_one,
+                word_many=new.word_many,
+                factor=new.factor,
+                is_weighed=new.is_weighed,
+                by=by,
+            )
+        if errors:
+            # The kipimo's own mistakes alone: its price can't be tried without it saved.
+            raise ValidationError(errors)
+        with _filed_under(errors, "", own_id="price_id"):
+            set_price(
+                unit,
+                price_id=new.price_id,
+                retail=new.retail,
+                jumla=new.jumla,
+                floor=new.floor,
+                effective_from=shop_today(fresh.shop),
+                by=by,
+            )
+        if errors:
+            # Raised inside the block, so the kipimo goes back too: never a kilo with no price.
+            raise ValidationError(errors)
+    return unit
+
+
 @contextmanager
-def _filed_under(errors: dict[str, list[ValidationError]], place: int, *, own_id: str) -> Iterator[None]:
-    """Files what one service refuses for the kipimo at `place` (add_product_with_units) under that place, as the route
-    names a list's fields (`units.1.factor`), and lets the next kipimo be tried. `own_id`: the form's name for the
+def _filed_under(errors: dict[str, list[ValidationError]], place: str, *, own_id: str) -> Iterator[None]:
+    """Files what one service refuses for a kipimo under the box it names, behind `place`: in add_product_with_units
+    the kipimo's place in the list, as the route names a list's fields (`units.1.factor`), so the next kipimo is still
+    tried; in add_unit_with_price nothing, as the Sheet holds one kipimo (`factor`). `own_id`: the form's name for the
     saved row's own id, "id" for a kipimo, "price_id" for its price."""
     try:
         yield
     except ValidationError as refused:
         for field, field_errors in refused.update_error_dict({}).items():
-            # A whole row's refusal goes beside the kipimo's name: the one a person can meet there is a name another
-            # kipimo of this product has (selling_unit.name_taken), "Kilo" typed twice. The row's own id is the form's
-            # `own_id`: one this shop's row holds, which full_clean finds, said as the id taken below.
-            box = "name" if field == NON_FIELD_ERRORS else own_id if field == "id" else field
-            refusals = [ID_TAKEN] if field == "id" else field_errors
-            errors.setdefault(f"units.{place}.{box}", []).extend(refusals)
+            # The row's own id is the form's `own_id`: one this shop's row holds, which full_clean finds, said as the
+            # id taken below. A name another kipimo of this product has comes beside `name` already
+            # (SellingUnit.validate_constraints), so a refusal of no box stays one: the kipimo's as a whole in a list
+            # (`units.1`), the whole request's in the Sheet, never a box it isn't about (CAT-11's review).
+            if field == NON_FIELD_ERRORS:
+                key = place.removesuffix(".") or NON_FIELD_ERRORS
+            else:
+                key = f"{place}{own_id if field == 'id' else field}"
+            errors.setdefault(key, []).extend([ID_TAKEN] if field == "id" else field_errors)
     except IntegrityError as clash:
         # An id another shop's row holds, which only the insert finds, as the guard hides that row from full_clean:
         # said as the id taken, beside this kipimo's place, nothing more about whose it is (03 §5.4), never a server
@@ -295,7 +354,7 @@ def _filed_under(errors: dict[str, list[ValidationError]], place: int, *, own_id
         # other clash is a bug, and goes up as it came.
         if not _broke_a_primary_key(clash):
             raise
-        errors.setdefault(f"units.{place}.{own_id}", []).append(ID_TAKEN)
+        errors.setdefault(f"{place}{own_id}", []).append(ID_TAKEN)
 
 
 # The client's id, taken by another row: the route's own code for it (apps/core/api/base.py, CreateOnceMixin).
@@ -419,15 +478,16 @@ def put_on_side(
     there, with product.manage on that side alone, as it changes what that side sells and nothing on the others; None
     for the system or the superuser. Refuses an archived product (product.archived), a side it is on already, even
     switched off (product_side.taken: switch that row on with change_product_side), and a reorder level below 0 or an
-    amount of 0. Returns the new row as saved."""
+    amount of 0, and on the demo the seed's products (demo.products_fixed). Returns the new row as saved."""
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("put_on_side was given a person of another shop.")
     if side.shop_id != product.shop_id:
         raise ShopMismatch("put_on_side was given a side of another shop.")
     with recording_changes(product.shop_id):
         fresh = _lock(product.pk)
-        # Who may first, then the product's state, as in every action here.
+        # Who may first, then the demo's seed and the product's state, as in every action here.
         _require_on(by, side)
+        _check_seed_product_fixed_on_demo(fresh, by)
         _check_active(fresh)
         row = ProductSide(
             id=row_id,
@@ -459,12 +519,14 @@ def change_product_side(
     `version` was read (02 §1): its shelf label, when to buy more, and whether the side sells it. `by`: who changes it,
     with product.manage on that side alone; None for the system or the superuser. Refuses an archived product
     (product.archived), taking it off its last side (product.last_side: archive it instead), a reorder level below 0 or
-    an amount of 0, and a stale version. Returns the row as saved."""
+    an amount of 0, a stale version, and on the demo the seed's products (demo.products_fixed). Returns the row as
+    saved."""
     with recording_changes(row.shop_id):
         # The product's row first, then this one (editing() locks it): the order every action here keeps.
         product = _lock(row.product_id)
         # Who may first, then the product's state. The row's side never changes, so the copy handed in names it.
         _require_on(by, row.side)
+        _check_seed_product_fixed_on_demo(product, by)
         _check_active(product)
         with editing(row, version=version, by=by) as fresh:
             if fresh.sold_here and not sold_here:
@@ -542,16 +604,19 @@ def add_selling_unit(
     product's first unit is its default, the counter's first pick. `by`: who adds it, with product.manage on every side
     the product is sold on, as the bag is sold on each of them; None for the system or the superuser. Refuses an
     archived product (product.archived), and what the table refuses: beside its box, a blank name or word
-    (selling_unit.name_blank, selling_unit.word_blank) and a size of 0 or less (selling_unit.factor_invalid); for the
-    whole row, as a product's taken name is, a name another active unit of the product has (selling_unit.name_taken).
-    The size is kept as written from here on (P1): a new size is a new unit. Returns the unit as saved."""
+    (selling_unit.name_blank, selling_unit.word_blank) and a size of 0 or less (selling_unit.factor_invalid), and
+    beside the name too, a name another active unit of the product has (selling_unit.name_taken, filed there by
+    SellingUnit.validate_constraints, CAT-11).
+    On the demo it refuses the seed's products (demo.products_fixed). The size is kept as written from here on (P1): a
+    new size is a new unit. Returns the unit as saved."""
     # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("add_selling_unit was given a person of another shop.")
     with recording_changes(product.shop_id):
         fresh = _lock(product.pk)
-        # Who may first, then the product's state, as in every action here.
+        # Who may first, then the demo's seed and the product's state, as in every action here.
         require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+        _check_seed_product_fixed_on_demo(fresh, by)
         _check_active(fresh)
         # The first unit is the default: the counter always has a first pick. Read under the product's lock, which every
         # action on a unit holds, so two units added at once can't both find no default.
@@ -595,7 +660,8 @@ def change_selling_unit(
     archive, as for a side switched off (Jack, CAT-1's review: B): the edit history keeps who and when. `by`: who
     changes it, with product.manage on every side the product is sold on; None for the system or the superuser.
     Refuses an archived product (product.archived), archiving the default (selling_unit.default_archived: make another
-    the default first), what add_selling_unit's table refuses, and a stale version. Returns the unit as saved."""
+    the default first), what add_selling_unit's table refuses, a stale version, and on the demo the seed's products
+    (demo.products_fixed). Returns the unit as saved."""
     # T1, first, as in add_selling_unit: a person of another shop is a bug in the calling code, said as one even for a
     # product on no side, where the key's check would answer permission_denied.
     _check_person_of(unit.shop_id, by, "change_selling_unit")
@@ -603,6 +669,7 @@ def change_selling_unit(
         # The product's row first, then this one (editing() locks it): the order every action here keeps.
         product = _lock(unit.product_id)
         require_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,))
+        _check_seed_product_fixed_on_demo(product, by)
         _check_active(product)
         with editing(unit, version=version, by=by) as fresh:
             # The default is the counter's first pick: archived, the counter would have none. Read from the copy under
@@ -632,12 +699,14 @@ def make_default_unit(unit: SellingUnit, *, version: int, by: StaffMember | None
     """Make a unit its product's default, the counter's first pick (CAT-2): most customers buy pumba by the kilo, so the
     kilo comes first. The old default stops being it in the same action, as the table keeps one per product. `by`: who
     does it, with product.manage on every side the product is sold on; None for the system or the superuser. Refuses an
-    archived product (product.archived), an archived unit (selling_unit.archived: bring it back first), and a stale
-    version. The default already: nothing changes. Returns the unit as saved."""
+    archived product (product.archived), an archived unit (selling_unit.archived: bring it back first), a stale
+    version, and on the demo the seed's products (demo.products_fixed). The default already: nothing changes. Returns
+    the unit as saved."""
     _check_person_of(unit.shop_id, by, "make_default_unit")
     with recording_changes(unit.shop_id):
         product = _lock(unit.product_id)
         require_on_every_side(by, product, keys=(Permission.PRODUCT_MANAGE,))
+        _check_seed_product_fixed_on_demo(product, by)
         _check_active(product)
         # Every action on a unit holds its product's lock, so the units read here stay as read until the commit.
         current = SellingUnit.objects.get(pk=unit.pk)
@@ -874,7 +943,8 @@ def _check_seed_product_fixed_on_demo(product: Product, by: StaffMember | None) 
     # passes no `by`, while a visitor's add names Meneja. A product a visitor added can be changed, as trying that is
     # the point. Only for a person acting: the system, which is how the seed works, still may. Asked after who may, so
     # someone without the key learns nothing, not even that the product is the seed's; the same sign and the same rule
-    # as the seed's people (demo.people_fixed, apps/people/services.py).
+    # as the seed's people (demo.people_fixed, apps/people/services.py). A product's vipimo and its sides are part of it
+    # (CAT-11): the five services that change them ask it too.
     if settings.DEMO_SEED and by is not None and product.created_by_id is None:
         raise ValidationError("On the demo, the products the seed made stay as they are.", code="demo.products_fixed")
 

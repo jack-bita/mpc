@@ -9,9 +9,12 @@
 //     Lebo:               Ng'ombe
 //     Bechi na tarehe:    Hapana
 //     Cheti cha daktari:  Hapana
-//   Vipimo na bei za leo
-//     Mfuko 50 kg   TSh 65,000 · jumla 62,000 · chini 60,000
-//     Kilo          TSh 1,400
+//   Vipimo na bei za leo                                        [Ongeza kipimo]
+//     Mfuko 50 kg cha kwanza   TSh 65,000 · jumla 62,000 · chini 60,000   [Badilisha]
+//     Kilo                     TSh 1,400                                 [Badilisha]
+//   Pande                                                         [Weka upande]
+//     Vyakula   Rafu 2 · Agiza ikifika kg 5                       [Badilisha]
+//   [Acha kuuza]
 //
 // At /products/view/?id=…, as the app has no [id] pages (ADR-0016): the page around it reads the id from the address.
 // Opened by Bidhaa mpya's Hifadhi, it shows the line that form left, "Pumba ya mahindi imeongezwa." (page-news.ts), above
@@ -22,6 +25,13 @@
 // it sees only the person's own sides). Acha kuuza, at the page's foot, and Rudisha, under Haiuzwi tena at its top
 // once it is stopped, each ask why in a Sheet, and the page stays, with the line that says what happened
 // (product-status.tsx; Jack: A).
+// Ongeza kipimo, on Vipimo's heading row, adds a kipimo with its price from today in a Sheet, and each kipimo's own
+// Badilisha changes its words, makes it the counter's first pick, or stops it; a stopped one shows under Vilivyoachwa,
+// its Badilisha bringing it back (unit-sheets.tsx, CAT-11).
+// Pande lists the product's row on each side the person sees, its shelf and when to buy more, switched off ones as
+// Haiuzwi hapa; Weka upande puts it on one more side, and each side's Badilisha changes its row (side-sheets.tsx);
+// an Ondoa that takes it off the last side the person sees moves them to Bidhaa, with its line (CAT-11's review).
+// Every Sheet's done line shows in one place, the page's line (news-line.tsx).
 // Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
 //
 // An office screen: it asks the server through the store of server answers (rule 5). The server keeps it to the sides
@@ -30,20 +40,21 @@
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiErrorAlert } from "@/components/api-error-alert";
-import { Alert, AlertDescription } from "@/components/design/alert";
 import { ButtonLink } from "@/components/design/button";
 import { Card, CardContent } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
 import { CardHeading } from "@/features/workers/card-heading";
 import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
-import { formatAmount, formatMoney } from "@/lib/format";
+import { formatAmount, formatMoney, formatQuantity } from "@/lib/format";
 
+import { Arrived, useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
+import { type SideRow, useSideSheets } from "./side-sheets";
 import { useProductStatus } from "./product-status";
 import {
   editProductPage,
@@ -52,6 +63,7 @@ import {
   type UnitCode,
   useProduct,
 } from "./products";
+import { type Unit, useUnitSheets } from "./unit-sheets";
 
 export function ProductScreen({ id }: { id: string | null }) {
   const t = useTranslations("products");
@@ -106,8 +118,8 @@ export function ProductScreen({ id }: { id: string | null }) {
   );
 }
 
-/** The page once the product is read: a part of its own, as Acha kuuza and Rudisha keep what they show in state of
- * their own (useProductStatus), which needs the product. */
+/** The page once the product is read: a part of its own, as its Sheets keep what they show in state of their own
+ * (useProductStatus, useUnitSheets), which needs the product. */
 function Loaded({
   product,
   news,
@@ -117,33 +129,32 @@ function Loaded({
   news: string | null;
   timezone: string;
 }) {
-  const status = useProductStatus(product, timezone);
+  const line = useNewsLine();
+  const status = useProductStatus(product, timezone, line);
+  const units = useUnitSheets(product, line);
+  const sides = useSideSheets(product, line);
   return (
     <>
       {news ? <Arrived sentence={news} /> : null}
-      {status.newsLine}
+      {line.element}
       {status.stopped}
       <Details product={product} />
-      <Units product={product} />
+      <Units product={product} changeButton={units.changeButton}>
+        {units.addButton}
+      </Units>
+      <Sides product={product} changeButton={sides.changeButton}>
+        {sides.putButton}
+      </Sides>
       {status.stopButton}
       {status.sheet}
+      {units.sheet}
+      {sides.sheet}
     </>
   );
 }
 
 /** "Pumba ya mahindi imeongezwa.": on the page from its first draw, with the keyboard on it, so a screen reader says
  * it, as a status line that comes with its words in it may go unsaid (offline-banner.tsx). */
-function Arrived({ sentence }: { sentence: string }) {
-  const line = useRef<HTMLDivElement>(null);
-  useEffect(() => line.current?.focus(), []);
-  return (
-    <div ref={line} tabIndex={-1} className="outline-none">
-      <Alert kind="info">
-        <AlertDescription>{sentence}</AlertDescription>
-      </Alert>
-    </div>
-  );
-}
 
 /** Taarifa zake: what the product is, as label and value pairs, which a screen reader reads as pairs; and Badilisha. */
 function Details({ product }: { product: Product }) {
@@ -194,21 +205,45 @@ function Details({ product }: { product: Product }) {
   );
 }
 
-/** Vipimo na bei za leo: each way it is sold, the counter's first pick first, with today's three prices. */
-function Units({ product }: { product: Product }) {
+/** Vipimo na bei za leo: each way it is sold, the counter's first pick first and marked so, with today's three prices
+ * and its Badilisha; Ongeza kipimo on its heading's row (`children`); then the stopped ones, Vilivyoachwa (CAT-11). */
+function Units({
+  product,
+  changeButton,
+  children,
+}: {
+  product: Product;
+  /** A kipimo's Badilisha, or nothing for someone who may not (useUnitSheets). */
+  changeButton: (unit: Unit) => ReactNode;
+  children: ReactNode;
+}) {
   const t = useTranslations("products");
   const titleId = useId();
   return (
     <Card>
       <CardContent>
         <section aria-labelledby={titleId} className="grid gap-4">
-          <CardHeading id={titleId} title={t("page.units")} />
+          <CardHeading id={titleId} title={t("page.units")}>
+            {children}
+          </CardHeading>
           {/* A list, so a screen reader says how many there are. role="list" written out, as on Bidhaa: Safari with
               VoiceOver stops calling a <ul> a list once its bullets are styled away. */}
           <ul role="list" className="grid gap-3">
             {product.units.map((unit) => (
-              <li key={unit.id} className="grid gap-1 sm:grid-cols-[12rem_1fr]">
-                <span className="font-semibold">{unit.name}</span>
+              <li
+                key={unit.id}
+                className="grid items-center gap-1 sm:grid-cols-[12rem_1fr_auto]"
+              >
+                <span className="font-semibold">
+                  {unit.name}
+                  {unit.is_default ? " " : null}
+                  {unit.is_default ? (
+                    // The counter's first pick, said in words, not by a star alone.
+                    <span className="ms-2 font-normal text-muted-foreground">
+                      {t("unitSheet.firstMark")}
+                    </span>
+                  ) : null}
+                </span>
                 <span>
                   {unit.retail === null ? (
                     // A unit with no price today, as one priced from a later day (CAT-5): the counter can't sell it.
@@ -223,6 +258,83 @@ function Units({ product }: { product: Product }) {
                     />
                   )}
                 </span>
+                <span>{changeButton(unit)}</span>
+              </li>
+            ))}
+          </ul>
+          {product.stopped_units.length === 0 ? null : (
+            // Vilivyoachwa: stopped, off every counter, kept (rule 7); each Badilisha brings it back.
+            <div className="grid gap-2">
+              <h3 className="text-muted-foreground">
+                {t("unitSheet.stoppedTitle")}
+              </h3>
+              <ul role="list" className="grid gap-3">
+                {product.stopped_units.map((unit) => (
+                  <li
+                    key={unit.id}
+                    className="grid items-center gap-1 sm:grid-cols-[1fr_auto]"
+                  >
+                    <span>{unit.name}</span>
+                    <span>{changeButton(unit)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Pande: the product's row on each side the person sees, in the sides' letters' order: its shelf and when to buy more,
+ * or Haiuzwi hapa once switched off; each with its Badilisha; Weka upande on the heading's row (`children`, CAT-11). */
+function Sides({
+  product,
+  changeButton,
+  children,
+}: {
+  product: Product;
+  /** A side's Badilisha, or nothing for someone without the key there (useSideSheets). */
+  changeButton: (row: SideRow) => ReactNode;
+  children: ReactNode;
+}) {
+  const t = useTranslations("products");
+  const titleId = useId();
+  const unit = t(`units.${product.base_unit as UnitCode}`);
+  /** "Rafu 2 · Agiza ikifika kg 5", or what the row says instead. */
+  function about(row: SideRow): string {
+    if (!row.sold_here) return t("sideSheet.off");
+    const parts = [
+      row.shelf_label === "" ? t("sideSheet.noShelf") : row.shelf_label,
+    ];
+    if (row.reorder_level !== null)
+      parts.push(
+        t("sideSheet.levelLine", {
+          unit,
+          level: formatQuantity(new Decimal(row.reorder_level)),
+        }),
+      );
+    return parts.join(" · ");
+  }
+  return (
+    <Card>
+      <CardContent>
+        <section aria-labelledby={titleId} className="grid gap-4">
+          <CardHeading id={titleId} title={t("sideSheet.title")}>
+            {children}
+          </CardHeading>
+          <ul role="list" className="grid gap-3">
+            {product.side_rows.map((row) => (
+              <li
+                key={row.id}
+                className="grid items-center gap-1 sm:grid-cols-[12rem_1fr_auto]"
+              >
+                <span className="font-semibold">{row.side_name}</span>
+                <span className={row.sold_here ? "" : "text-muted-foreground"}>
+                  {about(row)}
+                </span>
+                <span>{changeButton(row)}</span>
               </li>
             ))}
           </ul>

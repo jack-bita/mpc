@@ -20,6 +20,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from pytest_django import Settings
 
 from apps.catalog.models import Product, SellingUnit, SellingUnitStatus
 from apps.catalog.selectors import tags_of
@@ -433,3 +434,45 @@ def test_unit_saves_recorded_for_the_laptops(shop_a: Shop, side_a: Side, manager
         (bag.pk, ChangeOp.UPSERT),
         (kilo.pk, ChangeOp.UPSERT),
     ]
+
+
+def test_on_the_demo_the_seeds_vipimo_stay_as_made(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # CAT-11 (demo.products_fixed, Jack, CAT-9: A): a visitor, Meneja on every side, who added a kipimo to the seed's
+    # Pumba, renamed its bag or moved its first pick would spoil it for every other visitor until the morning's seed.
+    # The seed's products have no adder (by=None); each refusal leaves the units as they were.
+    settings.DEMO_SEED = True
+    pumba = _product(shop_a, side_a)
+    bag = _add(pumba, None)
+    kilo = _kilo(pumba, None)
+
+    acts: list[Callable[[], SellingUnit]] = [
+        lambda: _add(pumba, manager, name="Ndoo 20 kg", factor="20"),
+        lambda: _change(bag, manager, name="xxx"),
+        lambda: _make_default(kilo, manager),
+    ]
+    for act in acts:
+        with pytest.raises(ValidationError) as refused:
+            act()
+        assert _code(refused) == {"demo.products_fixed"}
+
+    with shop_context(shop_a):
+        assert SellingUnit.objects.filter(product=pumba).count() == 2
+        assert (_fresh(bag).version, _fresh(bag).is_default, _fresh(kilo).version) == (1, True, 1)
+
+
+def test_a_visitors_own_products_vipimo_change_on_the_demo(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # A product a visitor added names Meneja as its adder: trying its vipimo is the point of the demo.
+    settings.DEMO_SEED = True
+    with shop_context(shop_a):
+        own = add_product(
+            shop_a, product_id=uuid.uuid7(), name=PUMBA, base_unit="kg", sides=[StartingSide(side_a)], by=manager
+        )
+    bag = _add(own, manager)
+    kilo = _kilo(own, manager)
+
+    assert _change(bag, manager, name="Mfuko mkubwa").name == "Mfuko mkubwa"
+    assert _make_default(kilo, manager).is_default

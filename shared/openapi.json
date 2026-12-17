@@ -568,6 +568,110 @@
                 }
             }
         },
+        "/api/v1/catalog/product-sides/": {
+            "post": {
+                "operationId": "catalog_product_sides_create",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewProductSideRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/product-sides/{id}/": {
+            "patch": {
+                "operationId": "catalog_product_sides_partial_update",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product side.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangedProductSideRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/catalog/products/": {
             "get": {
                 "operationId": "catalog_products_list",
@@ -955,6 +1059,168 @@
                                     "items": {
                                         "$ref": "#/components/schemas/Tag"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/units/": {
+            "post": {
+                "operationId": "catalog_units_create",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddedUnitRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/units/{id}/": {
+            "patch": {
+                "operationId": "catalog_units_partial_update",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this selling unit.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangedUnitRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/units/{id}/make-default/": {
+            "post": {
+                "operationId": "catalog_units_make_default_create",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this selling unit.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VersionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
                                 }
                             }
                         },
@@ -4407,6 +4673,79 @@
                     "time"
                 ]
             },
+            "AddedUnitRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The kipimo's new id, made by the app (ADR-0007)."
+                    },
+                    "price_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Its first price's new id, made by the app."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The counter's label: Mfuko 50 kg."
+                    },
+                    "word_one": {
+                        "type": "string",
+                        "description": "Its word for one: \"mfuko\"."
+                    },
+                    "word_many": {
+                        "type": "string",
+                        "description": "Its word for many: \"mifuko\"."
+                    },
+                    "factor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "description": "Base units in one: 50 kg in a bag."
+                    },
+                    "is_weighed": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Sold by the scale: a kilo."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "description": "Its retail price from today."
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Its jumla price from today; none: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Its lowest price from today; none: no bargaining."
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The product the kipimo is for."
+                    }
+                },
+                "required": [
+                    "factor",
+                    "id",
+                    "name",
+                    "price_id",
+                    "product",
+                    "retail",
+                    "word_many",
+                    "word_one"
+                ]
+            },
             "AdvanceAnswer": {
                 "type": "object",
                 "properties": {
@@ -5044,6 +5383,94 @@
                     "tracks_batches",
                     "version"
                 ]
+            },
+            "ChangedProductSideRequest": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "description": "The version the Sheet opened on (02 §1)."
+                    },
+                    "sold_here": {
+                        "type": "boolean",
+                        "description": "False: switched off, haiuzwi hapa."
+                    },
+                    "shelf_label": {
+                        "type": "string",
+                        "description": "Where it sits: \"Rafu 2\".",
+                        "maxLength": 20
+                    },
+                    "reorder_level": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "Buy more once stock is down to this; none: no reminder."
+                    },
+                    "reorder_qty": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "How much to buy then; none: not said."
+                    }
+                },
+                "required": [
+                    "reorder_level",
+                    "reorder_qty",
+                    "shelf_label",
+                    "sold_here",
+                    "version"
+                ]
+            },
+            "ChangedUnitRequest": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "description": "The version the Sheet opened on (02 §1)."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The counter's label: Mfuko 50 kg."
+                    },
+                    "word_one": {
+                        "type": "string",
+                        "description": "Its word for one: \"mfuko\"."
+                    },
+                    "word_many": {
+                        "type": "string",
+                        "description": "Its word for many: \"mifuko\"."
+                    },
+                    "is_weighed": {
+                        "type": "boolean",
+                        "description": "Sold by the scale: a kilo."
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChangedUnitStatusEnum"
+                            }
+                        ],
+                        "description": "active, or archived: stopped.\n\n* `active` - Active\n* `archived` - Archived"
+                    }
+                },
+                "required": [
+                    "is_weighed",
+                    "name",
+                    "status",
+                    "version",
+                    "word_many",
+                    "word_one"
+                ]
+            },
+            "ChangedUnitStatusEnum": {
+                "enum": [
+                    "active",
+                    "archived"
+                ],
+                "type": "string",
+                "description": "* `active` - Active\n* `archived` - Archived"
             },
             "ChoiceEnum": {
                 "enum": [
@@ -6739,6 +7166,52 @@
                     "units"
                 ]
             },
+            "NewProductSideRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The row's new id, made by the app (ADR-0007)."
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The product to put on the side."
+                    },
+                    "side": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The side to put it on."
+                    },
+                    "shelf_label": {
+                        "type": "string",
+                        "description": "Where it sits: \"Rafu 4\".",
+                        "maxLength": 20
+                    },
+                    "reorder_level": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "Buy more once stock is down to this; none: no reminder."
+                    },
+                    "reorder_qty": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "How much to buy then; none: not said."
+                    }
+                },
+                "required": [
+                    "id",
+                    "product",
+                    "reorder_level",
+                    "shelf_label",
+                    "side"
+                ]
+            },
             "NewUnitRequest": {
                 "type": "object",
                 "properties": {
@@ -8189,9 +8662,34 @@
                         },
                         "description": "Its active kipimo, the default first."
                     },
+                    "stopped_units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UnitToday"
+                        },
+                        "description": "Its stopped kipimo, in the order they were added."
+                    },
+                    "side_rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SideRow"
+                        },
+                        "description": "Its row on each side the person sees, switched off too."
+                    },
+                    "sides_to_put_on": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SideSeen"
+                        },
+                        "description": "The sides it has no row on where the person holds product.manage."
+                    },
                     "may_change": {
                         "type": "boolean",
                         "description": "Whether the person may change, stop or bring it back: product.manage on every side it is sold on."
+                    },
+                    "may_add_unit": {
+                        "type": "boolean",
+                        "description": "Whether the person may add a kipimo with its price: product.manage and price.change on every side."
                     },
                     "base_unit_fixed": {
                         "type": "boolean",
@@ -8213,14 +8711,18 @@
                     "base_unit",
                     "base_unit_fixed",
                     "id",
+                    "may_add_unit",
                     "may_change",
                     "name",
                     "other_names",
                     "prescription_only",
+                    "side_rows",
                     "sides",
+                    "sides_to_put_on",
                     "status",
                     "stopped_at",
                     "stopped_reason",
+                    "stopped_units",
                     "tags",
                     "tracks_batches",
                     "units",
@@ -9279,6 +9781,63 @@
                     "sale_flow"
                 ]
             },
+            "SideRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "description": "What its Sheet sends back (02 §1)."
+                    },
+                    "side_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "side_name": {
+                        "type": "string"
+                    },
+                    "sold_here": {
+                        "type": "boolean",
+                        "description": "False: switched off, haiuzwi hapa."
+                    },
+                    "shelf_label": {
+                        "type": "string",
+                        "description": "Where it sits: \"Rafu 2\"."
+                    },
+                    "reorder_level": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "Buy more once stock is down to this; none: no reminder."
+                    },
+                    "reorder_qty": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "How much to buy then; none: not said."
+                    },
+                    "may_change": {
+                        "type": "boolean",
+                        "description": "Whether the person holds product.manage on this side."
+                    }
+                },
+                "required": [
+                    "id",
+                    "may_change",
+                    "reorder_level",
+                    "reorder_qty",
+                    "shelf_label",
+                    "side_id",
+                    "side_name",
+                    "sold_here",
+                    "version"
+                ]
+            },
             "SideSeen": {
                 "type": "object",
                 "properties": {
@@ -9925,6 +10484,10 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "version": {
+                        "type": "integer",
+                        "description": "What its Sheet sends back (02 §1)."
+                    },
                     "name": {
                         "type": "string",
                         "description": "The counter's label: \"Mfuko 50 kg\"."
@@ -9982,8 +10545,21 @@
                     "jumla",
                     "name",
                     "retail",
+                    "version",
                     "word_many",
                     "word_one"
+                ]
+            },
+            "VersionRequest": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "description": "The version the Sheet opened on (02 §1)."
+                    }
+                },
+                "required": [
+                    "version"
                 ]
             },
             "VoidAdvanceRequest": {

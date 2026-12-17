@@ -13,7 +13,12 @@
 // server: change_product by the version, archive_product and bring_back_product with why, the stopped list, and the
 // demo's sign, which the browser tests run with (compose.e2e.yml).
 //
-// The add runs after the search, and the change after the add, in this file, so the seed's list is what the search
+// And the vipimo and the sides (CAT-11): on Mtama mwekundu safi, Meneja adds Nusu kilo with its price in one Sheet,
+// makes it the counter's first pick, and puts the product on Dawa with its shelf; and the seed's Pumba ya mahindi
+// refuses Weka upande, as the demo keeps the seed's sides as made. Through the real server: add_unit_with_price,
+// make_default_unit by the version, put_on_side, both routes' answers (the page), and the demo's sign.
+//
+// The add runs after the search, the change after the add, and the vipimo after the change, in this file, so the seed's list is what the search
 // sees; the tests share one database (the-shop.ts), and no other file reads the products. Its name keeps clear of
 // both searches: nothing in "Mtama mwekundu" holds "kupe", nor comes close to "pmba", and it sorts after the list's
 // first box.
@@ -342,6 +347,165 @@ test("Meneja renames Mtama mwekundu, stops selling it, and brings it back; the s
       .fill("Najaribu");
     await sheet
       .getByRole("button", { name: PRODUCTS.stop.button, exact: true })
+      .click();
+    await expect(sheet.getByText(sw.errors.demo.products_fixed)).toBeVisible();
+  });
+});
+
+// Needs Mtama mwekundu safi, which the two tests above make and rename: it runs after them, in this file's order
+// (workers: 1, playwright.config.ts), as the one above runs after the add; alone, with --grep, it finds no Mtama.
+test("Meneja adds Nusu kilo to Mtama, makes it first, and puts Mtama on Dawa; the seed's Pumba stays", async ({
+  managersPhone,
+}) => {
+  const phone = await managersPhone.newPage();
+  const sheet = phone.getByRole("dialog");
+  const form = PRODUCTS.form;
+  const units = phone
+    .getByRole("region", { name: PRODUCTS.page.units })
+    .getByRole("listitem");
+  const sides = phone
+    .getByRole("region", { name: PRODUCTS.sideSheet.title })
+    .getByRole("listitem");
+
+  await test.step("Meneja logs in on the phone and opens Mtama mwekundu safi from Bidhaa", async () => {
+    await phone.goto("/login/");
+    await phone.getByLabel(sw.login.password.name).fill(MANAGER_EMAIL);
+    await phone
+      .getByLabel(sw.login.password.password, { exact: true })
+      .fill(MANAGER_PASSWORD);
+    await phone
+      .getByRole("button", { name: sw.login.password.send, exact: true })
+      .click();
+    await phone
+      .getByRole("link", { name: PRODUCTS.title, exact: true })
+      .click();
+    await phone.getByRole("searchbox", { name: PRODUCTS.search }).fill("mtama");
+    await phone
+      .getByRole("link", { name: "Mtama mwekundu safi", exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", { name: "Mtama mwekundu safi", level: 1 }),
+    ).toBeVisible();
+  });
+
+  await test.step("Ongeza kipimo adds Nusu kilo at 700 in one Hifadhi, and the page stays", async () => {
+    await phone
+      .getByRole("button", { name: PRODUCTS.unitSheet.add.button, exact: true })
+      .click();
+    await sheet.getByLabel(form.unit.name, { exact: true }).fill("Nusu kilo");
+    await sheet
+      .getByLabel(form.unit.wordOne, { exact: true })
+      .fill("nusu kilo");
+    await sheet
+      .getByLabel(form.unit.wordMany, { exact: true })
+      .fill("nusu kilo");
+    await sheet
+      .getByLabel(words(form.unit.factor, { unit: PRODUCTS.units.kg }), {
+        exact: true,
+      })
+      .fill("0.5");
+    await sheet.getByText(form.unit.weighed, { exact: true }).click();
+    await sheet.getByLabel(form.unit.retail, { exact: true }).fill("700");
+    await sheet
+      .getByRole("button", { name: PRODUCTS.unitSheet.add.button, exact: true })
+      .click();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.unitSheet.add.done, {
+          unit: "Nusu kilo",
+          name: "Mtama mwekundu safi",
+        }),
+      ),
+    ).toBeVisible();
+    await expect(units).toHaveCount(3);
+    await expect(units.filter({ hasText: "Nusu kilo" })).toContainText(
+      /TSh\s700/,
+    );
+  });
+
+  await test.step("its Badilisha makes Nusu kilo the counter's first pick", async () => {
+    await phone
+      .getByRole("button", {
+        name: words(PRODUCTS.unitSheet.change.buttonFor, { unit: "Nusu kilo" }),
+      })
+      .click();
+    await sheet
+      .getByRole("button", {
+        name: PRODUCTS.unitSheet.change.firstButton,
+        exact: true,
+      })
+      .click();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.unitSheet.change.first, { unit: "Nusu kilo" }),
+      ),
+    ).toBeVisible();
+    // The first pick leads the list, with its mark.
+    await expect(units.nth(0)).toContainText("Nusu kilo");
+    await expect(units.nth(0)).toContainText(PRODUCTS.unitSheet.firstMark);
+  });
+
+  await test.step("Weka upande puts it on Dawa, on Rafu 4, to buy more at 10 kg", async () => {
+    await phone
+      .getByRole("button", { name: PRODUCTS.sideSheet.put.button, exact: true })
+      .click();
+    // Dawa: the one side offered, picked already; tapped all the same, as a person would.
+    await sheet
+      .getByRole("radiogroup", { name: PRODUCTS.sideSheet.side })
+      .getByText("Dawa", { exact: true })
+      .click();
+    await sheet
+      .getByLabel(PRODUCTS.sideSheet.shelf, { exact: true })
+      .fill("Rafu 4");
+    await sheet
+      .getByLabel(
+        words(PRODUCTS.sideSheet.level, { unit: PRODUCTS.units.kg }),
+        {
+          exact: true,
+        },
+      )
+      .fill("10");
+    await sheet
+      .getByRole("button", { name: PRODUCTS.sideSheet.put.button, exact: true })
+      .click();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.sideSheet.put.done, {
+          name: "Mtama mwekundu safi",
+          side: "Dawa",
+        }),
+      ),
+    ).toBeVisible();
+    const dawa = sides.filter({ hasText: "Dawa" });
+    await expect(dawa).toContainText("Rafu 4");
+    await expect(dawa).toContainText(
+      words(PRODUCTS.sideSheet.levelLine, {
+        unit: PRODUCTS.units.kg,
+        level: "10",
+      }),
+    );
+    // On both sides now: nowhere left to put it.
+    await expect(
+      phone.getByRole("button", {
+        name: PRODUCTS.sideSheet.put.button,
+        exact: true,
+      }),
+    ).toHaveCount(0);
+  });
+
+  await test.step("the seed's Pumba ya mahindi refuses Weka upande on the demo", async () => {
+    await phone.goto("/products/");
+    await phone
+      .getByRole("searchbox", { name: PRODUCTS.search })
+      .fill("pumba ya mahindi");
+    await phone
+      .getByRole("link", { name: "Pumba ya mahindi", exact: true })
+      .click();
+    await phone
+      .getByRole("button", { name: PRODUCTS.sideSheet.put.button, exact: true })
+      .click();
+    await sheet
+      .getByRole("button", { name: PRODUCTS.sideSheet.put.button, exact: true })
       .click();
     await expect(sheet.getByText(sw.errors.demo.products_fixed)).toBeVisible();
   });

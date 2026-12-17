@@ -4,7 +4,10 @@ Thin: they describe fields and check their shape. The products are found and rea
 (apps/catalog/selectors.py). The list takes a search (ProductsQuery) and answers a box per product
 (ProductLineSerializer). The shop's tags, a box each to tick on Bidhaa mpya's form (TagSerializer, CAT-4). One
 product as its own page shows it (ProductSerializer, CAT-4), and Bidhaa mpya's form as it is sent
-(NewProductSerializer, each kipimo a NewUnitSerializer, CAT-4).
+(NewProductSerializer, each kipimo a NewUnitSerializer, CAT-4). The page's Sheets (CAT-11): each side's row on it
+(SideRowSerializer); + Ongeza kipimo (AddedUnitSerializer, a product found by ProductField), a kipimo's Badilisha
+(ChangedUnitSerializer) and Fanya cha kwanza (VersionSerializer); + Weka upande (NewProductSideSerializer) and a
+side's Badilisha (ChangedProductSideSerializer).
 """
 
 from typing import Any
@@ -13,7 +16,8 @@ from django.db.models import QuerySet
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.catalog.models import Tag, UnitCode
+from apps.catalog.models import Product, SellingUnitStatus, Tag, UnitCode
+from apps.catalog.selectors import products_sold_on
 from apps.shops.api.fields import SideField
 
 
@@ -63,9 +67,10 @@ class SideSeenSerializer(serializers.Serializer[Any]):
 
 
 class UnitTodaySerializer(serializers.Serializer[Any]):
-    # One active kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
+    # One kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
     # (ADR-0024): the size with three decimals, as a quantity is kept, the money whole shillings (CAT-2).
     id = serializers.UUIDField()
+    version = serializers.IntegerField(help_text="What its Sheet sends back (02 §1).")
     name = serializers.CharField(help_text='The counter\'s label: "Mfuko 50 kg".')
     word_one = serializers.CharField(help_text='Its word for one: "mfuko".')
     word_many = serializers.CharField(help_text='Its word for many: "mifuko".')
@@ -83,6 +88,26 @@ class UnitTodaySerializer(serializers.Serializer[Any]):
     )
 
 
+class SideRowSerializer(serializers.Serializer[Any]):
+    # The product's row on one side the person sees (SideRow, CAT-11), switched off too. Its amounts as strings.
+    id = serializers.UUIDField()
+    version = serializers.IntegerField(help_text="What its Sheet sends back (02 §1).")
+    side_id = serializers.UUIDField()
+    side_name = serializers.CharField()
+    sold_here = serializers.BooleanField(help_text="False: switched off, haiuzwi hapa.")
+    shelf_label = serializers.CharField(allow_blank=True, help_text='Where it sits: "Rafu 2".')
+    reorder_level = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        allow_null=True,
+        help_text="Buy more once stock is down to this; none: no reminder.",
+    )
+    reorder_qty = serializers.DecimalField(
+        max_digits=14, decimal_places=3, allow_null=True, help_text="How much to buy then; none: not said."
+    )
+    may_change = serializers.BooleanField(help_text="Whether the person holds product.manage on this side.")
+
+
 class ProductSerializer(serializers.Serializer[Any]):
     # One product as its own page shows it (ProductInFull, CAT-4). Never a buying price (02 §17).
     id = serializers.UUIDField()
@@ -96,8 +121,16 @@ class ProductSerializer(serializers.Serializer[Any]):
     sides = SideSeenSerializer(many=True, help_text="The sides it is sold on that the person sees.")
     tags = TagSerializer(many=True)
     units = UnitTodaySerializer(many=True, help_text="Its active kipimo, the default first.")
+    stopped_units = UnitTodaySerializer(many=True, help_text="Its stopped kipimo, in the order they were added.")
+    side_rows = SideRowSerializer(many=True, help_text="Its row on each side the person sees, switched off too.")
+    sides_to_put_on = SideSeenSerializer(
+        many=True, help_text="The sides it has no row on where the person holds product.manage."
+    )
     may_change = serializers.BooleanField(
         help_text="Whether the person may change, stop or bring it back: product.manage on every side it is sold on."
+    )
+    may_add_unit = serializers.BooleanField(
+        help_text="Whether the person may add a kipimo with its price: product.manage and price.change on every side."
     )
     base_unit_fixed = serializers.BooleanField(help_text="Whether its base unit is kept, as a kipimo counts in it.")
     stopped_at = serializers.DateTimeField(allow_null=True, help_text="When it stopped being sold; null while sold.")
@@ -147,6 +180,84 @@ class NewUnitSerializer(serializers.Serializer[Any]):
         default=None,
         help_text="Its lowest price from today; none: no bargaining.",
     )
+
+
+@extend_schema_field(serializers.UUIDField())
+class ProductField(serializers.PrimaryKeyRelatedField[Product]):
+    # A product, sent by its id: one of the visit's shop sold on a side the person sees, as the route's own reads keep
+    # to (ProductViewSet.base_rows). Any other id is "not found" (does_not_exist), another shop's and a hidden one
+    # alike, so the answer never tells that it exists (03 §5.4). Whether the person may act on it is the service's.
+    def get_queryset(self) -> QuerySet[Product]:
+        # Read on each visit, inside the visit's open shop, through the guard, as SideField's.
+        view = self.context["view"]
+        return products_sold_on(Product.objects.all(), view.visible_sides(view.request))
+
+
+class AddedUnitSerializer(NewUnitSerializer):
+    # + Ongeza kipimo's one Hifadhi (CAT-11): the kipimo and its price from today, as one of Bidhaa mpya's, and the
+    # product it is for. The ids are the app's (ADR-0007), so a Sheet sent twice makes one kipimo (CreateOnceMixin).
+    product = ProductField(help_text="The product the kipimo is for.")
+
+
+class ChangedUnitSerializer(serializers.Serializer[Any]):
+    # A kipimo's Badilisha (CAT-11): every field its Sheet holds, as it now reads, and the version it opened on (02 §1),
+    # a stale one refused 409. No size: it is kept as first written (P1), a wrong one is a new kipimo. No barcode
+    # (scanning is Later: the route keeps it). `status` archived is Acha kipimo hiki, active again Rudisha. Blank words
+    # and a taken name are the service's to refuse, with the catalog's codes beside each box.
+    version = serializers.IntegerField(help_text="The version the Sheet opened on (02 §1).")
+    name = serializers.CharField(allow_blank=True, help_text="The counter's label: Mfuko 50 kg.")
+    word_one = serializers.CharField(allow_blank=True, help_text='Its word for one: "mfuko".')
+    word_many = serializers.CharField(allow_blank=True, help_text='Its word for many: "mifuko".')
+    is_weighed = serializers.BooleanField(help_text="Sold by the scale: a kilo.")
+    status = serializers.ChoiceField(choices=SellingUnitStatus.choices, help_text="active, or archived: stopped.")
+
+
+class NewProductSideSerializer(serializers.Serializer[Any]):
+    # + Weka upande's one Hifadhi (CAT-11): the product on one more side, its shelf and when to buy more. The row's id
+    # is the app's (ADR-0007), so a Sheet sent twice makes one row (CreateOnceMixin). The side is one the person sees
+    # (SideField), the product one sold on a side they see (ProductField); the key on the side is the route's to ask.
+    id = serializers.UUIDField(help_text="The row's new id, made by the app (ADR-0007).")
+    product = ProductField(help_text="The product to put on the side.")
+    side = SideField(help_text="The side to put it on.")
+    shelf_label = serializers.CharField(allow_blank=True, max_length=20, help_text='Where it sits: "Rafu 4".')
+    reorder_level = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        allow_null=True,
+        help_text="Buy more once stock is down to this; none: no reminder.",
+    )
+    reorder_qty = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="How much to buy then; none: not said.",
+    )
+
+
+class ChangedProductSideSerializer(serializers.Serializer[Any]):
+    # A side's Badilisha (CAT-11): every field of the row, as it now reads, and the version its Sheet opened on (02 §1),
+    # a stale one refused 409. `sold_here` false is Ondoa upande huu, true again Rudisha upande huu. The reorder amount,
+    # which the Sheet doesn't show, comes back as the page gave it. A level below 0 and the last side switched off are
+    # the service's to refuse, beside their boxes.
+    version = serializers.IntegerField(help_text="The version the Sheet opened on (02 §1).")
+    sold_here = serializers.BooleanField(help_text="False: switched off, haiuzwi hapa.")
+    shelf_label = serializers.CharField(allow_blank=True, max_length=20, help_text='Where it sits: "Rafu 2".')
+    reorder_level = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        allow_null=True,
+        help_text="Buy more once stock is down to this; none: no reminder.",
+    )
+    reorder_qty = serializers.DecimalField(
+        max_digits=14, decimal_places=3, allow_null=True, help_text="How much to buy then; none: not said."
+    )
+
+
+class VersionSerializer(serializers.Serializer[Any]):
+    # What Fanya cha kwanza sends (CAT-11): only the version its Sheet opened on (02 §1), a stale one refused 409.
+    version = serializers.IntegerField(help_text="The version the Sheet opened on (02 §1).")
 
 
 class ChangedProductSerializer(serializers.Serializer[Any]):

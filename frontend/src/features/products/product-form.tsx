@@ -70,8 +70,9 @@ type NewProduct = components["schemas"]["NewProductRequest"];
 const TAG_GROUPS = ["animal", "use", "brand", "type"] as const;
 type TagGroup = (typeof TAG_GROUPS)[number];
 
-/** One kipimo as it is typed: text in every box, read only as the form is sent. `key` names it on the screen alone. */
-type UnitDraft = {
+/** One kipimo as it is typed: text in every box, read only as the form is sent. `key` names it on the screen alone.
+ * + Ongeza kipimo's Sheet types one the same way (CAT-11, unit-sheets.tsx). */
+export type UnitDraft = {
   key: string;
   name: string;
   wordOne: string;
@@ -83,7 +84,7 @@ type UnitDraft = {
   floor: string;
 };
 
-function emptyUnit(): UnitDraft {
+export function emptyUnit(): UnitDraft {
   return {
     key: newId(),
     name: "",
@@ -100,7 +101,7 @@ function emptyUnit(): UnitDraft {
 /** The boxes of a kipimo that say their own mistake, by the names the server gives them (`units.1.factor`). Not
  * is_weighed: its tick has no line for one, so the server's word on it shows above Hifadhi (aboutTheChange), never
  * nowhere (CAT-4's review). */
-const UNIT_BOXES = [
+export const UNIT_BOXES = [
   "name",
   "word_one",
   "word_many",
@@ -141,7 +142,59 @@ export function otherNamesOf(typed: string): string[] {
 }
 
 /** The form's own checks, by the server's names for the boxes, as the codes the server would send. */
-type Checks = Record<string, string>;
+export type Checks = Record<string, string>;
+
+/** A kipimo as it is sent, its sizes and money as strings read with big.js (rule 3). */
+export type SentUnit = {
+  name: string;
+  word_one: string;
+  word_many: string;
+  factor: string;
+  is_weighed: boolean;
+  retail: string;
+  jumla: string | null;
+  floor: string | null;
+};
+
+/** One kipimo's boxes read for sending, and the mistakes the form can see itself put in `checks`, under the names
+ * `at` gives each box: `units.1.factor` on Bidhaa mpya, `factor` on + Ongeza kipimo's Sheet (CAT-11), which holds one.
+ * A name or a word left empty; a size or a price that isn't one; jumla and the floor may stay empty, none. */
+export function readUnit(
+  unit: UnitDraft,
+  at: (box: (typeof UNIT_BOXES)[number]) => string,
+  checks: Checks,
+): SentUnit {
+  const unitName = unit.name.trim();
+  const one = unit.wordOne.trim();
+  const many = unit.wordMany.trim();
+  const factor = typedSize(unit.factor);
+  const retail = typedAmount(unit.retail);
+  // jumla and the floor may stay empty: none, as the server keeps it. Typed, they must be money.
+  const jumla = unit.jumla.trim() === "" ? null : typedAmount(unit.jumla);
+  const floor = unit.floor.trim() === "" ? null : typedAmount(unit.floor);
+  if (unitName === "") checks[at("name")] = "selling_unit.name_blank";
+  if (one === "") checks[at("word_one")] = "selling_unit.word_blank";
+  if (many === "") checks[at("word_many")] = "selling_unit.word_blank";
+  if (unit.factor.trim() === "") checks[at("factor")] = "required";
+  else if (factor === null)
+    checks[at("factor")] = "selling_unit.factor_invalid";
+  if (unit.retail.trim() === "") checks[at("retail")] = "required";
+  else if (retail === null) checks[at("retail")] = "price.retail_invalid";
+  if (unit.jumla.trim() !== "" && jumla === null)
+    checks[at("jumla")] = "price.jumla_invalid";
+  if (unit.floor.trim() !== "" && floor === null)
+    checks[at("floor")] = "price.floor_invalid";
+  return {
+    name: unitName,
+    word_one: one,
+    word_many: many,
+    factor: factor ?? "",
+    is_weighed: unit.weighed,
+    retail: retail ?? "",
+    jumla,
+    floor,
+  };
+}
 
 export function ProductForm({
   sides,
@@ -214,39 +267,9 @@ export function ProductForm({
     if (typedName === "") checks.name = "product.name_blank";
     if (onSides.length === 0) checks.sides = "product.side_required";
     if (baseUnit === null) checks.base_unit = "required";
-    const sent = units.map((unit, place) => {
-      const at = (box: string) => `units.${place}.${box}`;
-      const unitName = unit.name.trim();
-      const one = unit.wordOne.trim();
-      const many = unit.wordMany.trim();
-      const factor = typedSize(unit.factor);
-      const retail = typedAmount(unit.retail);
-      // jumla and the floor may stay empty: none, as the server keeps it. Typed, they must be money.
-      const jumla = unit.jumla.trim() === "" ? null : typedAmount(unit.jumla);
-      const floor = unit.floor.trim() === "" ? null : typedAmount(unit.floor);
-      if (unitName === "") checks[at("name")] = "selling_unit.name_blank";
-      if (one === "") checks[at("word_one")] = "selling_unit.word_blank";
-      if (many === "") checks[at("word_many")] = "selling_unit.word_blank";
-      if (unit.factor.trim() === "") checks[at("factor")] = "required";
-      else if (factor === null)
-        checks[at("factor")] = "selling_unit.factor_invalid";
-      if (unit.retail.trim() === "") checks[at("retail")] = "required";
-      else if (retail === null) checks[at("retail")] = "price.retail_invalid";
-      if (unit.jumla.trim() !== "" && jumla === null)
-        checks[at("jumla")] = "price.jumla_invalid";
-      if (unit.floor.trim() !== "" && floor === null)
-        checks[at("floor")] = "price.floor_invalid";
-      return {
-        name: unitName,
-        word_one: one,
-        word_many: many,
-        factor: factor ?? "",
-        is_weighed: unit.weighed,
-        retail: retail ?? "",
-        jumla,
-        floor,
-      };
-    });
+    const sent = units.map((unit, place) =>
+      readUnit(unit, (box) => `units.${place}.${box}`, checks),
+    );
     setOwn(checks);
     if (Object.keys(checks).length > 0 || baseUnit === null) return;
     const what = {
@@ -494,6 +517,45 @@ function UnitBoxes({
       {onRemove === null ? (
         <p className="text-muted-foreground">{t("form.unit.firstHint")}</p>
       ) : null}
+      <UnitFields
+        unit={unit}
+        baseUnit={baseUnit}
+        said={said}
+        onChange={onChange}
+        // A kipimo just added: the keyboard goes to its first box. The first is there from the start, after Jina.
+        focusFirst={onRemove !== null}
+      />
+      {onRemove === null ? null : (
+        <div>
+          <Button kind="second" onClick={onRemove} disabled={busy}>
+            {t("form.unit.remove")}
+          </Button>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** A kipimo's boxes alone, top to bottom: its name, its two words, its size, the scale's tick and its three prices.
+ * Bidhaa mpya puts them in a fieldset of their own (UnitBoxes); + Ongeza kipimo's Sheet holds one (CAT-11). */
+export function UnitFields({
+  unit,
+  baseUnit,
+  said,
+  onChange,
+  focusFirst,
+}: {
+  unit: UnitDraft;
+  /** What the size counts in, "Kimoja ni kg"; null before a base unit is picked. */
+  baseUnit: UnitCode | null;
+  said: (box: (typeof UNIT_BOXES)[number]) => string | undefined;
+  onChange: (part: Partial<UnitDraft>) => void;
+  /** Whether the keyboard starts in its name's box. */
+  focusFirst: boolean;
+}) {
+  const t = useTranslations("products");
+  return (
+    <>
       <Field
         label={t("form.unit.name")}
         hint={t("form.unit.nameHint")}
@@ -503,8 +565,7 @@ function UnitBoxes({
         autoComplete="off"
         // As the server keeps it (SellingUnit.name, 40 characters).
         maxLength={40}
-        // A kipimo just added: the keyboard goes to its first box. The first is there from the start, after Jina.
-        autoFocus={onRemove !== null}
+        autoFocus={focusFirst}
       />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
@@ -576,13 +637,6 @@ function UnitBoxes({
           autoComplete="off"
         />
       </div>
-      {onRemove === null ? null : (
-        <div>
-          <Button kind="second" onClick={onRemove} disabled={busy}>
-            {t("form.unit.remove")}
-          </Button>
-        </div>
-      )}
-    </fieldset>
+    </>
   );
 }
