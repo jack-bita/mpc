@@ -423,6 +423,8 @@ class AttachmentKind(models.TextChoices):
     # Asha's signature, drawn on the screen as she is paid in cash (WAGE-9): the proof she got her pay, as her signature
     # on paper is at MPC today.
     SIGNATURE = "signature", "Signature"
+    # A product's photo, set on its page in the office (CAT-8): Pumba ya mahindi's bag, shown on its box on Bidhaa.
+    PRODUCT_PHOTO = "product_photo", "Product photo"
 
 
 class AttachmentType(models.TextChoices):
@@ -451,6 +453,11 @@ class KindRule:
     # Whether its file may be removed: a photo's is, by its retention rule (ATT-7) or by a new one in its place (PPL-9);
     # a signature's never is, as it is the proof that a worker was paid, kept for NSSF (WAGE-9). The table holds it too.
     removable: bool = True
+    # Whether only its record's own route hands it out, never the office's general one (CTRL-3), which asks the kind's
+    # keys on the whole shop and no side. A product's photo: a product is sold on sides, and someone who sees none of
+    # its sides must not open it, nor learn it exists (PPL-5), so its product's route, which keeps to the person's
+    # sides, is its only way out (CAT-8). `opened_with` is then left empty, as the route asks what it asks.
+    own_route: bool = False
 
 
 # Kind → its rule (CTRL-3's defaults, kept by the cards that first used them, ATT-3 and PPL-9).
@@ -465,6 +472,9 @@ ATTACHMENT_KINDS: dict[AttachmentKind, KindRule] = {
     AttachmentKind.SIGNATURE: KindRule(
         "payslip_payment", frozenset({Permission.SETTINGS_MANAGE, Permission.STAFF_MANAGE}), removable=False
     ),
+    # A product's photo opens only through its product's own route (CAT-8), for whoever sees a side it is sold on, as
+    # the product does: anyone selling it may see it, as the counter shows every seller the same names and prices.
+    AttachmentKind.PRODUCT_PHOTO: KindRule("product", frozenset(), own_route=True),
 }
 
 

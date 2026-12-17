@@ -138,8 +138,10 @@ class AttachmentViewSet(ShopViewSet[Attachment]):
         # The kind's keys, each on the whole shop: a clock-in photo is for whoever fixes attendance; a worker's face,
         # for anyone working here; a signature, for whoever sees the pay (WAGE-9). Asked before the file's state, so
         # someone without the key can't even learn whether a photo came.
-        needed = ATTACHMENT_KINDS[AttachmentKind(attachment.kind)].opened_with
-        if not needed <= self.held.on(None):
+        rule = ATTACHMENT_KINDS[AttachmentKind(attachment.kind)]
+        # A kind only its record's own route hands out, a product's photo, is refused here to everyone, the owner
+        # included, said as a missing key is, so the answer tells nothing of its kind (CAT-8).
+        if rule.own_route or not rule.opened_with <= self.held.on(None):
             # English for the logs; the screens translate the code (ADR-0032). The message travels in the answer too,
             # so it names nothing of the photo, not even its kind: someone without the key learns only that they may
             # not open it.

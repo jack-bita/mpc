@@ -124,6 +124,20 @@ class Product(Editable):
     # Sold only on a vet's or a doctor's paper (02 §6): the counter asks for it (SALE-3).
     prescription_only = models.BooleanField(default=False)
     status = models.CharField(max_length=10, choices=ProductStatus, default=ProductStatus.ACTIVE)
+    # The photo it shows now, on its page and its box on Bidhaa (CAT-8): Pumba's bag. Empty for none. A link to its
+    # attachment, of the kind product_photo, which the database can't check through a foreign key: the photo services
+    # do. PROTECT: nothing is deleted (rule 7); a replaced photo's row stays, saying who added it and who replaced it.
+    # db_index=False: nothing looks a product up by its photo. editable=False: no form sets it; only its two services
+    # do, which ask who may and keep the file with the row (set_product_photo, remove_product_photo).
+    photo = models.ForeignKey(
+        "control.Attachment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="+",
+        db_index=False,
+    )
 
     class Meta(Editable.Meta):
         # Built on Editable.Meta, so `objects`, with the shop guard, stays the default manager (CORE-2). full_clean
