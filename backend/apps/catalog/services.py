@@ -8,7 +8,8 @@ put_on_side and change_product_side; and the shop's tags, add_tag and change_tag
 add_selling_unit, change_selling_unit and make_default_unit; their dated prices, set_price; and the product's dated
 buying prices, set_cost. And Bidhaa mpya's one Hifadhi (CAT-4), add_product_with_units: a product with each kipimo and
 its price, saved together or not at all; and + Ongeza kipimo's (CAT-11), add_unit_with_price: one more kipimo with its
-price from today, the same way. Who may is one rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
+price from today, the same way. A product's photo (CAT-8): set_product_photo and remove_product_photo. Who may is one
+rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
 `product.manage` on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and
 `price.change` for a buying price.
 
@@ -16,6 +17,7 @@ price from today, the same way. Who may is one rule, 02 §6 (Jack, CAT-1: B), in
     add a product, with its tags                     every side it starts on
     add it with its vipimo and prices (Bidhaa mpya)  every side it starts on, price.change too
     change it or its tags, archive it, bring back    every side it is sold on
+    set or take off its photo                        every side it is sold on, as Badilisha (CAT-8)
     add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
     add one with its price (Ongeza kipimo)           every side it is sold on, price.change too
     set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
@@ -41,7 +43,7 @@ each other. Every action on a unit holds its product's lock, so a product's unit
 import datetime as dt
 import uuid
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -71,8 +73,9 @@ from apps.catalog.permissions import (
     require_on_sides,
 )
 from apps.catalog.selectors import base_unit_fixed
-from apps.control.models import AuditAction
-from apps.control.services import audit
+from apps.control.models import Attachment, AttachmentKind, AuditAction
+from apps.control.services import adding_attachment, audit, receive_attachment_file, remove_attachment_file
+from apps.core.acting import acting_as
 from apps.core.changes import record_change, recording_changes
 from apps.core.editing import VersionConflict, editing
 from apps.core.models import ChangeOp
@@ -466,6 +469,128 @@ def bring_back_product(product: Product, *, version: int, reason: str, by: Staff
         action=AuditAction.PRODUCT_BRING_BACK,
         op=ChangeOp.UPSERT,
     )
+
+
+# Why a photo's file went, when a newer photo took its place: a code, not words, as the system has no language of its
+# own (ADR-0040), as a worker's (staff.photo_replaced, apps/people/services.py).
+PHOTO_REPLACED = "product.photo_replaced"
+
+
+def set_product_photo(
+    product: Product, *, photo_id: uuid.UUID, instead_of: uuid.UUID | None, content: bytes, by: StaffMember | None
+) -> Product:
+    """Set the photo a product shows, on its page and its box on Bidhaa (CAT-8): a first one, or a new one in the old
+    one's place, whose file then goes, while its row stays, saying who added it and who replaced it. `photo_id`: the
+    photo's id, made on the phone (ADR-0007), so a photo sent twice is one photo. `instead_of`: the photo the one
+    acting saw, None for none; another one shows by now, or none does: refused (VersionConflict, 409
+    version_conflict), as nobody replaces a photo they never saw (PPL-9's rule). `content`: the file itself, a JPEG or
+    a WebP of 1 MB at most. `by`: who sets it, with product.manage on every side it is sold on, as Badilisha (Jack,
+    CAT-8); None for the system, as the demo's seed sets its drawn photos. Refuses a stopped product
+    (product.archived), and every person on the demo (demo.product_photos_fixed). The product's version stays as it
+    is. Returns the product as saved."""
+    _check_person_of(product.shop_id, by, "set_product_photo")
+    # One transaction for the photo's row, its file, the product that names it and the laptops' line: all, or none.
+    # A plain atomic() around the blocks, as a worker's photo's (PPL-9): the line's block must sit inside the photo's,
+    # below, and the product's lock must be held from before both. _acting(by): the edit history names the same person
+    # on the photo's lines as on the product's, even outside an office visit (02 v1.7).
+    with transaction.atomic(), _acting(by):
+        fresh = _lock(product.pk)
+        # Who may first, so someone without the key learns nothing about the product, not even that it is stopped.
+        require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+        _check_photos_kept_on_demo(by)
+        _check_active(fresh)
+        # Sent before? Read with the product locked: of two copies of one photo sent at the same moment, the second
+        # waits for the first, then finds its row here. Through the guarded manager, so another shop's row is not seen:
+        # its id clashes at the insert, and the route answers id.taken, as for this shop's own below.
+        sent_before = Attachment.objects.filter(pk=photo_id).first()
+        if sent_before is not None:
+            if sent_before.kind != AttachmentKind.PRODUCT_PHOTO or sent_before.subject_id != fresh.pk:
+                # A row of this shop that is no photo of this product: never shown as Pumba's, as the lick's block on
+                # Pumba's box would sell the wrong thing. The answer says nothing about that row.
+                raise ValidationError({"id": ValidationError("This id is already in use.", code="id.taken")})
+            # The same photo again, after an answer that was lost: nothing changes, and that it is the same file is
+            # checked (attachment.file_differs). Whether it still shows isn't asked: a copy stuck on a slow network may
+            # arrive after a newer photo took its place, or after it was taken off, and must never bring it back.
+            receive_attachment_file(photo_id, content=content)
+            return fresh
+        # After the repeat's answer above, as a photo sent again still names the one its page showed, which it replaced
+        # itself the first time. Asked under the product's lock: the replaced photo's file would be gone for good, so a
+        # copy held up by a slow network must never reach a newer photo.
+        if fresh.photo_id != instead_of:
+            raise VersionConflict()
+        old = fresh.photo
+        # The photo's row, then the product that names it, then the old photo's end, then the laptops' line, whose
+        # block numbers it as it ends, and the new photo's file last, as its own block ends: a failure before it leaves
+        # no file that no row names (PPL-14's review). So the line's block is inside the photo's, not around it.
+        with (
+            adding_attachment(
+                id=photo_id, kind=AttachmentKind.PRODUCT_PHOTO, subject=fresh, content=content, by=by
+            ) as photo,
+            recording_changes(fresh.shop_id),
+        ):
+            _save_photo(fresh, photo)
+            if old is not None:
+                # Nothing shows the old photo any more: its file goes after the commit, so a rollback never leaves its
+                # row naming a file that is gone (remove_attachment_file).
+                remove_attachment_file(old, reason=PHOTO_REPLACED, by=by)
+            # The laptops' copy of the catalog (CAT-6) hears of it at its next pull, once this is committed.
+            record_change(fresh)
+    return fresh
+
+
+def remove_product_photo(
+    product: Product, *, photo_id: uuid.UUID | None, reason: str, by: StaffMember | None
+) -> Product:
+    """Take off the photo a product shows (CAT-8): its file goes for good, and its row keeps who, when and why (rule
+    7). `photo_id`: the photo the one acting saw; another one shows by now: refused (VersionConflict, 409
+    version_conflict), as nobody takes off a photo they never saw. A product with no photo stays as it is: of two
+    people taking it off at once, the second finds what he wanted done. `reason`: why, required
+    (product.reason_required). `by`: as for set_product_photo. Returns the product as saved."""
+    _check_person_of(product.shop_id, by, "remove_product_photo")
+    with recording_changes(product.shop_id), _acting(by):
+        fresh = _lock(product.pk)
+        require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
+        _check_photos_kept_on_demo(by)
+        _check_active(fresh)
+        # T3: always why, beside the reason's box, as a stop asks (CAT-9).
+        if not reason.strip():
+            raise ValidationError({"reason": ValidationError("A reason is required.", code="product.reason_required")})
+        photo = fresh.photo
+        if photo is None:
+            return fresh
+        # Asked under the product's lock, so a photo set at this same moment comes first and is seen here, or waits.
+        # Its file would be gone for good, so a tap held up by a slow network must never reach a newer photo (PPL-9).
+        if photo.pk != photo_id:
+            raise VersionConflict()
+        _save_photo(fresh, None)
+        remove_attachment_file(photo, reason=reason, by=by)
+        # At the block's own level: the removal's own atomic() above has ended.
+        record_change(fresh)
+    return fresh
+
+
+def _save_photo(product: Product, photo: Attachment | None) -> None:
+    # Only the photo's column: the version stays, as for a worker's photo (PPL-9), so a Badilisha half-typed on another
+    # screen still saves. Nothing else of the product changes, so there is nothing for full_clean to check that the
+    # services above haven't.
+    product.photo = photo
+    product.save(update_fields=["photo"])
+
+
+def _acting(by: StaffMember | None) -> AbstractContextManager[None]:
+    # `by` told to PostgreSQL for the block, so the edit history's lines name the person, even outside a visit (02 v1.7,
+    # apps/core/acting.py); with `by` None, the system acts, and nobody is told.
+    return acting_as(by) if by is not None else nullcontext()
+
+
+def _check_photos_kept_on_demo(by: StaffMember | None) -> None:
+    # Jack, CAT-8: A. On the demo every visitor logs in as Meneja (OPS-3), so a photo one saved would show to every
+    # visitor after, until the next morning's seed, whatever is in it: a real person's face, or worse. So no person's
+    # photo is kept there, for the seed's products and a visitor's own alike; the page shows the photo to the visitor
+    # who took it, and sends nothing. The system may, as the seed sets its own drawn photos (Jack, CAT-8: A). Asked
+    # after who may, as the seed's products' lock is.
+    if settings.DEMO_SEED and by is not None:
+        raise ValidationError("On the demo, no product's photo is kept.", code="demo.product_photos_fixed")
 
 
 def put_on_side(

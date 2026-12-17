@@ -53,7 +53,7 @@ class DeviceAlone:
     staff_id: uuid.UUID | None = None
 
 
-def expect(subject: ShopScoped, by: Actor, **changes: Any) -> Attachment:
+def expect(subject: ShopScoped, by: Actor | None, **changes: Any) -> Attachment:
     # A worker's photo of `subject`, as an office screen would add it, with any part of the label changed.
     label: dict[str, Any] = {
         "id": uuid.uuid7(),
@@ -137,9 +137,18 @@ def test_record_never_saved_refused(shop_a: Model, staff_a: Any, side_a: ShopSco
 
 
 def test_an_attachment_is_added_by_a_person(shop_a: Model, staff_a: Any) -> None:
-    # `created_by` is kept for good, so a row with nobody in it would stay nameless.
+    # `created_by` is kept for good, so a row with a device's visit and nobody in it would stay nameless.
     with shop_context(shop_a), pytest.raises(ValueError, match="no person"):
         expect(staff_a, DeviceAlone(shop_id=shop_a.pk))
+
+
+def test_the_system_adds_an_attachment_with_no_one_named(shop_a: Model, staff_a: Any) -> None:
+    # The demo's seed sets its products' drawn photos as the system (CAT-8), as it adds the products themselves: no one
+    # took them, so none is named, as a seed's product names no adder.
+    with shop_context(shop_a):
+        stored = expect(staff_a, None)
+
+    assert stored.created_by_id is None
 
 
 @pytest.mark.parametrize(
