@@ -2815,8 +2815,16 @@ export interface components {
             tags: components["schemas"]["Tag"][];
             /** @description Its active kipimo, the default first. */
             units: components["schemas"]["UnitToday"][];
+            /** @description Its stopped kipimo, in the order they were added. */
+            stopped_units: components["schemas"]["UnitToday"][];
+            /** @description Its row on each side the person sees, switched off too. */
+            side_rows: components["schemas"]["SideRow"][];
+            /** @description The sides it has no row on where the person holds product.manage. */
+            sides_to_put_on: components["schemas"]["SideSeen"][];
             /** @description Whether the person may change, stop or bring it back: product.manage on every side it is sold on. */
             may_change: boolean;
+            /** @description Whether the person may add a kipimo with its price: product.manage and price.change on every side. */
+            may_add_unit: boolean;
             /** @description Whether its base unit is kept, as a kipimo counts in it. */
             base_unit_fixed: boolean;
             /**
@@ -3201,6 +3209,31 @@ export interface components {
             readonly is_live: boolean;
             readonly band: components["schemas"]["SideBandEnum"];
         };
+        SideRow: {
+            /** Format: uuid */
+            id: string;
+            /** @description What its Sheet sends back (02 §1). */
+            version: number;
+            /** Format: uuid */
+            side_id: string;
+            side_name: string;
+            /** @description False: switched off, haiuzwi hapa. */
+            sold_here: boolean;
+            /** @description Where it sits: "Rafu 2". */
+            shelf_label: string;
+            /**
+             * Format: decimal
+             * @description Buy more once stock is down to this; none: no reminder.
+             */
+            reorder_level: string | null;
+            /**
+             * Format: decimal
+             * @description How much to buy then; none: not said.
+             */
+            reorder_qty: string | null;
+            /** @description Whether the person holds product.manage on this side. */
+            may_change: boolean;
+        };
         SideSeen: {
             /** Format: uuid */
             id: string;
@@ -3382,6 +3415,8 @@ export interface components {
         UnitToday: {
             /** Format: uuid */
             id: string;
+            /** @description What its Sheet sends back (02 §1). */
+            version: number;
             /** @description The counter's label: "Mfuko 50 kg". */
             name: string;
             /** @description Its word for one: "mfuko". */

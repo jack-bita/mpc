@@ -71,6 +71,7 @@ export function product(fields: Partial<Product> = {}): Product {
     units: [
       {
         id: "019a9000-0000-7000-8000-00000000cccc",
+        version: 1,
         name: "Mfuko 50 kg",
         word_one: "mfuko",
         word_many: "mifuko",
@@ -83,6 +84,7 @@ export function product(fields: Partial<Product> = {}): Product {
       },
       {
         id: "019a9000-0000-7000-8000-00000000dddd",
+        version: 1,
         name: "Kilo",
         word_one: "kilo",
         word_many: "kilo",
@@ -94,8 +96,25 @@ export function product(fields: Partial<Product> = {}): Product {
         floor: null,
       },
     ],
-    // CAT-9: the person may change it, and its base unit is kept, as its bag counts in kg.
+    // CAT-11: no kipimo stopped; its Vyakula row, shelf Rafu 2, which the person may change; nowhere else to put it.
+    stopped_units: [],
+    side_rows: [
+      {
+        id: "019a9000-0000-7000-8000-00000000eeee",
+        version: 1,
+        side_id: VYAKULA.id,
+        side_name: VYAKULA.name,
+        sold_here: true,
+        shelf_label: "Rafu 2",
+        reorder_level: "5.000",
+        reorder_qty: null,
+        may_change: true,
+      },
+    ],
+    sides_to_put_on: [],
+    // CAT-9: the person may change it, and its base unit is kept, as its bag counts in kg; CAT-11: and add a kipimo.
     may_change: true,
+    may_add_unit: true,
     base_unit_fixed: true,
     // Sold today: no stop (CAT-9).
     stopped_at: null,

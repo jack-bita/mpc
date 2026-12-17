@@ -391,7 +391,8 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
 
     assert answer.status_code == 200, answer.json()
     found = answer.json()
-    assert {key: found[key] for key in found if key not in {"sides", "tags", "units"}} == {
+    lists = {"sides", "tags", "units", "stopped_units", "side_rows", "sides_to_put_on"}
+    assert {key: found[key] for key in found if key not in lists} == {
         "id": str(pumba.pk),
         "version": pumba.version,
         "name": PUMBA,
@@ -401,6 +402,7 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
         "prescription_only": False,
         "status": "active",
         "may_change": True,
+        "may_add_unit": True,
         "base_unit_fixed": True,
         "stopped_at": None,
         "stopped_reason": None,
@@ -416,6 +418,7 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
     ]
     assert set(found["units"][0]) == {
         "id",
+        "version",
         "name",
         "word_one",
         "word_many",
@@ -426,6 +429,111 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
         "jumla",
         "floor",
     }
+
+
+def test_a_page_holds_each_kipimos_version_and_the_stopped_ones(stock: Shop, baba: StaffMember) -> None:
+    # CAT-11: a kipimo's Sheet sends the version it opened on (02 §1), and a stopped kipimo shows under Vilivyoachwa,
+    # so its Sheet can bring it back. The kilo stopped is version 2; it leaves the units, the counter's list.
+    with shop_context(stock):
+        kilo = SellingUnit.objects.get(name="Kilo")
+        change_selling_unit(
+            kilo,
+            version=kilo.version,
+            name=kilo.name,
+            word_one=kilo.word_one,
+            word_many=kilo.word_many,
+            is_weighed=kilo.is_weighed,
+            barcode=kilo.barcode,
+            status=SellingUnitStatus.ARCHIVED,
+            by=None,
+        )
+
+    found = page(client_for(baba), PUMBA, shop=stock).json()
+
+    assert [(unit["name"], unit["version"]) for unit in found["units"]] == [("Mfuko 50 kg", 1)]
+    assert [(unit["name"], unit["version"], unit["retail"]) for unit in found["stopped_units"]] == [
+        ("Kilo", 2, "1400.00")
+    ]
+
+
+def test_a_page_holds_each_side_row_a_person_sees(
+    stock: Shop, side_a: Side, foods: Side, baba: StaffMember, writer: StaffMember, baraka: StaffMember
+) -> None:
+    # CAT-11: each side's row, its shelf and reorder level, switched off too (haiuzwi hapa), so a side's Sheet opens on
+    # it, and whether this person may change that row: product.manage on that side alone. The lick's Dawa row is
+    # switched off; the Vyakula writer and seller see only Vyakula's, as a side someone doesn't see isn't shown.
+    with shop_context(stock):
+        lick = Product.objects.get(name=LICK)
+        dawa = ProductSide.objects.get(product=lick, side=side_a)
+        vyakula = ProductSide.objects.get(product=lick, side=foods)
+        change_product_side(
+            vyakula,
+            version=vyakula.version,
+            sold_here=True,
+            shelf_label="Rafu 2",
+            reorder_level=Decimal("5"),
+            reorder_qty=Decimal("20"),
+            by=None,
+        )
+        change_product_side(
+            dawa, version=dawa.version, sold_here=False, shelf_label="", reorder_level=None, reorder_qty=None, by=None
+        )
+
+    def rows(staff: StaffMember) -> list[tuple[Any, ...]]:
+        found = page(client_for(staff), LICK, shop=stock).json()
+        return [
+            (
+                row["side_name"],
+                row["version"],
+                row["sold_here"],
+                row["shelf_label"],
+                row["reorder_level"],
+                row["reorder_qty"],
+                row["may_change"],
+            )
+            for row in found["side_rows"]
+        ]
+
+    assert rows(baba) == [
+        ("Dawa", 2, False, "", None, None, True),
+        ("Vyakula", 2, True, "Rafu 2", "5.000", "20.000", True),
+    ]
+    assert rows(writer) == [("Vyakula", 2, True, "Rafu 2", "5.000", "20.000", True)]
+    assert rows(baraka) == [("Vyakula", 2, True, "Rafu 2", "5.000", "20.000", False)]
+    with shop_context(stock):
+        assert page(client_for(baba), LICK, shop=stock).json()["side_rows"][1]["id"] == str(vyakula.pk)
+
+
+def test_a_page_says_who_may_add_a_kipimo(
+    stock: Shop, baba: StaffMember, writer: StaffMember, asha: StaffMember
+) -> None:
+    # CAT-11: + Ongeza kipimo types a price, so it shows to whoever holds product.manage and price.change on every side
+    # the product is sold on: the writer on Vyakula for Pumba, not for the lick Dawa sells too; never a seller.
+    assert page(client_for(baba), LICK, shop=stock).json()["may_add_unit"] is True
+    assert page(client_for(writer), PUMBA, shop=stock).json()["may_add_unit"] is True
+    assert page(client_for(writer), LICK, shop=stock).json()["may_add_unit"] is False
+    assert page(client_for(asha), AMITRAZ, shop=stock).json()["may_add_unit"] is False
+
+
+def test_a_page_offers_the_sides_to_put_it_on(
+    stock: Shop, side_a: Side, foods: Side, baba: StaffMember, writer: StaffMember, baraka: StaffMember
+) -> None:
+    # CAT-11: + Weka upande offers the sides the product has no row on, where the person holds product.manage: Pumba,
+    # on Vyakula, can go on Dawa for the owner; the Vyakula writer and seller have nowhere to put it. A side switched
+    # off is no offer: its row is on the page, and its own Sheet switches it on again.
+    def offered(staff: StaffMember, name: str) -> list[str]:
+        return [side["name"] for side in page(client_for(staff), name, shop=stock).json()["sides_to_put_on"]]
+
+    assert offered(baba, PUMBA) == ["Dawa"]
+    assert offered(writer, PUMBA) == []
+    assert offered(baraka, PUMBA) == []
+    with shop_context(stock):
+        lick = Product.objects.get(name=LICK)
+        dawa = ProductSide.objects.get(product=lick, side=side_a)
+        change_product_side(
+            dawa, version=dawa.version, sold_here=False, shelf_label="", reorder_level=None, reorder_qty=None, by=None
+        )
+    assert offered(baba, LICK) == []
 
 
 def test_a_page_keeps_to_the_sides_a_person_sees(stock: Shop, asha: StaffMember, baraka: StaffMember) -> None:

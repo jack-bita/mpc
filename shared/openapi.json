@@ -8189,9 +8189,34 @@
                         },
                         "description": "Its active kipimo, the default first."
                     },
+                    "stopped_units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UnitToday"
+                        },
+                        "description": "Its stopped kipimo, in the order they were added."
+                    },
+                    "side_rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SideRow"
+                        },
+                        "description": "Its row on each side the person sees, switched off too."
+                    },
+                    "sides_to_put_on": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SideSeen"
+                        },
+                        "description": "The sides it has no row on where the person holds product.manage."
+                    },
                     "may_change": {
                         "type": "boolean",
                         "description": "Whether the person may change, stop or bring it back: product.manage on every side it is sold on."
+                    },
+                    "may_add_unit": {
+                        "type": "boolean",
+                        "description": "Whether the person may add a kipimo with its price: product.manage and price.change on every side."
                     },
                     "base_unit_fixed": {
                         "type": "boolean",
@@ -8213,14 +8238,18 @@
                     "base_unit",
                     "base_unit_fixed",
                     "id",
+                    "may_add_unit",
                     "may_change",
                     "name",
                     "other_names",
                     "prescription_only",
+                    "side_rows",
                     "sides",
+                    "sides_to_put_on",
                     "status",
                     "stopped_at",
                     "stopped_reason",
+                    "stopped_units",
                     "tags",
                     "tracks_batches",
                     "units",
@@ -9279,6 +9308,63 @@
                     "sale_flow"
                 ]
             },
+            "SideRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "description": "What its Sheet sends back (02 §1)."
+                    },
+                    "side_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "side_name": {
+                        "type": "string"
+                    },
+                    "sold_here": {
+                        "type": "boolean",
+                        "description": "False: switched off, haiuzwi hapa."
+                    },
+                    "shelf_label": {
+                        "type": "string",
+                        "description": "Where it sits: \"Rafu 2\"."
+                    },
+                    "reorder_level": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "Buy more once stock is down to this; none: no reminder."
+                    },
+                    "reorder_qty": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "nullable": true,
+                        "description": "How much to buy then; none: not said."
+                    },
+                    "may_change": {
+                        "type": "boolean",
+                        "description": "Whether the person holds product.manage on this side."
+                    }
+                },
+                "required": [
+                    "id",
+                    "may_change",
+                    "reorder_level",
+                    "reorder_qty",
+                    "shelf_label",
+                    "side_id",
+                    "side_name",
+                    "sold_here",
+                    "version"
+                ]
+            },
             "SideSeen": {
                 "type": "object",
                 "properties": {
@@ -9925,6 +10011,10 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "version": {
+                        "type": "integer",
+                        "description": "What its Sheet sends back (02 §1)."
+                    },
                     "name": {
                         "type": "string",
                         "description": "The counter's label: \"Mfuko 50 kg\"."
@@ -9982,6 +10072,7 @@
                     "jumla",
                     "name",
                     "retail",
+                    "version",
                     "word_many",
                     "word_one"
                 ]

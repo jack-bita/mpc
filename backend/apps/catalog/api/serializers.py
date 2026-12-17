@@ -63,9 +63,10 @@ class SideSeenSerializer(serializers.Serializer[Any]):
 
 
 class UnitTodaySerializer(serializers.Serializer[Any]):
-    # One active kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
+    # One kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
     # (ADR-0024): the size with three decimals, as a quantity is kept, the money whole shillings (CAT-2).
     id = serializers.UUIDField()
+    version = serializers.IntegerField(help_text="What its Sheet sends back (02 §1).")
     name = serializers.CharField(help_text='The counter\'s label: "Mfuko 50 kg".')
     word_one = serializers.CharField(help_text='Its word for one: "mfuko".')
     word_many = serializers.CharField(help_text='Its word for many: "mifuko".')
@@ -83,6 +84,26 @@ class UnitTodaySerializer(serializers.Serializer[Any]):
     )
 
 
+class SideRowSerializer(serializers.Serializer[Any]):
+    # The product's row on one side the person sees (SideRow, CAT-11), switched off too. Its amounts as strings.
+    id = serializers.UUIDField()
+    version = serializers.IntegerField(help_text="What its Sheet sends back (02 §1).")
+    side_id = serializers.UUIDField()
+    side_name = serializers.CharField()
+    sold_here = serializers.BooleanField(help_text="False: switched off, haiuzwi hapa.")
+    shelf_label = serializers.CharField(allow_blank=True, help_text='Where it sits: "Rafu 2".')
+    reorder_level = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        allow_null=True,
+        help_text="Buy more once stock is down to this; none: no reminder.",
+    )
+    reorder_qty = serializers.DecimalField(
+        max_digits=14, decimal_places=3, allow_null=True, help_text="How much to buy then; none: not said."
+    )
+    may_change = serializers.BooleanField(help_text="Whether the person holds product.manage on this side.")
+
+
 class ProductSerializer(serializers.Serializer[Any]):
     # One product as its own page shows it (ProductInFull, CAT-4). Never a buying price (02 §17).
     id = serializers.UUIDField()
@@ -96,8 +117,16 @@ class ProductSerializer(serializers.Serializer[Any]):
     sides = SideSeenSerializer(many=True, help_text="The sides it is sold on that the person sees.")
     tags = TagSerializer(many=True)
     units = UnitTodaySerializer(many=True, help_text="Its active kipimo, the default first.")
+    stopped_units = UnitTodaySerializer(many=True, help_text="Its stopped kipimo, in the order they were added.")
+    side_rows = SideRowSerializer(many=True, help_text="Its row on each side the person sees, switched off too.")
+    sides_to_put_on = SideSeenSerializer(
+        many=True, help_text="The sides it has no row on where the person holds product.manage."
+    )
     may_change = serializers.BooleanField(
         help_text="Whether the person may change, stop or bring it back: product.manage on every side it is sold on."
+    )
+    may_add_unit = serializers.BooleanField(
+        help_text="Whether the person may add a kipimo with its price: product.manage and price.change on every side."
     )
     base_unit_fixed = serializers.BooleanField(help_text="Whether its base unit is kept, as a kipimo counts in it.")
     stopped_at = serializers.DateTimeField(allow_null=True, help_text="When it stopped being sold; null while sold.")
