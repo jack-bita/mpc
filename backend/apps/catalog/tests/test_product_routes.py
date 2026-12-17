@@ -1322,6 +1322,26 @@ def test_an_order_writer_on_foods_changes_only_the_foods_row(
     assert (own.status_code, other.status_code) == (200, 404)
 
 
+def test_an_order_writer_takes_the_lick_off_foods_and_is_offered_no_way_back(
+    stock: Shop, side_a: Side, foods: Side, writer: StaffMember, baba: StaffMember
+) -> None:
+    # Jack, CAT-11's review: B. The lick's Vyakula row is Vyakula's business, so the writer may take it off; the lick is
+    # then sold on Dawa alone, a side they don't see. The answer says so: their row is no longer theirs to change (no
+    # Rudisha the route would refuse), and the page is "not found" from then on. Meneja, who sees Dawa, puts it back.
+    client = client_for(writer)
+
+    off = client.patch(row_url(stock, LICK, foods), changed_row(stock, LICK, foods, sold_here=False), format="json")
+
+    assert off.status_code == 200
+    [row] = off.json()["side_rows"]
+    assert (row["side_name"], row["sold_here"], row["may_change"]) == ("Vyakula", False, False)
+    assert page(client, LICK, shop=stock).status_code == 404
+    back = client_for(baba).patch(
+        row_url(stock, LICK, foods), changed_row(stock, LICK, foods, sold_here=True), format="json"
+    )
+    assert back.status_code == 200
+
+
 def test_a_seller_changes_no_side_row(stock: Shop, foods: Side, baraka: StaffMember) -> None:
     answer = client_for(baraka).patch(
         row_url(stock, PUMBA, foods), changed_row(stock, PUMBA, foods, shelf_label="Rafu 1"), format="json"

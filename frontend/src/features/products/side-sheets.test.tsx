@@ -6,16 +6,18 @@
 //     Badilisha Vyakula → Rafu 3 [Hifadhi] · [Ondoa upande huu] · switched off: Haiuzwi hapa, [Rudisha upande huu]
 //
 // And: a level that isn't a number is said beside its box, nothing sent; the last side's refusal points to Acha kuuza;
-// someone else's change first closes the Sheet; who may not, and nowhere to put it, have no button.
-import { fireEvent, screen, within } from "@testing-library/react";
+// someone else's change first closes the Sheet; who may not, and nowhere to put it, have no button; Ondoa on the last
+// side the person sees sends them to Bidhaa with the line (Jack, CAT-11's review: B).
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
 import { product, productRoute } from "@/test/products";
 import { render } from "@/test/render";
+import { router } from "@/test/router";
 
-import { forgetNews } from "./page-news";
+import { forgetNews, peekNews } from "./page-news";
 import { ProductScreen } from "./product-page";
 
 vi.mock("@/api/client", async (importOriginal) =>
@@ -216,6 +218,39 @@ describe("Pande", () => {
     ).toBeTruthy();
     expect((await sentTo("PATCH", route))[0]).toMatchObject({
       sold_here: true,
+    });
+  });
+
+  it("sends to Bidhaa, with the line, once the product is on none of the person's sides", async () => {
+    // An Order writer on Vyakula alone takes the lick off Vyakula; Dawa, which they don't see, still sells it, so the
+    // answer holds their row switched off and no longer theirs, and the product's page is no longer theirs either.
+    forgetNews();
+    answer("GET", ME, {
+      status: 200,
+      body: whoIsHere([{ side: VYAKULA, permissions: ["product.manage"] }]),
+    });
+    answer("GET", productRoute(PUMBA.id), { status: 200, body: PUMBA });
+    answer("PATCH", ROW_ROUTE, {
+      status: 200,
+      body: {
+        ...PUMBA,
+        sides: [],
+        side_rows: [{ ...VYAKULA_ROW, sold_here: false, may_change: false }],
+      },
+    });
+    render(<ProductScreen id={PUMBA.id} />);
+
+    const sheet = await openSheet("Badilisha Vyakula");
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Ondoa upande huu" }),
+    );
+
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith("/products/"),
+    );
+    expect(peekNews()).toEqual({
+      product: null,
+      sentence: "Pumba ya mahindi haiuzwi tena upande wa Vyakula.",
     });
   });
 

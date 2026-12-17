@@ -23,10 +23,16 @@
 // the product as it is now, put in the store (keepProduct); what happened goes on the page's one line (news-line.tsx).
 // Changed meanwhile (version_conflict) or stopped (product.archived), the Sheet closes and the line says so.
 //
+// Ondoa on the last side the person sees, another side still selling it (Jack, CAT-11's review: B): an Order writer on
+// Vyakula alone takes the lick off Vyakula, as that row is Vyakula's business; the lick is then on Dawa alone, which
+// they don't see, so its page is no longer theirs. The answer says so, as none of their rows is sold here any more:
+// the Sheet takes them to Bidhaa, in the page's place, with the line, never a Rudisha the server would refuse.
+//
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { type MouseEvent, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -47,7 +53,14 @@ import { typedLevel } from "@/lib/typed-size";
 import { useOnline } from "@/offline/network";
 
 import type { NewsLine } from "./news-line";
-import { keepProduct, type Product, PRODUCTS, type UnitCode } from "./products";
+import { leaveNews } from "./page-news";
+import {
+  keepProduct,
+  type Product,
+  PRODUCTS,
+  PRODUCTS_PAGE,
+  type UnitCode,
+} from "./products";
 
 type NewRow = components["schemas"]["NewProductSideRequest"];
 type ChangedRow = components["schemas"]["ChangedProductSideRequest"];
@@ -297,6 +310,7 @@ function ChangeSideSheet({
   const { fieldMessages } = useApiErrorWords();
   const online = useOnline();
   const store = useQueryClient();
+  const router = useRouter();
   const levelLabel = useLevelLabel(product);
   // The row as the page read it, kept for the Sheet's life: it sends the version it opened on.
   const [row] = useState(() =>
@@ -321,12 +335,17 @@ function ChangeSideSheet({
       ),
     onSuccess: (changed, { act }) => {
       keepProduct(store, changed);
-      onDone(
-        t(`sideSheet.change.${act}`, {
-          name: changed.name,
-          side: row?.side_name ?? "",
-        }),
-      );
+      const sentence = t(`sideSheet.change.${act}`, {
+        name: changed.name,
+        side: row?.side_name ?? "",
+      });
+      // Sold on none of the sides the person sees: its page is no longer theirs, so Bidhaa, in its place.
+      if (!changed.side_rows.some((one) => one.sold_here)) {
+        leaveNews({ product: null, sentence });
+        router.replace(PRODUCTS_PAGE);
+        return;
+      }
+      onDone(sentence);
     },
     onError: (error) => {
       if (

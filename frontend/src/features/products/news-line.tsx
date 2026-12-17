@@ -6,10 +6,14 @@
 // one that appears with them in it may not be (offline-banner.tsx). A Sheet gives it the keyboard as it closes after a
 // change (`ref`, sheet.tsx's finalFocus), so a screen reader says it.
 //
+// And `Arrived`: the line another page left for this one as it moved here (page-news.ts), with the keyboard on it as
+// the page opens: on a product's page after Bidhaa mpya or Badilisha, and on Bidhaa after a side's Ondoa took the
+// product off every side the person sees (CAT-11's review).
+//
 // "use client": it keeps state, and the page that uses it is a client part (use-client.test.ts).
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/design/alert";
 
@@ -36,3 +40,16 @@ export function useNewsLine() {
 }
 
 export type NewsLine = ReturnType<typeof useNewsLine>;
+
+/** The line left by the page before, with the keyboard on it as it shows. */
+export function Arrived({ sentence }: { sentence: string }) {
+  const line = useRef<HTMLDivElement>(null);
+  useEffect(() => line.current?.focus(), []);
+  return (
+    <div ref={line} tabIndex={-1} className="outline-none">
+      <Alert kind="info">
+        <AlertDescription>{sentence}</AlertDescription>
+      </Alert>
+    </div>
+  );
+}

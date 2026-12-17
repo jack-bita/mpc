@@ -36,11 +36,10 @@
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiErrorAlert } from "@/components/api-error-alert";
-import { Alert, AlertDescription } from "@/components/design/alert";
 import { ButtonLink } from "@/components/design/button";
 import { Card, CardContent } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
@@ -49,7 +48,7 @@ import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import { formatAmount, formatMoney, formatQuantity } from "@/lib/format";
 
-import { useNewsLine } from "./news-line";
+import { Arrived, useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
 import { type SideRow, useSideSheets } from "./side-sheets";
 import { useProductStatus } from "./product-status";
@@ -152,17 +151,6 @@ function Loaded({
 
 /** "Pumba ya mahindi imeongezwa.": on the page from its first draw, with the keyboard on it, so a screen reader says
  * it, as a status line that comes with its words in it may go unsaid (offline-banner.tsx). */
-function Arrived({ sentence }: { sentence: string }) {
-  const line = useRef<HTMLDivElement>(null);
-  useEffect(() => line.current?.focus(), []);
-  return (
-    <div ref={line} tabIndex={-1} className="outline-none">
-      <Alert kind="info">
-        <AlertDescription>{sentence}</AlertDescription>
-      </Alert>
-    </div>
-  );
-}
 
 /** Taarifa zake: what the product is, as label and value pairs, which a screen reader reads as pairs; and Badilisha. */
 function Details({ product }: { product: Product }) {

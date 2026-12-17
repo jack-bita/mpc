@@ -410,6 +410,12 @@ def product_in_full(
     def may_manage_on(side_id: uuid.UUID) -> bool:
         return held is None or Permission.PRODUCT_MANAGE in held.on(side_id)
 
+    # Whether the product is still sold on a side the person sees: the side routes find a row only then (their
+    # base_rows), so a row of a product gone from every side they see is no longer theirs to change. Jack, CAT-11's
+    # review (B): an Order writer on Vyakula alone takes the lick off Vyakula, Dawa still selling it; the answer then
+    # offers them no Rudisha the route would refuse, and the screen takes them back to Bidhaa.
+    still_theirs = any(row.sold_here for row in seen)
+
     on_a_side = {row.side_id for row in rows}
     all_units = list(SellingUnit.objects.filter(product_id=product.pk).order_by("-is_default", "id"))
     prices = prices_on(all_units, today)
@@ -442,7 +448,7 @@ def product_in_full(
                 shelf_label=row.shelf_label,
                 reorder_level=row.reorder_level,
                 reorder_qty=row.reorder_qty,
-                may_change=may_manage_on(row.side_id),
+                may_change=still_theirs and may_manage_on(row.side_id),
             )
             for row in seen
         ],

@@ -11,7 +11,8 @@
 // A box's name opens the product's own page (product-page.tsx, CAT-4). Ongeza, at the title row's far end, opens Bidhaa
 // mpya (new-product-screen.tsx, CAT-4), for someone who may add a product on a side (mayAddProducts). At its foot,
 // once the shop has stopped selling one, "Zisizouzwa tena (2)" opens those (stopped-screen.tsx, CAT-9), each with
-// Rudisha on its page. A photo comes with CAT-8.
+// Rudisha on its page. A photo comes with CAT-8. Arrived from a product's page whose side's Ondoa took the product off
+// every side the person sees, it shows that Sheet's line at its top (page-news.ts, CAT-11's review).
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The server keeps the products to the sides the person works on.
@@ -41,6 +42,8 @@ import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 
+import { Arrived } from "./news-line";
+import { forgetNews, peekNews } from "./page-news";
 import {
   mayAddProducts,
   NEW_PRODUCT_PAGE,
@@ -57,6 +60,13 @@ export function ProductsScreen() {
   // The PIN login's book, for its "Subiri kidogo…", which the office says the same way.
   const loginWords = useTranslations("login");
   const who = useWhoIsHere();
+  // The line a side's Ondoa left for Bidhaa (page-news.ts), read once as the page first draws, then spent, so it never
+  // shows twice; a note left for a product's page isn't this page's.
+  const [arrived] = useState(() => {
+    const note = peekNews();
+    return note?.product === null ? note.sentence : null;
+  });
+  useEffect(() => forgetNews(), []);
   // What was typed, and what is asked: the typed text once it has stayed for a moment, trimmed, so the server is asked
   // once a pause. The address keeps what is asked, written only then: a word per key would be a hundred address
   // changes a minute, which Safari refuses past about a hundred.
@@ -97,6 +107,7 @@ export function ProductsScreen() {
       <p role="status" className={isWaiting ? "text-lg" : "sr-only"}>
         {isWaiting ? loginWords("waiting") : null}
       </p>
+      {arrived ? <Arrived sentence={arrived} /> : null}
       {/* Not logged in ("Ingia kwanza"), no network, or the server's own problem. */}
       <ApiErrorAlert error={who.error} />
       {/* Drawn once the server has said who is here: the box reads the address, which the page built ahead of time
