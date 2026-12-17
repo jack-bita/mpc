@@ -8,6 +8,7 @@
 // back, Badilisha and Acha kuuza again. Never deleted (rule 7): a stopped product keeps its rows, and comes back on
 // the sides it was sold on.
 //
+// What happened shows on the page's one line (news-line.tsx), which every Sheet on the page shares (CAT-11).
 // Each sheet sends the version the page was read at and why. The answer is the product as it is now, put in the store
 // (keepProduct), so the page changes at once; Bidhaa, its count of stopped products and Zisizouzwa tena ask again.
 // Refused because the product changed since the page read it (version_conflict), or was stopped or brought back
@@ -40,6 +41,7 @@ import { codeMessage, useCodeWords } from "@/i18n/codes";
 import { formatDate } from "@/lib/format";
 import { useOnline } from "@/offline/network";
 
+import type { NewsLine } from "./news-line";
 import { keepProduct, type Product, PRODUCTS } from "./products";
 
 /** Acha kuuza or Rudisha. */
@@ -52,14 +54,17 @@ const CHANGED_MEANWHILE = new Set([
   "product.not_archived",
 ]);
 
-/** The page's half of Acha kuuza and Rudisha: the line, the stop, the button and the sheet, each placed by the page. */
-export function useProductStatus(product: Product, timezone: string) {
+/** The page's half of Acha kuuza and Rudisha: the stop, the button and the sheet, each placed by the page; what
+ * happened goes on the page's line (`news`). */
+export function useProductStatus(
+  product: Product,
+  timezone: string,
+  news: NewsLine,
+) {
   const t = useTranslations("products");
   const codes = useCodeWords();
   const store = useQueryClient();
   const [open, setOpen] = useState<Action | null>(null);
-  const [news, setNews] = useState<string | null>(null);
-  const newsLine = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   // Whether the last close was a change, for the sheet to give the keyboard to the line: read as the sheet goes, which
   // is after the draw that took it away, so a ref, not the state (worker-actions.tsx).
@@ -68,12 +73,12 @@ export function useProductStatus(product: Product, timezone: string) {
   function said(sentence: string) {
     afterChange.current = true;
     setOpen(null);
-    setNews(sentence);
+    news.say(sentence);
   }
 
   function openSheet(action: Action) {
     afterChange.current = false;
-    setNews(null);
+    news.clear();
     setOpen(action);
   }
 
@@ -96,19 +101,6 @@ export function useProductStatus(product: Product, timezone: string) {
   );
 
   return {
-    /** The line, always on the page, empty and hidden until something happens: a role="status" box is read when its
-     * words change, and one that appears with them in it may not be (offline-banner.tsx). */
-    newsLine: (
-      <div
-        ref={newsLine}
-        tabIndex={-1}
-        className={news ? "outline-none" : "sr-only"}
-      >
-        <Alert kind="info">
-          {news ? <AlertDescription>{news}</AlertDescription> : null}
-        </Alert>
-      </div>
-    ),
     /** Haiuzwi tena, when and why, with Rudisha: only for a stopped product. */
     stopped:
       product.status === "archived" ? (
@@ -130,7 +122,7 @@ export function useProductStatus(product: Product, timezone: string) {
           onCancel={cancelled}
           // After a change, the line; after Ghairi, the very button that opened it.
           finalFocus={() =>
-            afterChange.current ? newsLine.current : opener.current
+            afterChange.current ? news.ref.current : opener.current
           }
         />
       ),

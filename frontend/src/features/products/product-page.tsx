@@ -22,6 +22,8 @@
 // it sees only the person's own sides). Acha kuuza, at the page's foot, and Rudisha, under Haiuzwi tena at its top
 // once it is stopped, each ask why in a Sheet, and the page stays, with the line that says what happened
 // (product-status.tsx; Jack: A).
+// Ongeza kipimo, on Vipimo's heading row, adds a kipimo with its price from today in a Sheet (unit-sheets.tsx, CAT-11).
+// Every Sheet's done line shows in one place, the page's line (news-line.tsx).
 // Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
 //
 // An office screen: it asks the server through the store of server answers (rule 5). The server keeps it to the sides
@@ -43,6 +45,7 @@ import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import { formatAmount, formatMoney } from "@/lib/format";
 
+import { useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
 import { useProductStatus } from "./product-status";
 import {
@@ -52,6 +55,7 @@ import {
   type UnitCode,
   useProduct,
 } from "./products";
+import { useUnitSheets } from "./unit-sheets";
 
 export function ProductScreen({ id }: { id: string | null }) {
   const t = useTranslations("products");
@@ -106,8 +110,8 @@ export function ProductScreen({ id }: { id: string | null }) {
   );
 }
 
-/** The page once the product is read: a part of its own, as Acha kuuza and Rudisha keep what they show in state of
- * their own (useProductStatus), which needs the product. */
+/** The page once the product is read: a part of its own, as its Sheets keep what they show in state of their own
+ * (useProductStatus, useUnitSheets), which needs the product. */
 function Loaded({
   product,
   news,
@@ -117,16 +121,19 @@ function Loaded({
   news: string | null;
   timezone: string;
 }) {
-  const status = useProductStatus(product, timezone);
+  const line = useNewsLine();
+  const status = useProductStatus(product, timezone, line);
+  const units = useUnitSheets(product, line);
   return (
     <>
       {news ? <Arrived sentence={news} /> : null}
-      {status.newsLine}
+      {line.element}
       {status.stopped}
       <Details product={product} />
-      <Units product={product} />
+      <Units product={product}>{units.addButton}</Units>
       {status.stopButton}
       {status.sheet}
+      {units.sheet}
     </>
   );
 }
@@ -194,15 +201,24 @@ function Details({ product }: { product: Product }) {
   );
 }
 
-/** Vipimo na bei za leo: each way it is sold, the counter's first pick first, with today's three prices. */
-function Units({ product }: { product: Product }) {
+/** Vipimo na bei za leo: each way it is sold, the counter's first pick first, with today's three prices; and Ongeza
+ * kipimo on its heading's row (`children`). */
+function Units({
+  product,
+  children,
+}: {
+  product: Product;
+  children: ReactNode;
+}) {
   const t = useTranslations("products");
   const titleId = useId();
   return (
     <Card>
       <CardContent>
         <section aria-labelledby={titleId} className="grid gap-4">
-          <CardHeading id={titleId} title={t("page.units")} />
+          <CardHeading id={titleId} title={t("page.units")}>
+            {children}
+          </CardHeading>
           {/* A list, so a screen reader says how many there are. role="list" written out, as on Bidhaa: Safari with
               VoiceOver stops calling a <ul> a list once its bullets are styled away. */}
           <ul role="list" className="grid gap-3">

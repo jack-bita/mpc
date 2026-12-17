@@ -1446,6 +1446,14 @@
       "link": "No longer sold ({count})",
       "none": "The shop has stopped selling no product.",
       "since": "Since {day}"
+    },
+    "unitSheet": {
+      "add": {
+        "button": "Add a unit",
+        "title": "A new unit for {name}",
+        "description": "This unit and today's price are saved together. The counter keeps picking its present first unit.",
+        "done": "{unit} was added to {name}."
+      }
     }
   },
   "needsAttention": {

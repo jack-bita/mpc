@@ -1446,6 +1446,14 @@
       "link": "Zisizouzwa tena ({count})",
       "none": "Hakuna bidhaa iliyoachwa kuuzwa.",
       "since": "Tangu {day}"
+    },
+    "unitSheet": {
+      "add": {
+        "button": "Ongeza kipimo",
+        "title": "Kipimo kipya cha {name}",
+        "description": "Kipimo hiki na bei yake ya leo vinahifadhiwa pamoja. Kaunta itaendelea kuchagua kipimo cha kwanza kilichopo.",
+        "done": "{unit} kimeongezwa kwenye {name}."
+      }
     }
   },
   "needsAttention": {
