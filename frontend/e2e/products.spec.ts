@@ -517,7 +517,7 @@ test("Meneja adds Nusu kilo to Mtama, makes it first, and puts Mtama on Dawa; th
   });
 });
 
-test("Meneja adds Nguruwe on Lebo za duka, fixes its words, and ticks it on Bidhaa mpya; the seed's Kupe stays", async ({
+test("Meneja adds Nguruwe on Lebo za duka, fixes its words, and finds it on Bidhaa mpya; the seed's Kupe stays", async ({
   managersPhone,
 }) => {
   const phone = await managersPhone.newPage();
