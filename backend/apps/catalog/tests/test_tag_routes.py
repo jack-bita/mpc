@@ -20,6 +20,7 @@ import uuid
 from collections.abc import Callable
 
 import pytest
+from pytest_django import Settings
 from rest_framework.test import APIClient
 
 from apps.catalog.models import Tag, TagGroup
@@ -264,3 +265,33 @@ def test_another_shops_lebo_is_not_found(words: Shop, staff_b: StaffMember, give
 
     assert answer.status_code == 404
     assert _kupe(words).name == "Kupe"
+
+
+def test_a_suspended_person_neither_adds_nor_changes_a_lebo(words: Shop, neema: StaffMember) -> None:
+    # CAT-10's review: Neema may add a lebo, until she is suspended: then she holds no key anywhere (X2), and both are
+    # refused, never saved. Her add is refused for the key (403); her change finds no Kupe at all (404), as she sees no
+    # side, and so no lebo, as the list shows her none: "not found", as if it were not there (03 §5.4).
+    with shop_context(words):
+        suspend(neema, by=None, reason="Hakuja kazini siku 3")
+    added = client_for(neema).post(TAGS, _new(), format="json")
+    changed = client_for(neema).patch(
+        f"{TAGS}{_kupe(words).pk}/", {"version": 1, "name": "Kupee", "synonyms": []}, format="json"
+    )
+
+    assert (added.status_code, changed.status_code) == (403, 404)
+    with shop_context(words):
+        assert not Tag.objects.filter(name="Nguruwe").exists()
+    assert _kupe(words).name == "Kupe"
+
+
+def test_on_the_demo_the_seeds_lebo_is_refused_through_the_route(
+    words: Shop, baba: StaffMember, settings: Settings
+) -> None:
+    # CAT-10's review: the demo's refusal as the Sheet gets it, a 400 with its code, the seed's Kupe left as made.
+    settings.DEMO_SEED = True
+    refused = client_for(baba).patch(
+        f"{TAGS}{_kupe(words).pk}/", {"version": 1, "name": "xxx", "synonyms": []}, format="json"
+    )
+
+    assert (refused.status_code, refused.json()["code"]) == (400, "demo.tags_fixed")
+    assert (_kupe(words).name, _kupe(words).version) == ("Kupe", 1)
