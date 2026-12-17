@@ -3,6 +3,10 @@
 //
 //   ←  Pumba ya mahindi
 //      pumba, bran
+//   Picha
+//     [the photo, or Hakuna picha]
+//     [Piga picha] [Chagua picha]
+//     [Ondoa picha]
 //   Taarifa zake
 //     Upande:             Vyakula
 //     Inahesabiwa kwa:    kg
@@ -31,6 +35,8 @@
 // Pande lists the product's row on each side the person sees, its shelf and when to buy more, switched off ones as
 // Haiuzwi hapa; Weka upande puts it on one more side, and each side's Badilisha changes its row (side-sheets.tsx);
 // an Ondoa that takes it off the last side the person sees moves them to Bidhaa, with its line (CAT-11's review).
+// Picha (CAT-8), at the top, above Taarifa zake (Jack: A): the photo, set, replaced and taken off in Sheets, by whoever
+// may change it, while it is sold (product-photo.tsx).
 // Every Sheet's done line shows in one place, the page's line (news-line.tsx).
 // Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
 //
@@ -55,6 +61,7 @@ import { formatAmount, formatMoney, formatQuantity } from "@/lib/format";
 import { Arrived, useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
 import { type SideRow, useSideSheets } from "./side-sheets";
+import { ProductPhoto } from "./product-photo";
 import { useProductStatus } from "./product-status";
 import {
   editProductPage,
@@ -138,6 +145,7 @@ function Loaded({
       {news ? <Arrived sentence={news} /> : null}
       {line.element}
       {status.stopped}
+      <ProductPhoto product={product} line={line} />
       <Details product={product} />
       <Units product={product} changeButton={units.changeButton}>
         {units.addButton}

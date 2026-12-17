@@ -88,7 +88,11 @@ export function PhotoSheet<T>({
     // Closed, or another photo picked, before this one was read: what comes then is no one's.
     let gone = false;
     let address: string | null = null;
-    shrinkFile(file).then(
+    // A face's size unless the page says another (a product's, CAT-8).
+    (of.shrink === undefined
+      ? shrinkFile(file)
+      : shrinkFile(file, of.shrink)
+    ).then(
       (photo) => {
         if (gone) return;
         address = URL.createObjectURL(photo);
@@ -105,7 +109,7 @@ export function PhotoSheet<T>({
       // The copy's bytes live in the browser's memory at that address until it is freed.
       if (address !== null) URL.revokeObjectURL(address);
     };
-  }, [file]);
+  }, [file, of.shrink]);
 
   const save = useMutation({
     mutationFn: (photo: Blob) => of.save(photo, id, insteadOf),

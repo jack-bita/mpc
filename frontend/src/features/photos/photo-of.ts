@@ -6,6 +6,8 @@
 // Generic in the server's answer, `T`: a worker for one, a product's page for the other. The card reads only what it
 // is told here, never a field of `T` of its own.
 
+import type { Limits } from "@/lib/shrink-photo";
+
 /** Whose photo it is, and how the page saves, takes off and opens it. */
 export type PhotoOf<T> = {
   /** The name the words say: "Picha ya Asha", "Picha ya Pumba ya mahindi". */
@@ -34,6 +36,9 @@ export type PhotoOf<T> = {
   reasonRequired: string;
   /** The page's code whose sentence says the demo keeps no photo a visitor picks. */
   demoCode: string;
+  /** How small the phone makes the photo before it is shown or sent: a face's size unless told (shrink-photo.ts), a
+   * product's smaller (PRODUCT_PHOTO, CAT-8). */
+  shrink?: Limits;
 };
 
 /** Whether a refusal says someone else changed it first: the sheet closes, the card says it, the page is read again. */

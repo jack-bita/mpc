@@ -18,13 +18,15 @@
 //
 // After a photo is saved or taken off, one line says so, and the keyboard goes to it; Ghairi gives the keyboard back to
 // the button that was tapped, and reads the page again: a change whose answer was lost may have been made. The sheet
-// alone moves the keyboard (its finalFocus, UI-10's review).
+// alone moves the keyboard (its finalFocus, UI-10's review). The line is the card's own, under its photo, unless the
+// page hands it its own: a product's page says every Sheet's news on one line, so only the last thing done stands
+// (news-line.tsx, CAT-9).
 //
 // "use client": it asks use-intl for words (use-client.test.ts), and keeps the photo picked.
 "use client";
 
 import Image from "next/image";
-import { useId, useRef, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { Alert, AlertDescription } from "@/components/design/alert";
@@ -40,6 +42,13 @@ import { RemovePhotoSheet } from "./remove-photo-sheet";
 const WAYS = ["take", "choose"] as const;
 type Way = (typeof WAYS)[number];
 
+/** A line of the page's own, which says what the last change did, in place of the card's (news-line.tsx). */
+export type PageLine = {
+  say: (sentence: string) => void;
+  clear: () => void;
+  ref: RefObject<HTMLDivElement | null>;
+};
+
 /** The sheet open: a photo the phone handed over, by the way it came; or the removal of one. Each with the photo that was
  * on the screen as it opened, the one it replaces or takes off, whatever the page reads while the sheet is open. */
 type Opened =
@@ -50,6 +59,7 @@ export function PhotoCard<T>({
   of,
   showButtons,
   demo = false,
+  line,
 }: {
   /** Whose photo, and the page's own calls and codes (photo-of.ts). */
   of: PhotoOf<T>;
@@ -57,6 +67,8 @@ export function PhotoCard<T>({
   showButtons: boolean;
   /** This is the demo, where no photo a visitor picks is kept. */
   demo?: boolean;
+  /** The page's own line, if it has one for every Sheet on it; none, the card draws its own. */
+  line?: PageLine;
 }) {
   const t = useTranslations("photos");
   const titleId = useId();
@@ -80,7 +92,8 @@ export function PhotoCard<T>({
   function said(sentence: string) {
     afterChange.current = true;
     setOpened(null);
-    setNews(sentence);
+    if (line) line.say(sentence);
+    else setNews(sentence);
   }
 
   function cancelled() {
@@ -91,7 +104,8 @@ export function PhotoCard<T>({
 
   function open(sheet: Opened) {
     afterChange.current = false;
-    setNews(null);
+    if (line) line.clear();
+    else setNews(null);
     setOpened(sheet);
   }
 
@@ -105,7 +119,7 @@ export function PhotoCard<T>({
    * named (worker-actions.tsx). */
   function keyboardGoes(by: Opened["by"]): HTMLElement | null {
     return afterChange.current
-      ? newsLine.current
+      ? (line ?? { ref: newsLine }).ref.current
       : (buttons.current.get(by) ?? null);
   }
 
@@ -145,16 +159,19 @@ export function PhotoCard<T>({
             />
           )}
           {/* Always on the page, empty and hidden until something happens: a role="status" box is read when its words
-              change, and one that appears with its words already in it may not be read at all (offline-banner.tsx). */}
-          <div
-            ref={newsLine}
-            tabIndex={-1}
-            className={news ? "outline-none" : "sr-only"}
-          >
-            <Alert kind="info">
-              {news ? <AlertDescription>{news}</AlertDescription> : null}
-            </Alert>
-          </div>
+              change, and one that appears with its words already in it may not be read at all (offline-banner.tsx).
+              None when the page has a line of its own. */}
+          {line ? null : (
+            <div
+              ref={newsLine}
+              tabIndex={-1}
+              className={news ? "outline-none" : "sr-only"}
+            >
+              <Alert kind="info">
+                {news ? <AlertDescription>{news}</AlertDescription> : null}
+              </Alert>
+            </div>
+          )}
           {showButtons ? (
             <div className="grid gap-3">
               <div className="flex flex-wrap gap-3">

@@ -16,6 +16,8 @@
 // as PATCH /api/v1/catalog/products/{id}/ answers it goes in the store as an add's does (keepProduct). Zisizouzwa
 // tena: GET /api/v1/catalog/products/stopped/ answers the stopped products the person sees, newest stop first, 50 at
 // a time, each with since when and why; Bidhaa's list answer counts them (`stopped`) for its link.
+//
+// Picha (CAT-8): where a product's photo opens, its box's and its page's (productPhotoAddress).
 "use client";
 
 import {
@@ -77,6 +79,15 @@ export const PRODUCT_PARAM = "id";
 /** One product's own page. A query string, not a [id] page: the app is plain files built ahead of time (ADR-0016). */
 export function productPage(id: string): string {
   return `${PRODUCTS_PAGE}view/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
+}
+
+/** Where an <img> opens a product's photo (CAT-8): GET /api/v1/catalog/products/{id}/photo/, which hands it to whoever
+ * sees the product, never through the photos' general route, which refuses it. By the photo's own id, as the page and
+ * the box name it: the server answers it only while the product still shows that photo, so the browser may keep it (a
+ * year, `private`), and a new photo is a new address. An address for an <img>, not a call of the typed client: the
+ * browser asks for it itself, and sends the office's login with it (photo-address.ts). */
+export function productPhotoAddress(product: string, photo: string): string {
+  return `/api/v1/catalog/products/${product}/photo/?${new URLSearchParams({ photo }).toString()}`;
 }
 
 /** Zisizouzwa tena, the stopped products, opened from the link at Bidhaa's foot (CAT-9). */

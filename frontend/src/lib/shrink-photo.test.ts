@@ -1,5 +1,6 @@
 // shrink-photo.test.ts — a photo is made small on the laptop before it is kept (ATT-3, 03 §5.13): its
-// longest side at most 1,600 px, its shape kept, and the first JPEG quality that comes to about 150 KB.
+// longest side at most 1,600 px, its shape kept, and the first JPEG quality that comes to about 150 KB; a product's
+// photo, 800 px and about 60 KB (CAT-8).
 //
 // The tests' browser (jsdom) has no canvas, so these test the two decisions, the size and the quality,
 // with a pretend encoder. The drawing itself is proven in real Chromium, by the browser test of the
@@ -10,6 +11,7 @@ import {
   AIM,
   fitWithin,
   LONGEST_SIDE,
+  PRODUCT_PHOTO,
   QUALITIES,
   shrinkFile,
   shrinkFrame,
@@ -39,6 +41,18 @@ describe("fitWithin", () => {
 
   it("never rounds a thin side down to nothing", () => {
     expect(fitWithin(10_000, 3)).toEqual({ width: 1600, height: 1 });
+  });
+
+  it("brings a product's photo down to 800 px, the longest side it is told (CAT-8)", () => {
+    expect(PRODUCT_PHOTO.longest).toBe(800);
+    expect(fitWithin(4000, 3000, PRODUCT_PHOTO.longest)).toEqual({
+      width: 800,
+      height: 600,
+    });
+    expect(fitWithin(640, 480, PRODUCT_PHOTO.longest)).toEqual({
+      width: 640,
+      height: 480,
+    });
   });
 });
 
@@ -86,6 +100,15 @@ describe("smallEnough", () => {
     expect((await smallEnough(encode)).size).toBe(AIM + 50_000 - 4);
     expect(asked).toEqual([...QUALITIES]);
   });
+
+  it("aims at about 60 KB for a product's photo, as it is told (CAT-8)", async () => {
+    // 90 KB would do for a face; a product's photo goes one quality lower, as Bidhaa loads 50 of them on a bundle.
+    expect(PRODUCT_PHOTO.aim).toBe(60 * 1024);
+    const { encode, asked } = encoder({ 0.85: 90_000, 0.75: 55_000 });
+
+    expect((await smallEnough(encode, PRODUCT_PHOTO.aim)).size).toBe(55_000);
+    expect(asked).toEqual([0.85, 0.75]);
+  });
 });
 
 describe("shrinkFrame", () => {
@@ -117,6 +140,42 @@ describe("shrinkFile", () => {
     // No option: a browser that doesn't know one by name throws at it, and no photo could be read there.
     expect(read).toHaveBeenCalledWith(PHOTO);
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  /** A canvas that draws and saves, as jsdom's can't: what it was drawn at, and each quality's size, as told. */
+  function aCanvas(sizes: Record<number, number>) {
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
+      (done, type, quality) =>
+        done(
+          new Blob([new Uint8Array(sizes[quality as number] ?? 0)], { type }),
+        ),
+    );
+    return drawImage;
+  }
+
+  it("shrinks a face to 1,600 px and about 150 KB, unless told otherwise", async () => {
+    const picture = { width: 4000, height: 3000, close: vi.fn() };
+    vi.stubGlobal("createImageBitmap", () => Promise.resolve(picture));
+    const drawImage = aCanvas({ 0.85: 90_000 });
+
+    expect((await shrinkFile(PHOTO)).size).toBe(90_000);
+    expect(drawImage).toHaveBeenCalledWith(picture, 0, 0, 1600, 1200);
+    vi.restoreAllMocks();
+  });
+
+  it("shrinks a product's photo to 800 px and about 60 KB, as it is told (CAT-8)", async () => {
+    const picture = { width: 4000, height: 3000, close: vi.fn() };
+    vi.stubGlobal("createImageBitmap", () => Promise.resolve(picture));
+    const drawImage = aCanvas({ 0.85: 90_000, 0.75: 55_000 });
+
+    expect((await shrinkFile(PHOTO, PRODUCT_PHOTO)).size).toBe(55_000);
+    expect(drawImage).toHaveBeenCalledWith(picture, 0, 0, 800, 600);
+    expect(picture.close).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
   });
 
   it("throws what the browser says of a file it can't read", async () => {
