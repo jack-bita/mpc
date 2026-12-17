@@ -2,7 +2,8 @@
 
 The products, as Bidhaa shows them (CAT-3): the list, with the server's search; one product's own page; and Bidhaa
 mpya's one Hifadhi, a product with each kipimo and its price (CAT-4). A product's kipimo added, changed and made the
-counter's first pick, each answered with its product's page (CAT-11). And the shop's tags, which that form ticks.
+counter's first pick, and its row on a side put there and changed, each answered with its product's page (CAT-11). And
+the shop's tags, which that form ticks.
 
 Thin, as every route is (ADR-0015): the products are found and read by the selectors (apps/catalog/selectors.py).
 """
@@ -22,8 +23,10 @@ from apps.catalog.api.pagination import ProductPage, StoppedPage
 from apps.catalog.api.serializers import (
     AddedUnitSerializer,
     ChangedProductSerializer,
+    ChangedProductSideSerializer,
     ChangedUnitSerializer,
     NewProductSerializer,
+    NewProductSideSerializer,
     ProductLineSerializer,
     ProductReasonSerializer,
     ProductSerializer,
@@ -32,7 +35,7 @@ from apps.catalog.api.serializers import (
     TagSerializer,
     VersionSerializer,
 )
-from apps.catalog.models import Product, SellingUnit, Tag
+from apps.catalog.models import Product, ProductSide, SellingUnit, Tag
 from apps.catalog.selectors import (
     ProductInFull,
     in_tag_order,
@@ -52,8 +55,10 @@ from apps.catalog.services import (
     archive_product,
     bring_back_product,
     change_product,
+    change_product_side,
     change_selling_unit,
     make_default_unit,
+    put_on_side,
 )
 from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, EditMixin, ShopViewSet
 from apps.core.permissions import Permission
@@ -359,6 +364,69 @@ class SellingUnitViewSet(CreateOnceMixin[SellingUnit], EditMixin[SellingUnit]):
     def _by(self) -> StaffMember:
         # cast: the login leaves the staff member acting in `request.auth`, which mypy reads as an Actor.
         return cast(StaffMember, self.actor)
+
+
+class ProductSideViewSet(CreateOnceMixin[ProductSide], EditMixin[ProductSide]):
+    # POST product-sides/: + Weka upande, the product on one more side, once however often it is sent. PATCH
+    # product-sides/{id}/: a side's Badilisha, its shelf, its reorder level, Ondoa upande huu and Rudisha upande huu, by
+    # the version its Sheet opened on (CAT-11). Each answers with the product's page. No read of its own: the product's
+    # page shows each row.
+    model = ProductSide
+    # A row is one side's: the base asks the key on that side, for the side a create names and the side a row is on,
+    # and keeps every read to the sides the person sees (get_queryset), a row on another "not found".
+    side_field = "side"
+    # product.manage on that side alone, as a side's shelf is its own business (Jack, CAT-1: B): an Order writer on
+    # Vyakula fixes the lick's Vyakula row, though Dawa sells it too. The service asks it again.
+    action_permissions = {
+        "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
+    }
+    create_serializer_class = NewProductSideSerializer
+    edit_serializer_class = ChangedProductSideSerializer
+
+    def get_serializer_class(self) -> type[serializers.BaseSerializer[Any]]:
+        # Every action answers with the product's page, read by drf-spectacular for each answer's type.
+        return ProductSerializer
+
+    def get_serializer(self, *args: Any, **kwargs: Any) -> serializers.BaseSerializer[Any]:
+        # A row given, as CreateOnceMixin and EditMixin give the one made or changed: its product's page, read again.
+        if args and isinstance(args[0], ProductSide):
+            product = Product.objects.get(pk=args[0].product_id)
+            return ProductSerializer(_page_of(self, product), *args[1:], **kwargs)
+        return super().get_serializer(*args, **kwargs)
+
+    def base_rows(self) -> QuerySet[ProductSide]:
+        # The rows of products sold on a side the person sees, whose page the answer is: a row on a seen side of a
+        # product sold only elsewhere would answer with a page the person may not read. So such a row, switched off, is
+        # switched on again by someone who sees a side the product is sold on.
+        sold = products_sold_on(Product.objects.all(), self.visible_sides(self.request))
+        return super().base_rows().filter(product_id__in=sold.values("pk"))
+
+    def create_row(self, data: dict[str, Any]) -> ProductSide:
+        # put_on_side asks the key on the side again, refuses a stopped product, a side it is on already and the
+        # seed's products on the demo, and a level below 0 beside its box.
+        return put_on_side(
+            data["product"],
+            data["side"],
+            row_id=data["id"],
+            by=cast(StaffMember, self.actor),
+            shelf_label=data["shelf_label"],
+            reorder_level=data["reorder_level"],
+            reorder_qty=data["reorder_qty"],
+        )
+
+    def edit_row(self, row: ProductSide, data: dict[str, Any]) -> ProductSide:
+        # change_product_side refuses a stale version (409), a stopped product, the last side switched off (beside
+        # sold_here), a level below 0, and the seed's products on the demo.
+        return change_product_side(
+            row,
+            version=data["version"],
+            sold_here=data["sold_here"],
+            shelf_label=data["shelf_label"],
+            reorder_level=data["reorder_level"],
+            reorder_qty=data["reorder_qty"],
+            by=cast(StaffMember, self.actor),
+        )
 
 
 class TagViewSet(ShopViewSet[Tag]):

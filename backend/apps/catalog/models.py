@@ -247,6 +247,25 @@ class ProductSide(Editable):
         self.shelf_label = (self.shelf_label or "").strip()
         super().clean_fields(exclude=exclude)
 
+    def clean(self) -> None:
+        # The reorder level below 0 and an amount of 0 or less, refused beside their boxes, each with its code: a side's
+        # Sheet shows them there (CAT-11). Filed under its field, the rule in Meta that reads it is then skipped, so it
+        # never speaks for the whole row (`__all__`) too, as on a selling unit's size. Only a number is compared: one
+        # that isn't was refused by its field's own check, before this.
+        super().clean()
+        errors: dict[str, ValidationError] = {}
+        level, amount = self.reorder_level, self.reorder_qty
+        if isinstance(level, Decimal) and level.is_finite() and level < 0:
+            errors["reorder_level"] = ValidationError(
+                "The reorder level is 0 or more.", code="product_side.reorder_level_negative"
+            )
+        if isinstance(amount, Decimal) and amount.is_finite() and amount <= 0:
+            errors["reorder_qty"] = ValidationError(
+                "The amount to buy is above 0.", code="product_side.reorder_qty_not_positive"
+            )
+        if errors:
+            raise ValidationError(errors)
+
 
 class TagGroup(models.TextChoices):
     # The four kinds of word a shop tags its products with (02 §6): which animal it is for, what it is for, its brand,

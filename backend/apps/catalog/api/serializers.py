@@ -209,6 +209,49 @@ class ChangedUnitSerializer(serializers.Serializer[Any]):
     status = serializers.ChoiceField(choices=SellingUnitStatus.choices, help_text="active, or archived: stopped.")
 
 
+class NewProductSideSerializer(serializers.Serializer[Any]):
+    # + Weka upande's one Hifadhi (CAT-11): the product on one more side, its shelf and when to buy more. The row's id
+    # is the app's (ADR-0007), so a Sheet sent twice makes one row (CreateOnceMixin). The side is one the person sees
+    # (SideField), the product one sold on a side they see (ProductField); the key on the side is the route's to ask.
+    id = serializers.UUIDField(help_text="The row's new id, made by the app (ADR-0007).")
+    product = ProductField(help_text="The product to put on the side.")
+    side = SideField(help_text="The side to put it on.")
+    shelf_label = serializers.CharField(allow_blank=True, max_length=20, help_text='Where it sits: "Rafu 4".')
+    reorder_level = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        allow_null=True,
+        help_text="Buy more once stock is down to this; none: no reminder.",
+    )
+    reorder_qty = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="How much to buy then; none: not said.",
+    )
+
+
+class ChangedProductSideSerializer(serializers.Serializer[Any]):
+    # A side's Badilisha (CAT-11): every field of the row, as it now reads, and the version its Sheet opened on (02 §1),
+    # a stale one refused 409. `sold_here` false is Ondoa upande huu, true again Rudisha upande huu. The reorder amount,
+    # which the Sheet doesn't show, comes back as the page gave it. A level below 0 and the last side switched off are
+    # the service's to refuse, beside their boxes.
+    version = serializers.IntegerField(help_text="The version the Sheet opened on (02 §1).")
+    sold_here = serializers.BooleanField(help_text="False: switched off, haiuzwi hapa.")
+    shelf_label = serializers.CharField(allow_blank=True, max_length=20, help_text='Where it sits: "Rafu 2".')
+    reorder_level = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=3,
+        allow_null=True,
+        help_text="Buy more once stock is down to this; none: no reminder.",
+    )
+    reorder_qty = serializers.DecimalField(
+        max_digits=14, decimal_places=3, allow_null=True, help_text="How much to buy then; none: not said."
+    )
+
+
 class VersionSerializer(serializers.Serializer[Any]):
     # What Fanya cha kwanza sends (CAT-11): only the version its Sheet opened on (02 §1), a stale one refused 409.
     version = serializers.IntegerField(help_text="The version the Sheet opened on (02 §1).")

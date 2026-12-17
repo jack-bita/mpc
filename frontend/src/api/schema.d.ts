@@ -228,6 +228,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/product-sides/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_product_sides_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-sides/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        patch: operations["catalog_product_sides_partial_update"];
+        trace?: never;
+    };
     "/api/v1/catalog/products/": {
         parameters: {
             query?: never;
@@ -1784,6 +1834,24 @@ export interface components {
             tracks_batches: boolean;
             prescription_only: boolean;
         };
+        ChangedProductSideRequest: {
+            /** @description The version the Sheet opened on (02 §1). */
+            version: number;
+            /** @description False: switched off, haiuzwi hapa. */
+            sold_here: boolean;
+            /** @description Where it sits: "Rafu 2". */
+            shelf_label: string;
+            /**
+             * Format: decimal
+             * @description Buy more once stock is down to this; none: no reminder.
+             */
+            reorder_level: string | null;
+            /**
+             * Format: decimal
+             * @description How much to buy then; none: not said.
+             */
+            reorder_qty: string | null;
+        };
         ChangedUnitRequest: {
             /** @description The version the Sheet opened on (02 §1). */
             version: number;
@@ -2392,6 +2460,35 @@ export interface components {
             prescription_only: boolean;
             /** @description Each kipimo, the first the default. */
             units: components["schemas"]["NewUnitRequest"][];
+        };
+        NewProductSideRequest: {
+            /**
+             * Format: uuid
+             * @description The row's new id, made by the app (ADR-0007).
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The product to put on the side.
+             */
+            product: string;
+            /**
+             * Format: uuid
+             * @description The side to put it on.
+             */
+            side: string;
+            /** @description Where it sits: "Rafu 4". */
+            shelf_label: string;
+            /**
+             * Format: decimal
+             * @description Buy more once stock is down to this; none: no reminder.
+             */
+            reorder_level: string | null;
+            /**
+             * Format: decimal
+             * @description How much to buy then; none: not said.
+             */
+            reorder_qty?: string | null;
         };
         NewUnitRequest: {
             /**
@@ -4166,6 +4263,71 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                     "image/webp": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_product_sides_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProductSideRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_product_sides_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product side. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangedProductSideRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
                 };
             };
             default: {

@@ -1169,6 +1169,181 @@ def test_on_the_demo_a_visitor_is_refused_the_seeds_vipimo(stock: Shop, baba: St
     assert [reply.json()["code"] for reply in (added, renamed, first)] == ["demo.products_fixed"] * 3
 
 
+# --- A product's row on a side through the route (CAT-11)
+#
+#     POST  /api/v1/catalog/product-sides/         + Weka upande: the product on one more side, once
+#     PATCH /api/v1/catalog/product-sides/{id}/    a side's Badilisha: shelf, reorder level, off or on, by version
+#
+# Each answers with the product's page. Each asks product.manage on that side alone: a side's shelf is its own business.
+
+PRODUCT_SIDES = "/api/v1/catalog/product-sides/"
+
+
+def side_row(stock: Shop, of: str, side: Side) -> ProductSide:
+    with shop_context(stock):
+        return ProductSide.objects.get(product__name=of, side=side)
+
+
+def put_on(stock: Shop, of: str, side: Side, **fields: Any) -> dict[str, Any]:
+    # + Weka upande's Sheet, as the app sends it, with the row's own id (ADR-0007).
+    with shop_context(stock):
+        product_id = str(Product.objects.get(name=of).pk)
+    return {
+        "id": str(uuid.uuid7()),
+        "product": product_id,
+        "side": str(side.pk),
+        "shelf_label": "Rafu 4",
+        "reorder_level": "3",
+        **fields,
+    }
+
+
+def changed_row(stock: Shop, of: str, side: Side, **fields: Any) -> dict[str, Any]:
+    # A side's Badilisha, as the Sheet sends it: every field of the row, as it now reads, and the version it opened on.
+    row = side_row(stock, of, side)
+    return {
+        "version": row.version,
+        "sold_here": row.sold_here,
+        "shelf_label": row.shelf_label,
+        "reorder_level": None if row.reorder_level is None else str(row.reorder_level),
+        "reorder_qty": None if row.reorder_qty is None else str(row.reorder_qty),
+        **fields,
+    }
+
+
+def row_url(stock: Shop, of: str, side: Side) -> str:
+    return f"{PRODUCT_SIDES}{side_row(stock, of, side).pk}/"
+
+
+def rows_on_page(answer: Any) -> list[tuple[Any, ...]]:
+    return [(row["side_name"], row["sold_here"], row["shelf_label"]) for row in answer.json()["side_rows"]]
+
+
+def test_meneja_puts_a_product_on_a_side_and_gets_the_page(stock: Shop, side_a: Side, baba: StaffMember) -> None:
+    # Dawa starts selling Pumba, on Rafu 4: answered with Pumba's page, both sides on it, Dawa no longer offered.
+    answer = client_for(baba).post(PRODUCT_SIDES, put_on(stock, PUMBA, side_a), format="json")
+
+    assert answer.status_code == 201, answer.json()
+    assert rows_on_page(answer) == [("Dawa", True, "Rafu 4"), ("Vyakula", True, "")]
+    assert answer.json()["sides_to_put_on"] == []
+    assert side_row(stock, PUMBA, side_a).reorder_level == Decimal("3")
+
+
+def test_a_side_sent_twice_makes_one_row(stock: Shop, side_a: Side, baba: StaffMember) -> None:
+    # The answer was lost, and the phone sends the same Sheet again: the same row, never a refusal (ADR-0007).
+    sent = put_on(stock, PUMBA, side_a)
+    first = client_for(baba).post(PRODUCT_SIDES, sent, format="json")
+    again = client_for(baba).post(PRODUCT_SIDES, sent, format="json")
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert first.json() == again.json()
+
+
+def test_putting_on_a_side_asks_the_key_on_that_side(
+    stock: Shop, foods: Side, asha: StaffMember, writer: StaffMember, give_role: GiveRole
+) -> None:
+    # Asha sells on Vyakula too, so sees it, but holds no product.manage there: refused. The Vyakula writer doesn't see
+    # Dawa, so for them Dawa is "not found" beside the side's box, as if it were not there (03 §5.4).
+    give_role(asha, RoleTemplate.SELLER, foods)
+
+    refused = client_for(asha).post(PRODUCT_SIDES, put_on(stock, AMITRAZ, foods), format="json")
+    with shop_context(stock):
+        dawa = Side.objects.get(code="D")
+    hidden = client_for(writer).post(PRODUCT_SIDES, put_on(stock, PUMBA, dawa), format="json")
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert (hidden.status_code, hidden.json()["fields"]) == (400, {"side": ["does_not_exist"]})
+
+
+def test_meneja_changes_a_sides_shelf_and_switches_it_off_and_on(stock: Shop, side_a: Side, baba: StaffMember) -> None:
+    # The lick moves to Rafu 3 on Dawa; Ondoa upande huu: haiuzwi hapa, the row kept (rule 7); Rudisha upande huu.
+    client = client_for(baba)
+
+    moved = client.patch(
+        row_url(stock, LICK, side_a), changed_row(stock, LICK, side_a, shelf_label="Rafu 3"), format="json"
+    )
+    off = client.patch(row_url(stock, LICK, side_a), changed_row(stock, LICK, side_a, sold_here=False), format="json")
+    on = client.patch(row_url(stock, LICK, side_a), changed_row(stock, LICK, side_a, sold_here=True), format="json")
+
+    assert moved.status_code == 200, moved.json()
+    assert rows_on_page(moved) == [("Dawa", True, "Rafu 3"), ("Vyakula", True, "")]
+    assert rows_on_page(off) == [("Dawa", False, "Rafu 3"), ("Vyakula", True, "")]
+    assert [side["name"] for side in off.json()["sides"]] == ["Vyakula"]
+    assert rows_on_page(on) == [("Dawa", True, "Rafu 3"), ("Vyakula", True, "")]
+
+
+def test_the_last_side_stays_on(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # Pumba is sold on Vyakula alone: taking it off would sell it nowhere. Said beside the switch; Acha kuuza instead.
+    answer = client_for(baba).patch(
+        row_url(stock, PUMBA, foods), changed_row(stock, PUMBA, foods, sold_here=False), format="json"
+    )
+    assert (answer.status_code, answer.json()["fields"]) == (400, {"sold_here": ["product.last_side"]})
+
+
+def test_a_sides_mistakes_come_beside_their_boxes(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # The table's own codes, each beside its box.
+    answer = client_for(baba).patch(
+        row_url(stock, PUMBA, foods),
+        changed_row(stock, PUMBA, foods, reorder_level="-1", reorder_qty="0"),
+        format="json",
+    )
+    assert answer.json()["fields"] == {
+        "reorder_level": ["product_side.reorder_level_negative"],
+        "reorder_qty": ["product_side.reorder_qty_not_positive"],
+    }
+
+
+def test_a_stale_side_is_refused_never_lost(stock: Shop, foods: Side, baba: StaffMember) -> None:
+    # Two people open Pumba's Vyakula Sheet; the first saves Rafu 2. The second's copy is old: 409, Rafu 2 kept.
+    client = client_for(baba)
+    form = changed_row(stock, PUMBA, foods)
+    assert (
+        client.patch(row_url(stock, PUMBA, foods), form | {"shelf_label": "Rafu 2"}, format="json").status_code == 200
+    )
+
+    refused = client.patch(row_url(stock, PUMBA, foods), form | {"shelf_label": "Rafu 9"}, format="json")
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "version_conflict")
+    assert side_row(stock, PUMBA, foods).shelf_label == "Rafu 2"
+
+
+def test_an_order_writer_on_foods_changes_only_the_foods_row(
+    stock: Shop, side_a: Side, foods: Side, writer: StaffMember
+) -> None:
+    # The lick's Vyakula row is the writer's, though Dawa sells it too; its Dawa row, on a side they don't see, is
+    # "not found" (03 §5.4).
+    client = client_for(writer)
+
+    own = client.patch(
+        row_url(stock, LICK, foods), changed_row(stock, LICK, foods, shelf_label="Rafu 1"), format="json"
+    )
+    other = client.patch(row_url(stock, LICK, side_a), changed_row(stock, LICK, side_a), format="json")
+
+    assert (own.status_code, other.status_code) == (200, 404)
+
+
+def test_a_seller_changes_no_side_row(stock: Shop, foods: Side, baraka: StaffMember) -> None:
+    answer = client_for(baraka).patch(
+        row_url(stock, PUMBA, foods), changed_row(stock, PUMBA, foods, shelf_label="Rafu 1"), format="json"
+    )
+    assert (answer.status_code, answer.json()["code"]) == (403, "permission_denied")
+
+
+def test_on_the_demo_a_visitor_is_refused_the_seeds_sides(
+    stock: Shop, side_a: Side, foods: Side, baba: StaffMember, settings: Settings
+) -> None:
+    # Jack, CAT-9: A, for a product's sides too (CAT-11): the stock here is made by the system, as the seed's is.
+    settings.DEMO_SEED = True
+    client = client_for(baba)
+
+    put = client.post(PRODUCT_SIDES, put_on(stock, PUMBA, side_a), format="json")
+    changed = client.patch(
+        row_url(stock, PUMBA, foods), changed_row(stock, PUMBA, foods, shelf_label="xxx"), format="json"
+    )
+
+    assert [reply.json()["code"] for reply in (put, changed)] == ["demo.products_fixed"] * 2
+
+
 # --- Acha kuuza and Rudisha: a product stopped and brought back through the route, each with why (CAT-9)
 #
 #     POST /api/v1/catalog/products/{id}/archive/       Acha kuuza: version and reason
