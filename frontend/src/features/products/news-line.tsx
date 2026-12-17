@@ -1,5 +1,5 @@
 // news-line.tsx — the one line on a product's page that says what a Sheet just did: "Pumba ya mahindi haiuzwi tena."
-// (CAT-9), "Kilo kimeongezwa kwenye Pumba ya mahindi." (CAT-11). One line for every Sheet on the page, so the last thing
+// (CAT-9), "Kipimo Kilo kimeongezwa kwenye Pumba ya mahindi." (CAT-11). One line for every Sheet on the page, so the last thing
 // done is the only thing said: two lines, from two Sheets, would leave the older one standing as if it were news.
 //
 // Always on the page, empty and hidden until something happens: a role="status" box is read when its words change, and

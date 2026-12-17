@@ -2,7 +2,7 @@
 // from today, saved together, and the page stays, with the line that says what happened (Jack: A, 17 Dec 2026).
 //
 //     Pumba:   Vipimo na bei za leo [Ongeza kipimo] → Sheet: Kilo · kilo / kilo · 1 · ☑ mzani · 700
-//              → "Kilo kimeongezwa kwenye Pumba ya mahindi." · the kilo on the page
+//              → "Kipimo Kilo kimeongezwa kwenye Pumba ya mahindi." · the kilo on the page
 //
 // And: the Sheet's own checks beside their boxes, nothing sent; the server's beside their boxes; the same boxes tried
 // again send the same ids; a product stopped meanwhile closes the Sheet with the server's words; the demo's refusal
@@ -105,7 +105,9 @@ describe("Ongeza kipimo", () => {
     add(sheet);
 
     expect(
-      await screen.findByText("Kilo kimeongezwa kwenye Pumba ya mahindi."),
+      await screen.findByText(
+        "Kipimo Kilo kimeongezwa kwenye Pumba ya mahindi.",
+      ),
     ).toBeTruthy();
     const [body] = await posts();
     expect(body).toMatchObject({
@@ -296,7 +298,9 @@ describe("a kipimo's Badilisha", () => {
     });
     fireEvent.click(within(sheet).getByRole("button", { name: "Hifadhi" }));
 
-    expect(await screen.findByText("Kilo 1 kimebadilishwa.")).toBeTruthy();
+    expect(
+      await screen.findByText("Kipimo Kilo 1 kimebadilishwa."),
+    ).toBeTruthy();
     expect(await sentTo("PATCH", KILO_ROUTE)).toEqual([
       {
         version: 1,
@@ -319,7 +323,9 @@ describe("a kipimo's Badilisha", () => {
     );
 
     expect(
-      await screen.findByText("Kilo sasa ndicho kaunta inachagua kwanza."),
+      await screen.findByText(
+        "Kipimo Kilo sasa ndicho kaunta inachagua kwanza.",
+      ),
     ).toBeTruthy();
     expect(await sentTo("POST", MAKE_FIRST)).toEqual([{ version: 1 }]);
   });
@@ -389,7 +395,7 @@ describe("a kipimo's Badilisha", () => {
       within(sheet).getByRole("button", { name: "Acha kipimo hiki" }),
     );
 
-    expect(await screen.findByText("Kilo hakiuzwi tena.")).toBeTruthy();
+    expect(await screen.findByText("Kipimo Kilo hakiuzwi tena.")).toBeTruthy();
     expect((await sentTo("PATCH", KILO_ROUTE))[0]).toMatchObject({
       status: "archived",
     });
@@ -422,7 +428,9 @@ describe("a kipimo's Badilisha", () => {
     const sheet = await openChange("Ndoo 20 kg");
     fireEvent.click(within(sheet).getByRole("button", { name: "Rudisha" }));
 
-    expect(await screen.findByText("Ndoo 20 kg kinauzwa tena.")).toBeTruthy();
+    expect(
+      await screen.findByText("Kipimo Ndoo 20 kg kinauzwa tena."),
+    ).toBeTruthy();
     expect((await sentTo("PATCH", route))[0]).toMatchObject({
       version: 2,
       status: "active",

@@ -5,7 +5,7 @@
 //
 //   Ongeza kipimo → Sheet: Kipimo kipya cha Pumba ya mahindi
 //     Jina la kipimo  Kilo · kilo / kilo · Kimoja ni kg 1 · ☑ mzani · 700 · jumla · chini      [Ghairi] [Ongeza kipimo]
-//   → "Kilo kimeongezwa kwenye Pumba ya mahindi." · the kilo under the bag, the bag still the counter's first pick
+//   → "Kipimo Kilo kimeongezwa kwenye Pumba ya mahindi." · the kilo under the bag, the bag still the counter's first pick
 //
 //   Kilo · [Badilisha] → Sheet: Badilisha Kilo
 //     Jina la kipimo · kilo / kilo · ☑ mzani · Kimoja ni kg 1 (words, never a box)
@@ -363,7 +363,7 @@ function ChangeUnitSheet({
   // Read once the kipimo is found, so `unit` is known from here on.
   const opened = unit;
   // A box typed into: Fanya cha kwanza sends only the version, so it waits until Hifadhi has kept what was typed, or
-  // the new name would close the Sheet unsaved under "Kilo sasa ndicho…" (CAT-11's review).
+  // the new name would close the Sheet unsaved under "Kipimo Kilo sasa ndicho…" (CAT-11's review).
   const typedInto =
     name !== opened.name ||
     wordOne !== opened.word_one ||
