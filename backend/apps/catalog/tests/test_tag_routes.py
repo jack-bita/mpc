@@ -243,7 +243,8 @@ def test_an_order_writer_on_foods_adds_a_lebo_and_is_refused_a_change(words: Sho
 
 
 def test_a_seller_neither_adds_nor_changes_a_lebo(words: Shop, baraka: StaffMember) -> None:
-    # Baraka holds product.manage nowhere: refused before the form is read.
+    # Baraka holds product.manage nowhere: refused before the service is called, a change before its form is read,
+    # an add once its form's shape is checked (CreateOnceMixin reads the form first).
     added = client_for(baraka).post(TAGS, _new(), format="json")
     changed = client_for(baraka).patch(
         f"{TAGS}{_kupe(words).pk}/", {"version": 1, "name": "Kupee", "synonyms": []}, format="json"

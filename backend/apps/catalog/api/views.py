@@ -469,10 +469,12 @@ class TagViewSet(CreateOnceMixin[Tag], EditMixin[Tag]):
     def check_side_permission(self, request: Request, side_id: uuid.UUID | None) -> None:
         # A tag has no side, so the base would ask the key on the whole shop, where an Order writer on Vyakula alone
         # doesn't hold it, and would refuse even adding Nguruwe. On a side at least instead, so someone who holds it
-        # nowhere is refused before the form is read; the service asks its own rule (add_tag, change_tag). Asked through
-        # add_tag's own function, with the keys the visit read once (self.held), the one the page's may_add asks too, so
-        # the route, the button and the service can never drift apart (CAT-10's review). A create sent again is a read,
-        # as the base answers it.
+        # nowhere is refused before the service is called: a change before its form is read, an add once its form's
+        # shape is checked (CreateOnceMixin._create reads the form first, to find the new row's side), so a form of the
+        # wrong shape is answered 400 even to them, which tells them nothing, as on the products' route. The service
+        # asks its own rule (add_tag, change_tag). Asked through add_tag's own function, with the keys the visit read
+        # once (self.held), the one the page's may_add asks too, so the route, the button and the service can never
+        # drift apart (CAT-10's review). A create sent again is a read, as the base answers it.
         if self._replaying:
             super().check_side_permission(request, side_id)
             return
