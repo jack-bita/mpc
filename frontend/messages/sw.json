@@ -1440,6 +1440,24 @@
       "since": "Tangu",
       "reason": "Sababu"
     },
+    "tagSheet": {
+      "add": {
+        "button": "+ Ongeza lebo",
+        "title": "Lebo mpya",
+        "description": "Chagua kundi lake, kisha andika jina lake na maneno mengine wanayosema wateja.",
+        "done": "Lebo {name} imeongezwa kwenye {group}."
+      },
+      "change": {
+        "title": "Badilisha {name}",
+        "description": "Kundi: {group}. Kundi halibadiliki: lebo ya kundi jingine ni lebo mpya.",
+        "done": "Lebo {name} imebadilishwa."
+      },
+      "group": "Kundi",
+      "name": "Jina",
+      "nameHint": "Kwa mfano Kupe.",
+      "synonyms": "Maneno mengine wanayosema wateja",
+      "synonymsHint": "Tenganisha kwa koma, kwa mfano dawa ya kupe, ticks. Si lazima."
+    },
     "tagsPage": {
       "title": "Lebo za duka",
       "intro": "Wateja wakitafuta neno la lebo, wanapata bidhaa zake.",

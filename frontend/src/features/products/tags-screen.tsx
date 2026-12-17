@@ -13,7 +13,8 @@
 // A lebo is a word stuck on products so the search finds them together: "dawa ya kupe" finds every product carrying
 // Kupe (CAT-3, CAT-7). One card per group, always all four, in the books' order (TAG_GROUPS), so a shop sees where a
 // new word would go; each lebo by its name, A to Z as the server sends them, then the other words customers say for
-// it. + Ongeza lebo and each Badilisha come with tag-sheets.tsx.
+// it, and its Badilisha. + Ongeza lebo at the title row's far end. Each opens a Sheet (tag-sheets.tsx), shown only to
+// whoever may; what it did goes on the page's one line, under the title (news-line.tsx).
 //
 // An office screen: it asks the server through the store of server answers (rule 5). A lebo is the whole shop's, so
 // whoever works on a side sees every one, as Bidhaa mpya's form does; seeing them asks no key.
@@ -21,7 +22,7 @@
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiErrorAlert } from "@/components/api-error-alert";
@@ -34,6 +35,7 @@ import {
 import { PageHeader } from "@/components/design/page-header";
 import { useWhoIsHere } from "@/features/people/who-is-here";
 
+import { type NewsLine, useNewsLine } from "./news-line";
 import {
   PRODUCTS_PAGE,
   type ShopTag,
@@ -41,6 +43,7 @@ import {
   type TagGroup,
   useTags,
 } from "./products";
+import { useTagSheets } from "./tag-sheets";
 
 export function TagsScreen() {
   const t = useTranslations("products");
@@ -52,36 +55,73 @@ export function TagsScreen() {
   const here = who.data !== undefined;
   const tags = useTags(here);
   const waiting = who.isPending || (here && tags.isPending);
+  const news = useNewsLine();
 
   return (
     <div className="grid max-w-2xl gap-6">
-      <PageHeader
-        title={t("tagsPage.title")}
-        intro={t("tagsPage.intro")}
-        fallback={PRODUCTS_PAGE}
-      />
+      {who.data && tags.data ? (
+        <Shown tags={tags.data} news={news} />
+      ) : (
+        <PageHeader
+          title={t("tagsPage.title")}
+          intro={t("tagsPage.intro")}
+          fallback={PRODUCTS_PAGE}
+        />
+      )}
       <p role="status" className={waiting ? "text-lg" : "sr-only"}>
         {waiting ? loginWords("waiting") : null}
       </p>
       {/* Not logged in, no network, or the server's own problem. */}
       <ApiErrorAlert error={who.error} />
       <ApiErrorAlert error={tags.error} />
-      {who.data && tags.data
-        ? TAG_GROUPS.map((group) => (
-            <Group
-              key={group}
-              group={group}
-              tags={tags.data.tags.filter((tag) => tag.group === group)}
-            />
-          ))
-        : null}
     </div>
+  );
+}
+
+/** The page once the Lebo are read: the title with + Ongeza lebo, the line, the four groups, and the Sheet. Its own
+ * part, as the Sheets' buttons need the read's may_ answers. */
+function Shown({
+  tags,
+  news,
+}: {
+  tags: NonNullable<ReturnType<typeof useTags>["data"]>;
+  news: NewsLine;
+}) {
+  const t = useTranslations("products");
+  const sheets = useTagSheets(tags, news);
+  return (
+    <>
+      <PageHeader
+        title={t("tagsPage.title")}
+        intro={t("tagsPage.intro")}
+        fallback={PRODUCTS_PAGE}
+        action={sheets.addButton}
+      />
+      {news.element}
+      {TAG_GROUPS.map((group) => (
+        <Group
+          key={group}
+          group={group}
+          tags={tags.tags.filter((tag) => tag.group === group)}
+          changeButton={sheets.changeButton}
+        />
+      ))}
+      {sheets.sheet}
+    </>
   );
 }
 
 /** One group's card: its title, then each lebo, or "Hakuna bado.". A section named by its title, so a screen reader can
  * jump from group to group. */
-function Group({ group, tags }: { group: TagGroup; tags: ShopTag[] }) {
+function Group({
+  group,
+  tags,
+  changeButton,
+}: {
+  group: TagGroup;
+  tags: ShopTag[];
+  changeButton: (tag: ShopTag) => ReactNode;
+}) {
   const t = useTranslations("products");
   const title = useId();
   return (
@@ -100,16 +140,22 @@ function Group({ group, tags }: { group: TagGroup; tags: ShopTag[] }) {
             // A list, so a screen reader says how many there are; role="list" written out, as on Bidhaa.
             <ul role="list" className="grid gap-3">
               {tags.map((tag) => (
-                <li key={tag.id} className="grid gap-0.5">
-                  {/* data-tag-name: what the tests read the row by. */}
-                  <span data-tag-name className="font-semibold">
-                    {tag.name}
-                  </span>
-                  {tag.synonyms.length > 0 ? (
-                    <span className="text-muted-foreground">
-                      {tag.synonyms.join(", ")}
+                <li
+                  key={tag.id}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <div className="grid gap-0.5">
+                    {/* data-tag-name: what the tests read the row by. */}
+                    <span data-tag-name className="font-semibold">
+                      {tag.name}
                     </span>
-                  ) : null}
+                    {tag.synonyms.length > 0 ? (
+                      <span className="text-muted-foreground">
+                        {tag.synonyms.join(", ")}
+                      </span>
+                    ) : null}
+                  </div>
+                  {changeButton(tag)}
                 </li>
               ))}
             </ul>

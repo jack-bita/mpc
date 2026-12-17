@@ -1440,6 +1440,24 @@
       "since": "Since",
       "reason": "Reason"
     },
+    "tagSheet": {
+      "add": {
+        "button": "+ Add a tag",
+        "title": "New tag",
+        "description": "Pick its group, then type its name and the other words customers say.",
+        "done": "The tag {name} was added to {group}."
+      },
+      "change": {
+        "title": "Change {name}",
+        "description": "Group: {group}. The group stays: a tag in another group is a new tag.",
+        "done": "The tag {name} was changed."
+      },
+      "group": "Group",
+      "name": "Name",
+      "nameHint": "For example Kupe.",
+      "synonyms": "Other words customers say",
+      "synonymsHint": "Separate them with commas, for example dawa ya kupe, ticks. Optional."
+    },
     "tagsPage": {
       "title": "The shop's tags",
       "intro": "When customers search for a tag's word, they find its products.",
