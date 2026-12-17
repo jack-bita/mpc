@@ -39,6 +39,7 @@ from apps.catalog.api.serializers import (
     VersionSerializer,
 )
 from apps.catalog.models import Product, ProductSide, SellingUnit, Tag
+from apps.catalog.permissions import require_on_a_side_at_least
 from apps.catalog.selectors import (
     ProductInFull,
     on_the_list,
@@ -468,13 +469,15 @@ class TagViewSet(CreateOnceMixin[Tag], EditMixin[Tag]):
     def check_side_permission(self, request: Request, side_id: uuid.UUID | None) -> None:
         # A tag has no side, so the base would ask the key on the whole shop, where an Order writer on Vyakula alone
         # doesn't hold it, and would refuse even adding Nguruwe. On a side at least instead, so someone who holds it
-        # nowhere is refused before the form is read; the service asks its own rule (add_tag, change_tag). A create sent
-        # again is a read, as the base answers it.
+        # nowhere is refused before the form is read; the service asks its own rule (add_tag, change_tag). Asked through
+        # add_tag's own function, with the keys the visit read once (self.held), the one the page's may_add asks too, so
+        # the route, the button and the service can never drift apart (CAT-10's review). A create sent again is a read,
+        # as the base answers it.
         if self._replaying:
             super().check_side_permission(request, side_id)
             return
         self.permission_needed()
-        _manage_on_a_side_at_least(self)
+        require_on_a_side_at_least(cast(StaffMember, self.actor), keys=(Permission.PRODUCT_MANAGE,), held=self.held)
 
     def create_row(self, data: dict[str, Any]) -> Tag:
         # add_tag trims and tidies, asks who may, and refuses a blank or taken name beside it.
