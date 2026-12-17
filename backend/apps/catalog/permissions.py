@@ -89,8 +89,11 @@ def may_on_every_side(
 def require_on_a_side_at_least(
     by: StaffMember | None, *, keys: Sequence[Permission], held: HeldPermissions | None = None
 ) -> None:
-    # Each of `keys` on one side at least, the same side for all: adding a tag, which changes no product until one
-    # carries it, so an Order writer on Vyakula alone may (CAT-1). A person suspended, or gone, holds it nowhere (X2).
+    # Each of `keys` on one side at least, each asked on its own: adding a tag, which changes no product until one
+    # carries it, so an Order writer on Vyakula alone may (CAT-1). Not "all on the same side": a person with one key on
+    # Dawa and another on Vyakula passes. Today every caller asks product.manage alone, so it makes no difference; a
+    # caller that needs two keys together on one side asks require_on_sides instead (CAT-10's review). A person
+    # suspended, or gone, holds it nowhere (X2).
     if by is None:
         return
     if held is None:
