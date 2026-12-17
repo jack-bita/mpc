@@ -1464,6 +1464,7 @@
         "sizeFixed": "Ukubwa haubadiliki. Ukikosea, ongeza kipimo kipya kisha uache hiki.",
         "isFirst": "Hiki ndicho kaunta inachagua kwanza. Ili kukiacha, fanya kipimo kingine kiwe cha kwanza.",
         "firstButton": "Fanya cha kwanza",
+        "saveFirst": "Hifadhi kwanza ulichobadilisha, kisha ubonyeze Fanya cha kwanza.",
         "stopButton": "Acha kipimo hiki",
         "saved": "{unit} kimebadilishwa.",
         "first": "{unit} sasa ndicho kaunta inachagua kwanza.",

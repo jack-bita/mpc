@@ -8,6 +8,7 @@
 // again send the same ids; a product stopped meanwhile closes the Sheet with the server's words; the demo's refusal
 // shows inside the Sheet; who may not, or a stopped product, has no button.
 import { fireEvent, screen, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
@@ -321,6 +322,55 @@ describe("a kipimo's Badilisha", () => {
       await screen.findByText("Kilo sasa ndicho kaunta inachagua kwanza."),
     ).toBeTruthy();
     expect(await sentTo("POST", MAKE_FIRST)).toEqual([{ version: 1 }]);
+  });
+
+  it("holds Fanya cha kwanza while a box was typed into, and says to save first", async () => {
+    // Fanya cha kwanza sends the version alone: a rename typed meanwhile would close the Sheet unsaved (CAT-11's review).
+    opened(PUMBA);
+
+    const sheet = await openChange("Kilo");
+    const first = within(sheet).getByRole("button", {
+      name: "Fanya cha kwanza",
+    });
+    fireEvent.change(within(sheet).getByLabelText("Jina la kipimo"), {
+      target: { value: "Kilo moja" },
+    });
+
+    expect(first.hasAttribute("disabled")).toBe(true);
+    expect(first.getAttribute("aria-describedby")).toBe(
+      within(sheet).getByText(
+        "Hifadhi kwanza ulichobadilisha, kisha ubonyeze Fanya cha kwanza.",
+      ).id,
+    );
+    // Typed back as it was, it is free again.
+    fireEvent.change(within(sheet).getByLabelText("Jina la kipimo"), {
+      target: { value: "Kilo" },
+    });
+    expect(first.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("keeps Hifadhi while the page reads the kilo stopped by someone else meanwhile", async () => {
+    // The Sheet opened on an active kilo; a new read of the page then finds it stopped. Its button stays Hifadhi, never
+    // Rudisha under the person's fingers: the server says the version changed (CAT-11's review).
+    opened(PUMBA);
+    const sheet = await openChange("Kilo");
+    answer("GET", productRoute(PUMBA.id), {
+      status: 200,
+      body: {
+        ...PUMBA,
+        units: [PUMBA.units[0]!],
+        stopped_units: [{ ...KILO, version: 2 }],
+      },
+    });
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    // Behind the open Sheet the page is hidden from a screen reader, so it is looked for with hidden: true.
+    await screen.findByRole("heading", { name: "Vilivyoachwa", hidden: true });
+    expect(within(sheet).getByRole("button", { name: "Hifadhi" })).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: "Rudisha" })).toBeNull();
+    focusManager.setFocused(undefined);
   });
 
   it("stops the kilo, which then shows under Vilivyoachwa", async () => {

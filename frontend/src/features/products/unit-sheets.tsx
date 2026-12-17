@@ -14,7 +14,8 @@
 //
 // A kipimo's size is shown and never changed: a wrong size is a new kipimo (P1). Its Badilisha sends every box as it
 // now reads and the version the page read it at, a stale one refused (version_conflict). Fanya cha kwanza makes it the
-// counter's first pick (make_default_unit), by the same version. Acha kipimo hiki stops it, red, as it leaves every
+// counter's first pick (make_default_unit), by the same version, held with "Hifadhi kwanza…" while a box differs from
+// what the Sheet opened on, so a new name never closes the Sheet unsaved. Acha kipimo hiki stops it, red, as it leaves every
 // counter; never the first pick (selling_unit.default_archived): the Sheet says to make another first, and has no such
 // button. No reason is asked (Jack, CAT-1's review: B): the edit history keeps who and when.
 //
@@ -39,7 +40,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type MouseEvent, useRef, useState } from "react";
+import { type MouseEvent, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { api } from "@/api/client";
@@ -315,12 +316,18 @@ function ChangeUnitSheet({
       (one) => one.id === unitId,
     ),
   );
-  const stopped = product.stopped_units.some((one) => one.id === unitId);
+  // Stopped or not, as the page read it when the Sheet opened, as `unit` is: a new read of the page meanwhile, after
+  // another person's Acha, would turn Hifadhi into Rudisha under a person's fingers (CAT-11's review). The server then
+  // answers the version the Sheet opened on (version_conflict).
+  const [stopped] = useState(() =>
+    product.stopped_units.some((one) => one.id === unitId),
+  );
   const [name, setName] = useState(unit?.name ?? "");
   const [wordOne, setWordOne] = useState(unit?.word_one ?? "");
   const [wordMany, setWordMany] = useState(unit?.word_many ?? "");
   const [weighed, setWeighed] = useState(unit?.is_weighed ?? false);
   const [own, setOwn] = useState<Checks>({});
+  const saveFirstId = useId();
 
   /** What happened, for the line: saved, made first, stopped, or brought back. */
   type Done = "saved" | "first" | "stopped" | "back";
@@ -355,6 +362,13 @@ function ChangeUnitSheet({
   if (unit === undefined) return null;
   // Read once the kipimo is found, so `unit` is known from here on.
   const opened = unit;
+  // A box typed into: Fanya cha kwanza sends only the version, so it waits until Hifadhi has kept what was typed, or
+  // the new name would close the Sheet unsaved under "Kilo sasa ndicho…" (CAT-11's review).
+  const typedInto =
+    name !== opened.name ||
+    wordOne !== opened.word_one ||
+    wordMany !== opened.word_many ||
+    weighed !== opened.is_weighed;
 
   /** Each of the Sheet's buttons: every box as it now reads, with the status the button names. */
   function send(act: Done) {
@@ -374,7 +388,7 @@ function ChangeUnitSheet({
     if (body.word_one === "") checks.word_one = "selling_unit.word_blank";
     if (body.word_many === "") checks.word_many = "selling_unit.word_blank";
     setOwn(checks);
-    // Fanya cha kwanza sends no box: only the version, so a mistake typed meanwhile never holds it back.
+    // Fanya cha kwanza sends no box, only the version: it is held while a box differs from what the Sheet opened on.
     if (act !== "first" && Object.keys(checks).length > 0) return;
     change.mutate({
       act,
@@ -461,7 +475,8 @@ function ChangeUnitSheet({
           <Button
             kind="second"
             onClick={() => send("first")}
-            disabled={change.isPending || !online}
+            disabled={change.isPending || !online || typedInto}
+            aria-describedby={typedInto ? saveFirstId : undefined}
           >
             {t("unitSheet.change.firstButton")}
           </Button>
@@ -475,6 +490,11 @@ function ChangeUnitSheet({
           </Button>
         </div>
       )}
+      {typedInto && !stopped && !opened.is_default ? (
+        <p id={saveFirstId} className="text-muted-foreground">
+          {t("unitSheet.change.saveFirst")}
+        </p>
+      ) : null}
       {said("status") ? (
         <Alert kind="danger">
           <AlertDescription>{said("status")}</AlertDescription>

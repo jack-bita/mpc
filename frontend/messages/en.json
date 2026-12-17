@@ -1464,6 +1464,7 @@
         "sizeFixed": "The size doesn't change. If it is wrong, add a new unit, then stop this one.",
         "isFirst": "The counter picks this one first. To stop it, make another unit the first.",
         "firstButton": "Make it first",
+        "saveFirst": "Save your changes first, then tap Make it first.",
         "stopButton": "Stop this unit",
         "saved": "{unit} was changed.",
         "first": "The counter now picks {unit} first.",
