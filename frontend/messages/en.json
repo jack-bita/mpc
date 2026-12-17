@@ -483,23 +483,6 @@
       "back": "{name} is back at work.",
       "backLink": "Open their page now"
     },
-    "photo": {
-      "title": "Photo",
-      "none": "No photo",
-      "take": "Take a photo",
-      "choose": "Choose a photo",
-      "alt": "{name}'s photo",
-      "failed": "The photo didn't open. Try again later.",
-      "sheetTitle": "{name}'s photo",
-      "newAlt": "{name}'s new photo, not saved yet",
-      "unreadable": "This photo can't be read here. Choose another, or take a new one.",
-      "save": "Save",
-      "done": "{name}'s photo is saved.",
-      "remove": "Remove photo",
-      "removeTitle": "Remove {name}'s photo",
-      "removed": "{name}'s photo is removed.",
-      "changedMeanwhile": "Someone else has changed {name}'s photo since you opened it. See how it is now."
-    },
     "logins": {
       "title": "Logging in",
       "pin": "PIN",
@@ -672,6 +655,25 @@
         "save": "Save pay rate"
       }
     }
+  },
+  "photos": {
+    "title": "Photo",
+    "none": "No photo",
+    "take": "Take a photo",
+    "choose": "Choose a photo",
+    "alt": "{name}'s photo",
+    "failed": "The photo didn't open. Try again later.",
+    "sheetTitle": "{name}'s photo",
+    "newAlt": "{name}'s new photo, not saved yet",
+    "unreadable": "This photo can't be read here. Choose another, or take a new one.",
+    "save": "Save",
+    "done": "{name}'s photo is saved.",
+    "remove": "Remove photo",
+    "removeTitle": "Remove {name}'s photo",
+    "removed": "{name}'s photo is removed.",
+    "changedMeanwhile": "Someone else has changed {name}'s photo since you opened it. See how it is now.",
+    "reason": "Reason",
+    "reasonHint": "Kept with your name and the time."
   },
   "attendance": {
     "title": "Attendance",

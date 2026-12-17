@@ -106,7 +106,7 @@ export function PaySheet({
               path: { id: payslip },
               query: { id: paymentId, signature: signatureId },
             },
-            // The drawing's bytes alone, past the client's JSON, as a worker's photo goes (photo-sheet.tsx): fetch gives
+            // The drawing's bytes alone, past the client's JSON, as a worker's photo goes (worker-photo.tsx): fetch gives
             // an ArrayBuffer its length, so the route never answers 411 for want of one.
             body: (await drawing.arrayBuffer()) as unknown as string,
             bodySerializer: (body) => body,
