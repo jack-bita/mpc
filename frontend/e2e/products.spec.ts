@@ -18,6 +18,12 @@
 // refuses Weka upande, as the demo keeps the seed's sides as made. Through the real server: add_unit_with_price,
 // make_default_unit by the version, put_on_side, both routes' answers (the page), and the demo's sign.
 //
+// And the shop's Lebo (CAT-10): from Bidhaa, Meneja opens Lebo za duka, adds Nguruwe in Mnyama with what customers say,
+// changes those words, and finds it on Bidhaa mpya's form; and the seed's Kupe refuses Badilisha, as the demo keeps the
+// seed's Lebo as made (demo.tags_fixed). Through the real server: add_tag, change_tag by the version, the tags' route
+// and its may_ answers, and the demo's sign. Last, so no earlier test meets a lebo the seed has not; no product carries
+// Nguruwe, so neither search above finds it.
+//
 // The add runs after the search, the change after the add, and the vipimo after the change, in this file, so the seed's list is what the search
 // sees; the tests share one database (the-shop.ts), and no other file reads the products. Its name keeps clear of
 // both searches: nothing in "Mtama mwekundu" holds "kupe", nor comes close to "pmba", and it sorts after the list's
@@ -508,5 +514,97 @@ test("Meneja adds Nusu kilo to Mtama, makes it first, and puts Mtama on Dawa; th
       .getByRole("button", { name: PRODUCTS.sideSheet.put.button, exact: true })
       .click();
     await expect(sheet.getByText(sw.errors.demo.products_fixed)).toBeVisible();
+  });
+});
+
+test("Meneja adds Nguruwe on Lebo za duka, fixes its words, and ticks it on Bidhaa mpya; the seed's Kupe stays", async ({
+  managersPhone,
+}) => {
+  const phone = await managersPhone.newPage();
+  const sheet = phone.getByRole("dialog");
+  const tagSheet = PRODUCTS.tagSheet;
+  const mnyama = phone.getByRole("region", {
+    name: PRODUCTS.tagGroups.animal,
+  });
+
+  await test.step("Meneja logs in on the phone and opens Lebo za duka from Bidhaa", async () => {
+    await phone.goto("/login/");
+    await phone.getByLabel(sw.login.password.name).fill(MANAGER_EMAIL);
+    await phone
+      .getByLabel(sw.login.password.password, { exact: true })
+      .fill(MANAGER_PASSWORD);
+    await phone
+      .getByRole("button", { name: sw.login.password.send, exact: true })
+      .click();
+    await phone
+      .getByRole("link", { name: PRODUCTS.title, exact: true })
+      .click();
+    await phone
+      .getByRole("link", { name: PRODUCTS.tagsPage.link, exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", { name: PRODUCTS.tagsPage.title, level: 1 }),
+    ).toBeVisible();
+    // The seed's Kuku is in Mnyama already (backend/apps/demo/products.py).
+    await expect(mnyama.getByText("Kuku", { exact: true })).toBeVisible();
+  });
+
+  await test.step("+ Ongeza lebo adds Nguruwe in Mnyama, and the page shows it", async () => {
+    await phone
+      .getByRole("button", { name: tagSheet.add.button, exact: true })
+      .click();
+    // The words of the row, not its box: the row is what a finger taps.
+    await sheet.getByText(PRODUCTS.tagGroups.animal, { exact: true }).click();
+    await sheet.getByLabel(tagSheet.name, { exact: true }).fill("Nguruwe");
+    await sheet.getByLabel(tagSheet.synonyms, { exact: true }).fill("pig");
+    await sheet.getByRole("button", { name: PRODUCTS.form.save }).click();
+    await expect(
+      phone.getByText(
+        words(tagSheet.add.done, {
+          name: "Nguruwe",
+          group: PRODUCTS.tagGroups.animal,
+        }),
+      ),
+    ).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+    await expect(mnyama.getByText("Nguruwe", { exact: true })).toBeVisible();
+    await expect(mnyama.getByText("pig", { exact: true })).toBeVisible();
+  });
+
+  await test.step("its Badilisha adds pigs to the words customers say", async () => {
+    await phone
+      .getByRole("button", {
+        name: words(tagSheet.change.title, { name: "Nguruwe" }),
+      })
+      .click();
+    await sheet
+      .getByLabel(tagSheet.synonyms, { exact: true })
+      .fill("pig, pigs");
+    await sheet.getByRole("button", { name: PRODUCTS.form.save }).click();
+    await expect(
+      phone.getByText(words(tagSheet.change.done, { name: "Nguruwe" })),
+    ).toBeVisible();
+    await expect(mnyama.getByText("pig, pigs", { exact: true })).toBeVisible();
+  });
+
+  await test.step("the seed's Kupe refuses Badilisha on the demo", async () => {
+    await phone
+      .getByRole("button", {
+        name: words(tagSheet.change.title, { name: "Kupe" }),
+      })
+      .click();
+    await sheet.getByLabel(tagSheet.name, { exact: true }).fill("Kupee");
+    await sheet.getByRole("button", { name: PRODUCTS.form.save }).click();
+    await expect(sheet.getByText(sw.errors.demo.tags_fixed)).toBeVisible();
+    await sheet.getByRole("button", { name: sw.sheet.cancel }).click();
+  });
+
+  await test.step("Bidhaa mpya's form offers Nguruwe under Mnyama", async () => {
+    await phone.goto("/products/new/");
+    await expect(
+      phone
+        .getByRole("group", { name: PRODUCTS.tagGroups.animal })
+        .getByText("Nguruwe", { exact: true }),
+    ).toBeVisible();
   });
 });
