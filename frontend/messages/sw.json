@@ -1453,7 +1453,25 @@
         "title": "Kipimo kipya cha {name}",
         "description": "Kipimo hiki na bei yake ya leo vinahifadhiwa pamoja. Kaunta itaendelea kuchagua kipimo cha kwanza kilichopo.",
         "done": "{unit} kimeongezwa kwenye {name}."
-      }
+      },
+      "change": {
+        "buttonFor": "Badilisha {unit}",
+        "title": "Badilisha {unit}",
+        "description": "Jina, maneno ya kuhesabu na mzani yanabadilika hapa.",
+        "stoppedDescription": "Kipimo hiki hakiuzwi tena. Kirudishe ili kaunta zikiuze tena.",
+        "backButton": "Rudisha",
+        "size": "Kimoja ni {unit} {size}",
+        "sizeFixed": "Ukubwa haubadiliki. Ukikosea, ongeza kipimo kipya kisha uache hiki.",
+        "isFirst": "Hiki ndicho kaunta inachagua kwanza. Ili kukiacha, fanya kipimo kingine kiwe cha kwanza.",
+        "firstButton": "Fanya cha kwanza",
+        "stopButton": "Acha kipimo hiki",
+        "saved": "{unit} kimebadilishwa.",
+        "first": "{unit} sasa ndicho kaunta inachagua kwanza.",
+        "stopped": "{unit} hakiuzwi tena.",
+        "back": "{unit} kinauzwa tena."
+      },
+      "firstMark": "cha kwanza",
+      "stoppedTitle": "Vilivyoachwa"
     }
   },
   "needsAttention": {

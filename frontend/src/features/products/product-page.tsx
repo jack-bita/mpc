@@ -22,7 +22,9 @@
 // it sees only the person's own sides). Acha kuuza, at the page's foot, and Rudisha, under Haiuzwi tena at its top
 // once it is stopped, each ask why in a Sheet, and the page stays, with the line that says what happened
 // (product-status.tsx; Jack: A).
-// Ongeza kipimo, on Vipimo's heading row, adds a kipimo with its price from today in a Sheet (unit-sheets.tsx, CAT-11).
+// Ongeza kipimo, on Vipimo's heading row, adds a kipimo with its price from today in a Sheet, and each kipimo's own
+// Badilisha changes its words, makes it the counter's first pick, or stops it; a stopped one shows under Vilivyoachwa,
+// its Badilisha bringing it back (unit-sheets.tsx, CAT-11).
 // Every Sheet's done line shows in one place, the page's line (news-line.tsx).
 // Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
 //
@@ -55,7 +57,7 @@ import {
   type UnitCode,
   useProduct,
 } from "./products";
-import { useUnitSheets } from "./unit-sheets";
+import { type Unit, useUnitSheets } from "./unit-sheets";
 
 export function ProductScreen({ id }: { id: string | null }) {
   const t = useTranslations("products");
@@ -130,7 +132,9 @@ function Loaded({
       {line.element}
       {status.stopped}
       <Details product={product} />
-      <Units product={product}>{units.addButton}</Units>
+      <Units product={product} changeButton={units.changeButton}>
+        {units.addButton}
+      </Units>
       {status.stopButton}
       {status.sheet}
       {units.sheet}
@@ -201,13 +205,16 @@ function Details({ product }: { product: Product }) {
   );
 }
 
-/** Vipimo na bei za leo: each way it is sold, the counter's first pick first, with today's three prices; and Ongeza
- * kipimo on its heading's row (`children`). */
+/** Vipimo na bei za leo: each way it is sold, the counter's first pick first and marked so, with today's three prices
+ * and its Badilisha; Ongeza kipimo on its heading's row (`children`); then the stopped ones, Vilivyoachwa (CAT-11). */
 function Units({
   product,
+  changeButton,
   children,
 }: {
   product: Product;
+  /** A kipimo's Badilisha, or nothing for someone who may not (useUnitSheets). */
+  changeButton: (unit: Unit) => ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations("products");
@@ -223,8 +230,20 @@ function Units({
               VoiceOver stops calling a <ul> a list once its bullets are styled away. */}
           <ul role="list" className="grid gap-3">
             {product.units.map((unit) => (
-              <li key={unit.id} className="grid gap-1 sm:grid-cols-[12rem_1fr]">
-                <span className="font-semibold">{unit.name}</span>
+              <li
+                key={unit.id}
+                className="grid items-center gap-1 sm:grid-cols-[12rem_1fr_auto]"
+              >
+                <span className="font-semibold">
+                  {unit.name}
+                  {unit.is_default ? " " : null}
+                  {unit.is_default ? (
+                    // The counter's first pick, said in words, not by a star alone.
+                    <span className="ms-2 font-normal text-muted-foreground">
+                      {t("unitSheet.firstMark")}
+                    </span>
+                  ) : null}
+                </span>
                 <span>
                   {unit.retail === null ? (
                     // A unit with no price today, as one priced from a later day (CAT-5): the counter can't sell it.
@@ -239,9 +258,29 @@ function Units({
                     />
                   )}
                 </span>
+                <span>{changeButton(unit)}</span>
               </li>
             ))}
           </ul>
+          {product.stopped_units.length === 0 ? null : (
+            // Vilivyoachwa: stopped, off every counter, kept (rule 7); each Badilisha brings it back.
+            <div className="grid gap-2">
+              <h3 className="text-muted-foreground">
+                {t("unitSheet.stoppedTitle")}
+              </h3>
+              <ul role="list" className="grid gap-3">
+                {product.stopped_units.map((unit) => (
+                  <li
+                    key={unit.id}
+                    className="grid items-center gap-1 sm:grid-cols-[1fr_auto]"
+                  >
+                    <span>{unit.name}</span>
+                    <span>{changeButton(unit)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </CardContent>
     </Card>

@@ -235,3 +235,187 @@ describe("Ongeza kipimo", () => {
     expect(screen.queryByRole("button", { name: "Ongeza kipimo" })).toBeNull();
   });
 });
+
+// --- A kipimo's Badilisha (CAT-11): its words, Fanya cha kwanza, Acha kipimo hiki, and Rudisha for a stopped one
+
+const KILO = PUMBA.units[1]!;
+const KILO_ROUTE = `${UNITS}${KILO.id}/`;
+const MAKE_FIRST = `${KILO_ROUTE}make-default/`;
+const NDOO = {
+  ...KILO,
+  id: "019a9000-0000-7000-8000-0000000000bb",
+  version: 2,
+  name: "Ndoo 20 kg",
+  word_one: "ndoo",
+  word_many: "ndoo",
+  factor: "20.000",
+  is_weighed: false,
+  retail: "14000.00",
+};
+const WITH_NDOO_STOPPED = { ...PUMBA, stopped_units: [NDOO] };
+
+/** What the page sent to `route` by `method`: their bodies, in order. */
+async function sentTo(
+  method: string,
+  route: string,
+): Promise<Record<string, unknown>[]> {
+  const found = sent.filter(
+    (request) =>
+      request.method === method && new URL(request.url).pathname === route,
+  );
+  return Promise.all(found.map((request) => request.clone().json()));
+}
+
+async function openChange(unit: string) {
+  fireEvent.click(
+    await screen.findByRole("button", { name: `Badilisha ${unit}` }),
+  );
+  return screen.findByRole("dialog");
+}
+
+describe("a kipimo's Badilisha", () => {
+  it("renames the kilo by the version the page read, and says so", async () => {
+    opened(PUMBA);
+    answer("PATCH", KILO_ROUTE, {
+      status: 200,
+      body: {
+        ...PUMBA,
+        units: [PUMBA.units[0]!, { ...KILO, name: "Kilo 1", version: 2 }],
+      },
+    });
+
+    const sheet = await openChange("Kilo");
+    expect(
+      within(sheet).getByRole("heading", { name: "Badilisha Kilo" }),
+    ).toBeTruthy();
+    // Its size in words, never a box: a wrong size is a new kipimo (P1).
+    expect(within(sheet).getByText("Kimoja ni kg 1")).toBeTruthy();
+    fireEvent.change(within(sheet).getByLabelText("Jina la kipimo"), {
+      target: { value: " Kilo 1 " },
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Hifadhi" }));
+
+    expect(await screen.findByText("Kilo 1 kimebadilishwa.")).toBeTruthy();
+    expect(await sentTo("PATCH", KILO_ROUTE)).toEqual([
+      {
+        version: 1,
+        name: "Kilo 1",
+        word_one: "kilo",
+        word_many: "kilo",
+        is_weighed: true,
+        status: "active",
+      },
+    ]);
+  });
+
+  it("makes the kilo the counter's first pick", async () => {
+    opened(PUMBA);
+    answer("POST", MAKE_FIRST, { status: 200, body: PUMBA });
+
+    const sheet = await openChange("Kilo");
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Fanya cha kwanza" }),
+    );
+
+    expect(
+      await screen.findByText("Kilo sasa ndicho kaunta inachagua kwanza."),
+    ).toBeTruthy();
+    expect(await sentTo("POST", MAKE_FIRST)).toEqual([{ version: 1 }]);
+  });
+
+  it("stops the kilo, which then shows under Vilivyoachwa", async () => {
+    opened(PUMBA);
+    answer("PATCH", KILO_ROUTE, {
+      status: 200,
+      body: {
+        ...PUMBA,
+        units: [PUMBA.units[0]!],
+        stopped_units: [{ ...KILO, version: 2 }],
+      },
+    });
+
+    const sheet = await openChange("Kilo");
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Acha kipimo hiki" }),
+    );
+
+    expect(await screen.findByText("Kilo hakiuzwi tena.")).toBeTruthy();
+    expect((await sentTo("PATCH", KILO_ROUTE))[0]).toMatchObject({
+      status: "archived",
+    });
+    expect(screen.getByRole("heading", { name: "Vilivyoachwa" })).toBeTruthy();
+  });
+
+  it("offers neither Fanya cha kwanza nor Acha kipimo hiki for the first pick, and says why", async () => {
+    opened(PUMBA);
+
+    const sheet = await openChange("Mfuko 50 kg");
+
+    expect(
+      within(sheet).getByText(
+        "Hiki ndicho kaunta inachagua kwanza. Ili kukiacha, fanya kipimo kingine kiwe cha kwanza.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(sheet).queryByRole("button", { name: "Fanya cha kwanza" }),
+    ).toBeNull();
+    expect(
+      within(sheet).queryByRole("button", { name: "Acha kipimo hiki" }),
+    ).toBeNull();
+  });
+
+  it("brings a stopped kipimo back with Rudisha", async () => {
+    opened(WITH_NDOO_STOPPED);
+    const route = `${UNITS}${NDOO.id}/`;
+    answer("PATCH", route, { status: 200, body: PUMBA });
+
+    const sheet = await openChange("Ndoo 20 kg");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Rudisha" }));
+
+    expect(await screen.findByText("Ndoo 20 kg kinauzwa tena.")).toBeTruthy();
+    expect((await sentTo("PATCH", route))[0]).toMatchObject({
+      version: 2,
+      status: "active",
+    });
+  });
+
+  it("closes with the server's words when someone changed it first", async () => {
+    opened(PUMBA);
+    answer("PATCH", KILO_ROUTE, refusal(409, "version_conflict"));
+
+    const sheet = await openChange("Kilo");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Hifadhi" }));
+
+    expect(
+      await screen.findByText(
+        "Mtu mwingine amebadilisha hiki wakati huo huo. Fungua upya, kisha ujaribu tena.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says a blank name beside its box, and sends nothing", async () => {
+    opened(PUMBA);
+
+    const sheet = await openChange("Kilo");
+    fireEvent.change(within(sheet).getByLabelText("Jina la kipimo"), {
+      target: { value: "  " },
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Hifadhi" }));
+
+    expect(
+      await within(sheet).findByText(
+        "Andika jina la kipimo, kwa mfano Mfuko 50 kg.",
+      ),
+    ).toBeTruthy();
+    expect(await sentTo("PATCH", KILO_ROUTE)).toEqual([]);
+  });
+
+  it("has no Badilisha on a kipimo for someone the server says may not", async () => {
+    opened({ ...WITH_NDOO_STOPPED, may_change: false });
+    await screen.findByRole("region", { name: "Vipimo na bei za leo" });
+    expect(screen.queryByRole("button", { name: /^Badilisha / })).toBeNull();
+    // The stopped ones still show, as anyone who sees the product may know them.
+    expect(screen.getByText("Ndoo 20 kg")).toBeTruthy();
+  });
+});

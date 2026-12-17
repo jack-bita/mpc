@@ -2,7 +2,7 @@
 //
 //     ←  Pumba ya mahindi / pumba, bran
 //     Taarifa zake          Upande Vyakula · Inahesabiwa kwa kg · Lebo Ng'ombe · Bechi Hapana · Cheti Hapana
-//     Vipimo na bei za leo  Mfuko 50 kg  TSh 65,000 · jumla 62,000 · chini 60,000 / Kilo  TSh 1,400
+//     Vipimo na bei za leo  Mfuko 50 kg cha kwanza  TSh 65,000 · jumla 62,000 · chini 60,000 / Kilo  TSh 1,400
 //
 // and what it says when there is nothing to show: no id in the address, or "not found" from the server; and Badilisha,
 // only for someone who may change it, and only while it is sold (CAT-9).
@@ -67,10 +67,11 @@ describe("a product's page", () => {
       ["Bechi na tarehe", "Hapana"],
       ["Cheti cha daktari", "Hapana"],
     ]);
-    // The default first, as the server sends them; jumla and the floor only where the shop set them.
+    // The default first, as the server sends them, said so in words; jumla and the floor only where the shop set them;
+    // each with its Badilisha, as the person may change it (CAT-11).
     expect(await units()).toEqual([
-      "Mfuko 50 kg | TSh 65,000 · jumla 62,000 · chini 60,000",
-      "Kilo | TSh 1,400",
+      "Mfuko 50 kg cha kwanza | TSh 65,000 · jumla 62,000 · chini 60,000 | Badilisha",
+      "Kilo | TSh 1,400 | Badilisha",
     ]);
     expect(
       screen.getByRole("heading", { level: 1, name: "Pumba ya mahindi" }),
@@ -112,7 +113,9 @@ describe("a product's page", () => {
 
     render(<ProductScreen id={PUMBA.id} />);
 
-    expect(await units()).toEqual(["Mfuko 50 kg | Bado haina bei"]);
+    expect(await units()).toEqual([
+      "Mfuko 50 kg cha kwanza | Bado haina bei | Badilisha",
+    ]);
   });
 
   it("says when the address names none, and asks nothing of it", async () => {
