@@ -387,6 +387,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/units/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_units_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/units/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        patch: operations["catalog_units_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/catalog/units/{id}/make-default/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_units_make_default_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/control/attachments/{id}/file/": {
         parameters: {
             query?: never;
@@ -1465,6 +1540,54 @@ export interface components {
             time: string;
             reason: string;
         };
+        AddedUnitRequest: {
+            /**
+             * Format: uuid
+             * @description The kipimo's new id, made by the app (ADR-0007).
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Its first price's new id, made by the app.
+             */
+            price_id: string;
+            /** @description The counter's label: Mfuko 50 kg. */
+            name: string;
+            /** @description Its word for one: "mfuko". */
+            word_one: string;
+            /** @description Its word for many: "mifuko". */
+            word_many: string;
+            /**
+             * Format: decimal
+             * @description Base units in one: 50 kg in a bag.
+             */
+            factor: string;
+            /**
+             * @description Sold by the scale: a kilo.
+             * @default false
+             */
+            is_weighed: boolean;
+            /**
+             * Format: decimal
+             * @description Its retail price from today.
+             */
+            retail: string;
+            /**
+             * Format: decimal
+             * @description Its jumla price from today; none: no jumla price.
+             */
+            jumla?: string | null;
+            /**
+             * Format: decimal
+             * @description Its lowest price from today; none: no bargaining.
+             */
+            floor?: string | null;
+            /**
+             * Format: uuid
+             * @description The product the kipimo is for.
+             */
+            product: string;
+        };
         AdvanceAnswer: {
             /** Format: uuid */
             id: string;
@@ -1661,6 +1784,31 @@ export interface components {
             tracks_batches: boolean;
             prescription_only: boolean;
         };
+        ChangedUnitRequest: {
+            /** @description The version the Sheet opened on (02 §1). */
+            version: number;
+            /** @description The counter's label: Mfuko 50 kg. */
+            name: string;
+            /** @description Its word for one: "mfuko". */
+            word_one: string;
+            /** @description Its word for many: "mifuko". */
+            word_many: string;
+            /** @description Sold by the scale: a kilo. */
+            is_weighed: boolean;
+            /**
+             * @description active, or archived: stopped.
+             *
+             *     * `active` - Active
+             *     * `archived` - Archived
+             */
+            status: components["schemas"]["ChangedUnitStatusEnum"];
+        };
+        /**
+         * @description * `active` - Active
+         *     * `archived` - Archived
+         * @enum {string}
+         */
+        ChangedUnitStatusEnum: "active" | "archived";
         /**
          * @description * `on_time` - Full day
          *     * `late` - Late
@@ -3448,6 +3596,10 @@ export interface components {
              */
             floor: string | null;
         };
+        VersionRequest: {
+            /** @description The version the Sheet opened on (02 §1). */
+            version: number;
+        };
         VoidAdvanceRequest: {
             reason: string;
         };
@@ -4266,6 +4418,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Tag"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_units_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddedUnitRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_units_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this selling unit. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangedUnitRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_units_make_default_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this selling unit. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
                 };
             };
             default: {

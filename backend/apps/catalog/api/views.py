@@ -1,7 +1,8 @@
 """apps/catalog/api/views.py — the catalog routes an office screen calls, under /api/v1/catalog/ (03 §5.10).
 
 The products, as Bidhaa shows them (CAT-3): the list, with the server's search; one product's own page; and Bidhaa
-mpya's one Hifadhi, a product with each kipimo and its price (CAT-4). And the shop's tags, which that form ticks.
+mpya's one Hifadhi, a product with each kipimo and its price (CAT-4). A product's kipimo added, changed and made the
+counter's first pick, each answered with its product's page (CAT-11). And the shop's tags, which that form ticks.
 
 Thin, as every route is (ADR-0015): the products are found and read by the selectors (apps/catalog/selectors.py).
 """
@@ -19,7 +20,9 @@ from rest_framework.response import Response
 
 from apps.catalog.api.pagination import ProductPage, StoppedPage
 from apps.catalog.api.serializers import (
+    AddedUnitSerializer,
     ChangedProductSerializer,
+    ChangedUnitSerializer,
     NewProductSerializer,
     ProductLineSerializer,
     ProductReasonSerializer,
@@ -27,8 +30,9 @@ from apps.catalog.api.serializers import (
     ProductsQuery,
     StoppedLineSerializer,
     TagSerializer,
+    VersionSerializer,
 )
-from apps.catalog.models import Product, Tag
+from apps.catalog.models import Product, SellingUnit, Tag
 from apps.catalog.selectors import (
     ProductInFull,
     in_tag_order,
@@ -44,9 +48,12 @@ from apps.catalog.services import (
     NewUnit,
     StartingSide,
     add_product_with_units,
+    add_unit_with_price,
     archive_product,
     bring_back_product,
     change_product,
+    change_selling_unit,
+    make_default_unit,
 )
 from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, EditMixin, ShopViewSet
 from apps.core.permissions import Permission
@@ -136,10 +143,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         # form is read; on every side the product is sold on in the service, which an Order writer on Vyakula alone
         # holds for Pumba, and not for the lick, which Dawa sells too.
         if self.action in _ASKED_ON_A_SIDE_AT_LEAST and side_id is None and not self._replaying:
-            held_on = self.held.sides_with(Permission.PRODUCT_MANAGE)
-            if held_on is not None and not held_on:
-                # English for the logs; the screens translate the code (ADR-0032).
-                raise exceptions.PermissionDenied("This person may not product.manage on any side.")
+            _manage_on_a_side_at_least(self)
             return
         super().check_side_permission(request, side_id)
 
@@ -232,17 +236,129 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         return cast(StaffMember, self.actor)
 
     def in_full(self, product: Product) -> ProductInFull:
-        # The product as its page shows it, on the shop's today, with only the sides the person sees, and whether they
-        # may change it (CAT-9).
-        today = shop_today(Shop.objects.get(pk=self.actor.shop_id))
-        return product_in_full(
-            product, sides=self.visible_sides(self.request), today=today, by=cast(StaffMember, self.actor)
-        )
+        return _page_of(self, product)
 
 
 # The changes to a product a person may start with product.manage on one side, as a product has no one side; the
 # service then asks it on every side the product starts on or is sold on (Jack, CAT-1: B).
 _ASKED_ON_A_SIDE_AT_LEAST = frozenset({"create", "partial_update", "archive", "bring_back"})
+
+
+def _manage_on_a_side_at_least(view: ShopViewSet[Any]) -> None:
+    # product.manage on a side at least: someone who holds it nowhere is refused before the service is called, which
+    # asks it on every side the product is sold on (Jack, CAT-1: B). None: held on every side.
+    held_on = view.held.sides_with(Permission.PRODUCT_MANAGE)
+    if held_on is not None and not held_on:
+        # English for the logs; the screens translate the code (ADR-0032).
+        raise exceptions.PermissionDenied("This person may not product.manage on any side.")
+
+
+def _page_of(view: ShopViewSet[Any], product: Product) -> ProductInFull:
+    # The product as its page shows it, on the shop's today, with only the sides the person sees, and what they may do
+    # (CAT-9, CAT-11): every change to a product or its kipimo answers with it, so the page shows the change at once.
+    today = shop_today(Shop.objects.get(pk=view.actor.shop_id))
+    return product_in_full(
+        product, sides=view.visible_sides(view.request), today=today, by=cast(StaffMember, view.actor)
+    )
+
+
+class SellingUnitViewSet(CreateOnceMixin[SellingUnit], EditMixin[SellingUnit]):
+    # POST units/: + Ongeza kipimo, the kipimo and its price from today, once however often it is sent. PATCH
+    # units/{id}/: its Badilisha, Acha kipimo hiki and Rudisha, by the version its Sheet opened on. POST
+    # units/{id}/make-default/: Fanya cha kwanza, by version (CAT-11). Each answers with its product's page. No read of
+    # its own: the product's page shows each kipimo.
+    model = SellingUnit
+    # A kipimo has no side: it is sold on every side its product is. So the base keeps none of its rows by a side link,
+    # and base_rows below keeps them to the products sold on a side the person sees.
+    side_field = None
+    # Each asks product.manage, here on a side at least (check_side_permission below), and in the service on every
+    # side the product is sold on, with price.change for the add, which types a price.
+    action_permissions = {
+        "create": Permission.PRODUCT_MANAGE,
+        "partial_update": Permission.PRODUCT_MANAGE,
+        "make_default": Permission.PRODUCT_MANAGE,
+    }
+    create_serializer_class = AddedUnitSerializer
+    edit_serializer_class = ChangedUnitSerializer
+
+    def get_serializer_class(self) -> type[serializers.BaseSerializer[Any]]:
+        # Every action answers with the product's page, read by drf-spectacular for each answer's type.
+        return ProductSerializer
+
+    def get_serializer(self, *args: Any, **kwargs: Any) -> serializers.BaseSerializer[Any]:
+        # A kipimo given, as CreateOnceMixin and EditMixin give the one made or changed: its product's page, read again
+        # after the change, so the answer is what a new read of the page would be.
+        if args and isinstance(args[0], SellingUnit):
+            product = Product.objects.get(pk=args[0].product_id)
+            return ProductSerializer(_page_of(self, product), *args[1:], **kwargs)
+        return super().get_serializer(*args, **kwargs)
+
+    def base_rows(self) -> QuerySet[SellingUnit]:
+        # The kipimo of products sold on a side the person sees, as the products' own route keeps to: any other is
+        # "not found", as if it were not there (03 §5.4).
+        sold = products_sold_on(Product.objects.all(), self.visible_sides(self.request))
+        return super().base_rows().filter(product_id__in=sold.values("pk"))
+
+    def check_side_permission(self, request: Request, side_id: uuid.UUID | None) -> None:
+        # A kipimo has no side, so the base would ask the key on the whole shop, where an Order writer on Vyakula alone
+        # doesn't hold it, and would refuse even Pumba's kilo. On a side at least instead, as a product's change is;
+        # the service asks it on every side the product is sold on. A create sent again is a read, as the base answers.
+        if self._replaying:
+            super().check_side_permission(request, side_id)
+            return
+        self.permission_needed()
+        _manage_on_a_side_at_least(self)
+
+    def create_row(self, data: dict[str, Any]) -> SellingUnit:
+        # The product is one sold on a side the person sees (ProductField); add_unit_with_price asks who may, and
+        # refuses with its codes, each beside its box.
+        return add_unit_with_price(
+            data["product"],
+            NewUnit(
+                unit_id=data["id"],
+                price_id=data["price_id"],
+                name=data["name"],
+                word_one=data["word_one"],
+                word_many=data["word_many"],
+                factor=data["factor"],
+                retail=data["retail"],
+                is_weighed=data["is_weighed"],
+                jumla=data["jumla"],
+                floor=data["floor"],
+            ),
+            by=self._by(),
+        )
+
+    def edit_row(self, row: SellingUnit, data: dict[str, Any]) -> SellingUnit:
+        # The Sheet's fields as sent; the barcode as it is, as the Sheet doesn't hold it (scanning is Later).
+        # change_selling_unit asks who may on every side, refuses a stale version (409), a stopped product, a stopped
+        # first pick and a taken or blank name, each beside its box, and the seed's products on the demo.
+        return change_selling_unit(
+            row,
+            version=data["version"],
+            name=data["name"],
+            word_one=data["word_one"],
+            word_many=data["word_many"],
+            is_weighed=data["is_weighed"],
+            barcode=row.barcode,
+            status=data["status"],
+            by=self._by(),
+        )
+
+    @extend_schema(request=VersionSerializer, responses=ProductSerializer)
+    @action(detail=True, methods=["post"], url_path="make-default")
+    def make_default(self, request: Request, pk: str | None = None) -> Response:
+        # Fanya cha kwanza: the kipimo found among those the person sees (get_object), before the form is read. Who
+        # may, the version and the demo's seed are the service's (make_default_unit).
+        unit = self.get_object()
+        sent = VersionSerializer(data=request.data)
+        sent.is_valid(raise_exception=True)
+        done = make_default_unit(unit, version=sent.validated_data["version"], by=self._by())
+        return Response(self.get_serializer(done).data)
+
+    def _by(self) -> StaffMember:
+        # cast: the login leaves the staff member acting in `request.auth`, which mypy reads as an Actor.
+        return cast(StaffMember, self.actor)
 
 
 class TagViewSet(ShopViewSet[Tag]):

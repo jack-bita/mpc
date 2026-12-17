@@ -952,6 +952,223 @@ def test_on_the_demo_a_visitor_is_refused_the_seeds_product(stock: Shop, baba: S
     assert refused.json()["code"] == "demo.products_fixed"
 
 
+# --- A kipimo through the route (CAT-11)
+#
+#     POST  /api/v1/catalog/units/                     + Ongeza kipimo: the kipimo and its price from today, once
+#     PATCH /api/v1/catalog/units/{id}/                a kipimo's Badilisha: words, weighed, stopped or back, by version
+#     POST  /api/v1/catalog/units/{id}/make-default/   Fanya cha kwanza, by version
+#
+# Each answers with its product's page. Each asks product.manage on every side the product is sold on, and the add
+# price.change too, in the service; the route asks the key on a side at least, as a kipimo has no side of its own.
+
+UNITS = "/api/v1/catalog/units/"
+
+
+def named_unit(stock: Shop, name: str, of: str = PUMBA) -> SellingUnit:
+    with shop_context(stock):
+        return SellingUnit.objects.get(product__name=of, name=name)
+
+
+def new_kilo(stock: Shop, of: str = PUMBA, **fields: Any) -> dict[str, Any]:
+    # + Ongeza kipimo's Sheet, as the app sends it: a weighed kilo at 700, with the app's own ids (ADR-0007).
+    with shop_context(stock):
+        product_id = str(Product.objects.get(name=of).pk)
+    return {
+        "product": product_id,
+        "id": str(uuid.uuid7()),
+        "price_id": str(uuid.uuid7()),
+        "name": "Kilo moja",
+        "word_one": "kilo",
+        "word_many": "kilo",
+        "factor": "1",
+        "is_weighed": True,
+        "retail": "700",
+        "jumla": None,
+        "floor": None,
+        **fields,
+    }
+
+
+def changed_unit(stock: Shop, called: str, of: str = PUMBA, **fields: Any) -> dict[str, Any]:
+    # A kipimo's Badilisha, as the Sheet sends it: every field it holds, as it now reads, and the version it opened on.
+    found = named_unit(stock, called, of)
+    return {
+        "version": found.version,
+        "name": found.name,
+        "word_one": found.word_one,
+        "word_many": found.word_many,
+        "is_weighed": found.is_weighed,
+        "status": found.status,
+        **fields,
+    }
+
+
+def unit_url(stock: Shop, name: str, of: str = PUMBA, action: str = "") -> str:
+    return f"{UNITS}{named_unit(stock, name, of).pk}/{action}"
+
+
+def test_meneja_adds_a_kipimo_and_gets_the_page(stock: Shop, baba: StaffMember) -> None:
+    # The kilo and its price in one Hifadhi, answered with Pumba's page, the bag still the counter's first pick.
+    answer = client_for(baba).post(UNITS, new_kilo(stock), format="json")
+
+    assert answer.status_code == 201, answer.json()
+    assert answer.json()["name"] == PUMBA
+    assert [(unit["name"], unit["retail"]) for unit in answer.json()["units"]] == [
+        ("Mfuko 50 kg", "65000.00"),
+        ("Kilo", "1400.00"),
+        ("Kilo moja", "700.00"),
+    ]
+
+
+def test_a_kipimo_sent_twice_makes_one(stock: Shop, baba: StaffMember) -> None:
+    # The answer was lost on a slow line, and the phone sends the same Sheet again: one kilo, one price (ADR-0007).
+    sent = new_kilo(stock)
+    first = client_for(baba).post(UNITS, sent, format="json")
+    again = client_for(baba).post(UNITS, sent, format="json")
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert first.json() == again.json()
+    with shop_context(stock):
+        assert SellingUnit.objects.filter(name="Kilo moja").count() == 1
+
+
+def test_a_kipimos_mistakes_come_beside_their_boxes(stock: Shop, baba: StaffMember) -> None:
+    # The service's own codes, each beside its box: a blank word, a name the product has, then a floor above retail.
+    client = client_for(baba)
+
+    def said(**fields: Any) -> Any:
+        return client.post(UNITS, new_kilo(stock, **fields), format="json").json()["fields"]
+
+    assert said(word_many=" ") == {"word_many": ["selling_unit.word_blank"]}
+    assert said(name="kilo") == {"name": ["selling_unit.name_taken"]}
+    assert said(floor="800") == {"floor": ["price.floor_above_retail"]}
+
+
+def test_an_order_writer_on_foods_adds_a_kipimo_only_to_a_foods_product(stock: Shop, writer: StaffMember) -> None:
+    # Pumba is sold on Vyakula alone: the writer adds its kilo. The lick is on Dawa too: refused, and nothing saved.
+    client = client_for(writer)
+
+    assert client.post(UNITS, new_kilo(stock), format="json").status_code == 201
+    refused = client.post(UNITS, new_kilo(stock, of=LICK), format="json")
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    with shop_context(stock):
+        assert not SellingUnit.objects.filter(product__name=LICK, name="Kilo moja").exists()
+
+
+def test_a_seller_adds_no_kipimo(stock: Shop, asha: StaffMember) -> None:
+    # A seller holds no product.manage anywhere: refused before the form is read.
+    refused = client_for(asha).post(UNITS, new_kilo(stock, of=AMITRAZ), format="json")
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+
+
+def test_a_product_the_person_doesnt_see_takes_no_kipimo(stock: Shop, writer: StaffMember) -> None:
+    # Amitraz is sold on Dawa alone, which the Vyakula writer doesn't see: "not found" beside the product, as if it
+    # were not there (03 §5.4), never a 403 that would tell them it exists.
+    answer = client_for(writer).post(UNITS, new_kilo(stock, of=AMITRAZ), format="json")
+    assert (answer.status_code, answer.json()["fields"]) == (400, {"product": ["does_not_exist"]})
+
+
+def test_meneja_renames_a_kipimo_by_its_version(stock: Shop, baba: StaffMember) -> None:
+    # The kilo becomes "Kilo 1", answered with the page; the same copy sent again is stale, refused 409, never lost.
+    client = client_for(baba)
+    form = changed_unit(stock, "Kilo", name="Kilo 1")
+
+    answer = client.patch(unit_url(stock, "Kilo"), form, format="json")
+    stale = client.patch(unit_url(stock, "Kilo 1"), form | {"name": "Kilo 2"}, format="json")
+
+    assert answer.status_code == 200, answer.json()
+    assert [unit["name"] for unit in answer.json()["units"]] == ["Mfuko 50 kg", "Kilo 1"]
+    assert (stale.status_code, stale.json()["code"]) == (409, "version_conflict")
+
+
+def test_a_kipimos_taken_name_is_said_beside_the_name(stock: Shop, baba: StaffMember) -> None:
+    # The kilo renamed as the bag is: beside the name's box, not for the whole Sheet.
+    answer = client_for(baba).patch(
+        unit_url(stock, "Kilo"), changed_unit(stock, "Kilo", name="MFUKO 50 KG"), format="json"
+    )
+    assert (answer.status_code, answer.json()["fields"]) == (400, {"name": ["selling_unit.name_taken"]})
+
+
+def test_meneja_stops_a_kipimo_and_brings_it_back(stock: Shop, baba: StaffMember) -> None:
+    # Acha kipimo hiki: the kilo moves under Vilivyoachwa; Rudisha puts it back on the counter's list.
+    client = client_for(baba)
+
+    stopped = client.patch(unit_url(stock, "Kilo"), changed_unit(stock, "Kilo", status="archived"), format="json")
+    back = client.patch(unit_url(stock, "Kilo"), changed_unit(stock, "Kilo", status="active"), format="json")
+
+    assert [unit["name"] for unit in stopped.json()["stopped_units"]] == ["Kilo"]
+    assert [unit["name"] for unit in stopped.json()["units"]] == ["Mfuko 50 kg"]
+    assert [unit["name"] for unit in back.json()["units"]] == ["Mfuko 50 kg", "Kilo"]
+
+
+def test_the_first_pick_is_never_stopped(stock: Shop, baba: StaffMember) -> None:
+    # The bag is the counter's first pick: make another first, then stop it.
+    answer = client_for(baba).patch(
+        unit_url(stock, "Mfuko 50 kg"), changed_unit(stock, "Mfuko 50 kg", status="archived"), format="json"
+    )
+    assert (answer.status_code, answer.json()["fields"]) == (400, {"status": ["selling_unit.default_archived"]})
+
+
+def test_meneja_makes_the_kilo_the_first_pick(stock: Shop, baba: StaffMember) -> None:
+    # Fanya cha kwanza: the kilo first, by the version the Sheet opened on; the same version again is stale.
+    client = client_for(baba)
+    version = named_unit(stock, "Kilo").version
+
+    answer = client.post(unit_url(stock, "Kilo", action="make-default/"), {"version": version}, format="json")
+    stale = client.post(unit_url(stock, "Mfuko 50 kg", action="make-default/"), {"version": 0}, format="json")
+
+    assert answer.status_code == 200, answer.json()
+    assert [(unit["name"], unit["is_default"]) for unit in answer.json()["units"]] == [
+        ("Kilo", True),
+        ("Mfuko 50 kg", False),
+    ]
+    assert (stale.status_code, stale.json()["code"]) == (409, "version_conflict")
+
+
+def test_an_order_writer_on_foods_changes_only_a_foods_products_kipimo(
+    stock: Shop, foods: Side, writer: StaffMember
+) -> None:
+    # The lick's Kipande is sold on Dawa too: neither renamed nor made first by the Vyakula writer. Pumba's kilo is.
+    client = client_for(writer)
+
+    renamed = client.patch(
+        unit_url(stock, "Kipande", of=LICK), changed_unit(stock, "Kipande", of=LICK, name="Kipande 1"), format="json"
+    )
+    first = client.post(unit_url(stock, "Kipande", of=LICK, action="make-default/"), {"version": 1}, format="json")
+    own = client.patch(unit_url(stock, "Kilo"), changed_unit(stock, "Kilo", name="Kilo 1"), format="json")
+
+    assert (renamed.status_code, first.status_code, own.status_code) == (403, 403, 200)
+
+
+def test_a_seller_changes_no_kipimo(stock: Shop, asha: StaffMember) -> None:
+    client = client_for(asha)
+    renamed = client.patch(
+        unit_url(stock, "Chupa", of=AMITRAZ), changed_unit(stock, "Chupa", of=AMITRAZ, name="Chupa 1"), format="json"
+    )
+    first = client.post(unit_url(stock, "Chupa", of=AMITRAZ, action="make-default/"), {"version": 1}, format="json")
+    assert (renamed.status_code, first.status_code) == (403, 403)
+
+
+def test_a_kipimo_of_a_product_the_person_doesnt_see_is_not_found(stock: Shop, writer: StaffMember) -> None:
+    # Amitraz's Chupa, for the Vyakula writer: "not found", as if it were not there (03 §5.4).
+    answer = client_for(writer).patch(
+        unit_url(stock, "Chupa", of=AMITRAZ), changed_unit(stock, "Chupa", of=AMITRAZ), format="json"
+    )
+    assert answer.status_code == 404
+
+
+def test_on_the_demo_a_visitor_is_refused_the_seeds_vipimo(stock: Shop, baba: StaffMember, settings: Settings) -> None:
+    # Jack, CAT-9: A, for a product's vipimo too (CAT-11): the stock here is made by the system, as the seed's is.
+    settings.DEMO_SEED = True
+    client = client_for(baba)
+
+    added = client.post(UNITS, new_kilo(stock), format="json")
+    renamed = client.patch(unit_url(stock, "Kilo"), changed_unit(stock, "Kilo", name="xxx"), format="json")
+    first = client.post(unit_url(stock, "Kilo", action="make-default/"), {"version": 1}, format="json")
+
+    assert [reply.json()["code"] for reply in (added, renamed, first)] == ["demo.products_fixed"] * 3
+
+
 # --- Acha kuuza and Rudisha: a product stopped and brought back through the route, each with why (CAT-9)
 #
 #     POST /api/v1/catalog/products/{id}/archive/       Acha kuuza: version and reason

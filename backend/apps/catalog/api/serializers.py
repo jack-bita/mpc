@@ -13,7 +13,8 @@ from django.db.models import QuerySet
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.catalog.models import Tag, UnitCode
+from apps.catalog.models import Product, SellingUnitStatus, Tag, UnitCode
+from apps.catalog.selectors import products_sold_on
 from apps.shops.api.fields import SideField
 
 
@@ -176,6 +177,41 @@ class NewUnitSerializer(serializers.Serializer[Any]):
         default=None,
         help_text="Its lowest price from today; none: no bargaining.",
     )
+
+
+@extend_schema_field(serializers.UUIDField())
+class ProductField(serializers.PrimaryKeyRelatedField[Product]):
+    # A product, sent by its id: one of the visit's shop sold on a side the person sees, as the route's own reads keep
+    # to (ProductViewSet.base_rows). Any other id is "not found" (does_not_exist), another shop's and a hidden one
+    # alike, so the answer never tells that it exists (03 §5.4). Whether the person may act on it is the service's.
+    def get_queryset(self) -> QuerySet[Product]:
+        # Read on each visit, inside the visit's open shop, through the guard, as SideField's.
+        view = self.context["view"]
+        return products_sold_on(Product.objects.all(), view.visible_sides(view.request))
+
+
+class AddedUnitSerializer(NewUnitSerializer):
+    # + Ongeza kipimo's one Hifadhi (CAT-11): the kipimo and its price from today, as one of Bidhaa mpya's, and the
+    # product it is for. The ids are the app's (ADR-0007), so a Sheet sent twice makes one kipimo (CreateOnceMixin).
+    product = ProductField(help_text="The product the kipimo is for.")
+
+
+class ChangedUnitSerializer(serializers.Serializer[Any]):
+    # A kipimo's Badilisha (CAT-11): every field its Sheet holds, as it now reads, and the version it opened on (02 §1),
+    # a stale one refused 409. No size: it is kept as first written (P1), a wrong one is a new kipimo. No barcode
+    # (scanning is Later: the route keeps it). `status` archived is Acha kipimo hiki, active again Rudisha. Blank words
+    # and a taken name are the service's to refuse, with the catalog's codes beside each box.
+    version = serializers.IntegerField(help_text="The version the Sheet opened on (02 §1).")
+    name = serializers.CharField(allow_blank=True, help_text="The counter's label: Mfuko 50 kg.")
+    word_one = serializers.CharField(allow_blank=True, help_text='Its word for one: "mfuko".')
+    word_many = serializers.CharField(allow_blank=True, help_text='Its word for many: "mifuko".')
+    is_weighed = serializers.BooleanField(help_text="Sold by the scale: a kilo.")
+    status = serializers.ChoiceField(choices=SellingUnitStatus.choices, help_text="active, or archived: stopped.")
+
+
+class VersionSerializer(serializers.Serializer[Any]):
+    # What Fanya cha kwanza sends (CAT-11): only the version its Sheet opened on (02 §1), a stale one refused 409.
+    version = serializers.IntegerField(help_text="The version the Sheet opened on (02 §1).")
 
 
 class ChangedProductSerializer(serializers.Serializer[Any]):

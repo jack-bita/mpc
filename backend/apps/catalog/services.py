@@ -289,6 +289,10 @@ def add_unit_with_price(product: Product, new: NewUnit, *, by: StaffMember | Non
         # Each service below asks its own key again, as it would called alone.
         fresh = _lock(product.pk)
         require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE, Permission.PRICE_CHANGE))
+        # The product's own refusals here, before a kipimo is tried: inside _filed_under, a refusal of no box would be
+        # filed beside the kipimo's name, and the demo's or a stopped product's words would read as the name's fault.
+        _check_seed_product_fixed_on_demo(fresh, by)
+        _check_active(fresh)
         errors: dict[str, list[ValidationError]] = {}
         # Each service opens its block inside this one, as its own savepoint (apps/core/changes.py), so a refusal is
         # filed beside its box, by the same rules as Bidhaa mpya's form (CAT-4), and travels up from here whole.

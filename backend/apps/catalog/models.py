@@ -479,6 +479,19 @@ class SellingUnit(Editable):
         if errors:
             raise ValidationError(errors)
 
+    def validate_constraints(self, exclude: Collection[str] | None = None) -> None:
+        # The name's rule is over Lower("name"), an expression, so Django files its refusal for the whole row
+        # (`__all__`). Moved under `name`, beside the box it is about, as Product.validate_constraints does: a kipimo's
+        # Badilisha renamed as the bag is says it there (CAT-11), as + Ongeza kipimo and Bidhaa mpya do.
+        try:
+            super().validate_constraints(exclude=exclude)
+        except ValidationError as refused:
+            errors = refused.error_dict
+            for error in errors.pop(NON_FIELD_ERRORS, []):
+                taken = error.code == "selling_unit.name_taken"
+                errors.setdefault("name" if taken else NON_FIELD_ERRORS, []).append(error)
+            raise ValidationError(errors) from None
+
 
 def whole_above_zero(amount: object) -> bool:
     # A price's amount as the shop's money is: whole shillings above 0 (Jack, 16 Nov 2026). Anything else, a number that
