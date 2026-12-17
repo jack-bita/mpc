@@ -121,6 +121,11 @@ def _set_row(row: ProductSide, by: StaffMember | None, **changes: object) -> Pro
         return change_product_side(row, version=row.version, by=by, **fields)  # type: ignore[arg-type]
 
 
+def _put_on(product: Product, side: Side, by: StaffMember | None) -> ProductSide:
+    with shop_context(product.shop_id):
+        return put_on_side(product, side, row_id=uuid.uuid7(), by=by)
+
+
 def _archive(product: Product, by: StaffMember | None, reason: str = "Haiuzwi tena") -> Product:
     with shop_context(product.shop_id):
         fresh = Product.objects.get(pk=product.pk)
@@ -461,6 +466,39 @@ def test_the_seeds_products_change_off_the_demo(shop_a: Shop, side_a: Side, mana
     pumba = _add(shop_a, None, side_a, name="Pumba")
 
     assert _rename(pumba, "Pumba laini", manager).name == "Pumba laini"
+
+
+def test_on_the_demo_the_seeds_sides_stay_as_made(
+    shop_a: Shop, side_a: Side, foods_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # CAT-11 (demo.products_fixed): putting the seed's Pumba on Vyakula, or moving its Dawa shelf, would spoil it for
+    # the next visitor too. Each refusal leaves its sides as they were.
+    settings.DEMO_SEED = True
+    pumba = _add(shop_a, None, side_a, name="Pumba")
+    dawa = _row(pumba, side_a)
+
+    acts: list[Callable[[], ProductSide]] = [
+        lambda: _put_on(pumba, foods_a, manager),
+        lambda: _set_row(dawa, manager, shelf_label="Rafu 9"),
+    ]
+    for act in acts:
+        with pytest.raises(ValidationError) as refused:
+            act()
+        assert _code(refused) == {"demo.products_fixed"}
+
+    with shop_context(shop_a):
+        assert list(ProductSide.objects.filter(product=pumba).values_list("side_id", "version")) == [(side_a.pk, 1)]
+
+
+def test_a_visitors_own_products_sides_change_on_the_demo(
+    shop_a: Shop, side_a: Side, foods_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # A visitor's own product: putting it on Vyakula and moving its shelf is theirs to try.
+    settings.DEMO_SEED = True
+    own = _add(shop_a, manager, side_a, name="Pumba ya mtama")
+
+    assert _put_on(own, foods_a, manager).side_id == foods_a.pk
+    assert _set_row(_row(own, side_a), manager, shelf_label="Rafu 2").shelf_label == "Rafu 2"
 
 
 def test_product_side_changed_with_the_code_on_that_side(
