@@ -18,6 +18,9 @@
 // a time, each with since when and why; Bidhaa's list answer counts them (`stopped`) for its link.
 //
 // Picha (CAT-8): where a product's photo opens, its box's and its page's (productPhotoAddress).
+//
+// Historia ya bei (CAT-5): its page's address, and its two lists' place in the store, asked again with every change of
+// the product (keepProduct); the lists themselves are read by its page (price-history.tsx).
 "use client";
 
 import {
@@ -88,6 +91,17 @@ export function productPage(id: string): string {
  * browser asks for it itself, and sends the office's login with it (photo-address.ts). */
 export function productPhotoAddress(product: string, photo: string): string {
   return `/api/v1/catalog/products/${product}/photo/?${new URLSearchParams({ photo }).toString()}`;
+}
+
+/** Historia ya bei, every price of a product, opened from the link at the foot of its page's Vipimo (CAT-5). */
+export function priceHistoryPage(id: string): string {
+  return `${PRODUCTS_PAGE}history/?${new URLSearchParams({ [PRODUCT_PARAM]: id }).toString()}`;
+}
+
+/** A product's two histories' place in the store of server answers (CAT-5): asked again with every change of the
+ * product (keepProduct), as a new price or buying price is one more row there. */
+export function historyOf(id: string) {
+  return [...PRODUCTS, "history", id] as const;
 }
 
 /** Zisizouzwa tena, the stopped products, opened from the link at Bidhaa's foot (CAT-9). */
@@ -221,11 +235,13 @@ export function useTags(on: boolean) {
  * no wait; Bidhaa's list and Zisizouzwa tena ask again, as a new name may fall on any of their pages, and Bidhaa counts
  * the stopped ones. Never its own read, which a slower answer of the same product could overwrite with an older one;
  * and a read of it already on its way, as one started when the tab came back into view, is cancelled first, or it
- * would land after this answer with the product as it was (CAT-9's review). */
+ * would land after this answer with the product as it was (CAT-9's review). Its Historia ya bei asks again too, as a
+ * new price is one more row there (CAT-5). */
 export function keepProduct(store: QueryClient, product: Product): void {
   const one = [...PRODUCTS, "one", product.id];
   void store.cancelQueries({ queryKey: one });
   store.setQueryData(one, product);
   void store.invalidateQueries({ queryKey: [...PRODUCTS, "list"] });
   void store.invalidateQueries({ queryKey: STOPPED_PRODUCTS });
+  void store.invalidateQueries({ queryKey: historyOf(product.id) });
 }

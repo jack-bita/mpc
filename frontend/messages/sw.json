@@ -1527,6 +1527,20 @@
       "doneToday": "Bei ya kununua ya {name} imeanza leo.",
       "doneLater": "Bei ya kununua ya {name} itaanza {day}."
     },
+    "history": {
+      "title": "Historia ya bei",
+      "prices": "Bei za kuuza",
+      "costs": "Bei za kununua",
+      "noPrices": "Bado hakuna bei.",
+      "noCosts": "Bado hakuna bei ya kununua.",
+      "system": "Mfumo",
+      "came": {
+        "manual": "Imeandikwa",
+        "delivery": "Mzigo ulioingia",
+        "opening_count": "Hesabu ya mwanzo",
+        "import": "Imeletwa kutoka faili"
+      }
+    },
     "sideSheet": {
       "title": "Pande",
       "side": "Upande",

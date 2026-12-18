@@ -1527,6 +1527,20 @@
       "doneToday": "The buying price of {name} started today.",
       "doneLater": "The buying price of {name} will start on {day}."
     },
+    "history": {
+      "title": "Price history",
+      "prices": "Selling prices",
+      "costs": "Buying prices",
+      "noPrices": "No prices yet.",
+      "noCosts": "No buying prices yet.",
+      "system": "System",
+      "came": {
+        "manual": "Typed",
+        "delivery": "A delivery",
+        "opening_count": "The opening count",
+        "import": "Imported from a file"
+      }
+    },
     "sideSheet": {
       "title": "Sides",
       "side": "Side",

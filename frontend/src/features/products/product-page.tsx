@@ -17,6 +17,7 @@
 //     Mfuko 50 kg cha kwanza   TSh 65,000 · jumla 62,000 · chini 60,000   [Badilisha]
 //                              Kuanzia 07/01/2030: TSh 68,000 · jumla 65,000 · chini 63,000
 //     Kilo                     TSh 1,400                                 [Badilisha]
+//     Historia ya bei
 //   Bei ya kununua                                                 [Badilisha]
 //     TSh 1,100 kwa kg
 //   Pande                                                         [Weka upande]
@@ -36,7 +37,8 @@
 // Badilisha changes its words, makes it the counter's first pick, or stops it; a stopped one shows under Vilivyoachwa,
 // its Badilisha bringing it back (unit-sheets.tsx, CAT-11).
 // Badilisha bei, on Vipimo's heading row, sets new prices for its vipimo from one day in one Sheet, and each kipimo
-// shows its prices still to come under today's, "Kuanzia 07/01/2030: …", nearest day first (price-sheet.tsx, CAT-5).
+// shows its prices still to come under today's, "Kuanzia 07/01/2030: …", nearest day first (price-sheet.tsx, CAT-5);
+// Historia ya bei, a link at Vipimo's foot, opens every price it has had on a page of its own (price-history.tsx).
 // Pande lists the product's row on each side the person sees, its shelf and when to buy more, switched off ones as
 // Haiuzwi hapa; Weka upande puts it on one more side, and each side's Badilisha changes its row (side-sheets.tsx);
 // an Ondoa that takes it off the last side the person sees moves them to Bidhaa, with its line (CAT-11's review).
@@ -60,26 +62,24 @@ import { ApiErrorAlert } from "@/components/api-error-alert";
 import { ButtonLink } from "@/components/design/button";
 import { Card, CardContent } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
+import { TextLink } from "@/components/design/text-link";
 import { CardHeading } from "@/features/workers/card-heading";
 import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
-import {
-  formatAmount,
-  formatDay,
-  formatMoney,
-  formatQuantity,
-} from "@/lib/format";
+import { formatDay, formatQuantity } from "@/lib/format";
 
 import { Arrived, useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
 import { type SideRow, useSideSheets } from "./side-sheets";
 import { BuyingPrice } from "./buying-price";
 import { usePriceSheet } from "./price-sheet";
+import { pricesLine } from "./price-words";
 import { ProductPhoto } from "./product-photo";
 import { useProductStatus } from "./product-status";
 import {
   editProductPage,
   type Product,
+  priceHistoryPage,
   PRODUCTS_PAGE,
   type UnitCode,
   useProduct,
@@ -283,11 +283,11 @@ function Units({
                       {t("noPrice")}
                     </span>
                   ) : (
-                    <Prices
-                      retail={unit.retail}
-                      jumla={unit.jumla}
-                      floor={unit.floor}
-                    />
+                    pricesLine(t, {
+                      retail: unit.retail,
+                      jumla: unit.jumla,
+                      floor: unit.floor,
+                    })
                   )}
                   {/* Its prices still to come, nearest day first (CAT-5): "Kuanzia 07/01/2030: TSh 68,000 · …". */}
                   {unit.coming.map((coming) => (
@@ -306,6 +306,12 @@ function Units({
               </li>
             ))}
           </ul>
+          {/* Every price it has had and will have, on a page of its own (CAT-5): for whoever sees the product. */}
+          <p>
+            <TextLink href={priceHistoryPage(product.id)}>
+              {t("history.title")}
+            </TextLink>
+          </p>
           {product.stopped_units.length === 0 ? null : (
             // Vilivyoachwa: stopped, off every counter, kept (rule 7); each Badilisha brings it back.
             <div className="grid gap-2">
@@ -386,38 +392,6 @@ function Sides({
       </CardContent>
     </Card>
   );
-}
-
-/** "TSh 65,000 · jumla 62,000 · chini 60,000": jumla and the floor only when the shop set them (CAT-2). Whole
- * shillings, as every price is (formatMoney refuses cents, loudly). */
-function Prices({
-  retail,
-  jumla,
-  floor,
-}: {
-  retail: string;
-  jumla: string | null;
-  floor: string | null;
-}) {
-  const t = useTranslations("products");
-  return <>{pricesLine(t, { retail, jumla, floor })}</>;
-}
-
-/** The words of Prices, for a line that holds them among others, as a price to come (CAT-5). */
-function pricesLine(
-  t: ReturnType<typeof useTranslations<"products">>,
-  {
-    retail,
-    jumla,
-    floor,
-  }: { retail: string; jumla: string | null; floor: string | null },
-): string {
-  const parts = [formatMoney(new Decimal(retail))];
-  if (jumla !== null)
-    parts.push(t("page.jumla", { amount: formatAmount(new Decimal(jumla)) }));
-  if (floor !== null)
-    parts.push(t("page.floor", { amount: formatAmount(new Decimal(floor)) }));
-  return parts.join(" · ");
 }
 
 function Pair({ label, children }: { label: string; children: ReactNode }) {

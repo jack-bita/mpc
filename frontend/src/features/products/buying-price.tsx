@@ -46,14 +46,14 @@ import { Field } from "@/components/design/field";
 import { Sheet } from "@/components/design/sheet";
 import { CardHeading } from "@/features/workers/card-heading";
 import { codeMessage, useCodeWords } from "@/i18n/codes";
-import { Decimal } from "@/lib/decimal";
-import { formatDay, formatMoney } from "@/lib/format";
+import { formatDay } from "@/lib/format";
 import { newId } from "@/lib/ids";
 import { typedAmount } from "@/lib/typed-amount";
 import { useOnline } from "@/offline/network";
 import { shopToday } from "@/offline/rules";
 
 import type { NewsLine } from "./news-line";
+import { costLine } from "./price-words";
 import type { Checks } from "./product-form";
 import { keepProduct, type Product, PRODUCTS, type UnitCode } from "./products";
 
@@ -121,10 +121,7 @@ export function BuyingPrice({
                   {t("buying.none")}
                 </span>
               ) : (
-                t("buying.perUnit", {
-                  amount: formatMoney(new Decimal(today.cost)),
-                  unit,
-                })
+                costLine(t, today.cost, product.base_unit)
               )}
             </p>
             {/* Those still to come, nearest day first: "Kuanzia 07/01/2030: TSh 1,180 kwa kg". */}
@@ -132,10 +129,7 @@ export function BuyingPrice({
               <p key={one.effective_from} className="text-muted-foreground">
                 {t("page.coming", {
                   day: formatDay(one.effective_from),
-                  prices: t("buying.perUnit", {
-                    amount: formatMoney(new Decimal(one.cost)),
-                    unit,
-                  }),
+                  prices: costLine(t, one.cost, product.base_unit),
                 })}
               </p>
             ))}
