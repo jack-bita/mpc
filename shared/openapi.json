@@ -5910,7 +5910,8 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/NewPriceRequest"
-                        }
+                        },
+                        "maxItems": 100
                     }
                 },
                 "required": [

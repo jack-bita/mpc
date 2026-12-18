@@ -323,6 +323,20 @@ def test_the_same_prices_sent_twice_make_one_set(stock: Shop, baba: StaffMember,
     assert _price_rows(stock) == 3 + 2
 
 
+def test_more_prices_than_a_product_could_have_are_refused_unread(
+    stock: Shop, baba: StaffMember, today: dt.date
+) -> None:
+    # CAT-5's review: a product has a few vipimo, never a hundred. A longer list is refused by its length, before any
+    # row is read, so a huge body never builds a huge answer of a mistake per row.
+    one = _prices_sent(stock, today, ("Kilo", "1450", None, None))["prices"][0]
+    sent = _prices_sent(stock, today) | {"prices": [one | {"price_id": str(uuid.uuid7())} for _ in range(101)]}
+    refused = client_for(baba).post(_prices_route(PUMBA, stock), sent, format="json")
+
+    assert refused.status_code == 400
+    assert refused.json()["fields"] == {"prices": ["max_length"]}
+    assert _price_rows(stock) == 3
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.usefixtures("the_four_units")
 def test_the_same_prices_sent_twice_at_once_make_one_set(stock: Shop, baba: StaffMember, today: dt.date) -> None:

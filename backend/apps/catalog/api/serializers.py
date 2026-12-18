@@ -418,15 +418,20 @@ class NewPriceSerializer(serializers.Serializer[Any]):
     )
 
 
+# The most prices one Badilisha bei sends: far more vipimo than any product has (a bag, a half, a kilo).
+MOST_PRICES = 100
+
+
 class ChangedPricesSerializer(serializers.Serializer[Any]):
     # What Badilisha bei sends (CAT-5): one day, one note, and the vipimo whose prices changed. An empty list is let
     # through, so the service says it in its own words (price.none_sent). The note's 200 characters, as a price row
-    # keeps.
+    # keeps. At most MOST_PRICES rows, refused by the list's length before any is read (CAT-5's review): a product
+    # has a few vipimo, and a huge body would build a huge answer, a mistake per row.
     effective_from = serializers.DateField(help_text="The shop's day the prices start on: today or a day to come.")
     note = serializers.CharField(
         max_length=200, allow_blank=True, required=False, default="", help_text="Why: Bei mpya ya msambazaji."
     )
-    prices = serializers.ListField(child=NewPriceSerializer(), allow_empty=True)
+    prices = serializers.ListField(child=NewPriceSerializer(), allow_empty=True, max_length=MOST_PRICES)
 
 
 class NewCostSerializer(serializers.Serializer[Any]):
