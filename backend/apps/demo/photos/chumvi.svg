@@ -1,0 +1,20 @@
+<!-- chumvi.svg — the demo's drawing of Chumvi ya madini (CAT-8): a pinkish-grey block of mineral salt with a rope
+     through it, as it hangs in a shed. Made up: no words, no brand, no real product (rule 10). Turned into
+     chumvi.jpg by frontend/scripts/draw-demo-photos.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <rect width="800" height="800" fill="#e6eef5"/>
+  <ellipse cx="400" cy="660" rx="280" ry="36" fill="#cddae6"/>
+  <!-- the rope, out through the top -->
+  <path d="M400 330 Q380 200 400 90" stroke="#a07a4a" stroke-width="16" fill="none" stroke-linecap="round"/>
+  <!-- the block: its top, its front and its side -->
+  <path d="M190 360 L470 320 L610 380 L330 420 Z" fill="#e9cfcf"/>
+  <path d="M190 360 L330 420 L330 640 L190 580 Z" fill="#c9a9a9"/>
+  <path d="M330 420 L610 380 L610 600 L330 640 Z" fill="#dbbcbc"/>
+  <!-- the rope's hole -->
+  <ellipse cx="400" cy="370" rx="22" ry="10" fill="#8f7070"/>
+  <!-- grains of salt -->
+  <g fill="#f7ecec">
+    <circle cx="380" cy="480" r="7"/><circle cx="450" cy="520" r="5"/><circle cx="520" cy="470" r="6"/>
+    <circle cx="560" cy="560" r="5"/><circle cx="410" cy="590" r="6"/><circle cx="250" cy="480" r="5"/>
+  </g>
+</svg>

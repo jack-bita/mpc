@@ -1,0 +1,25 @@
+<!-- ivermectin.svg — the demo's drawing of Ivermectin 1% 50 ml (CAT-8): a small amber glass vial with a grey stopper
+     and a blank label, beside a syringe. Made up: no words, no brand, no real product (rule 10). Turned into
+     ivermectin.jpg by frontend/scripts/draw-demo-photos.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <rect width="800" height="800" fill="#e3f1f1"/>
+  <ellipse cx="400" cy="680" rx="260" ry="32" fill="#c8e0e0"/>
+  <!-- the vial -->
+  <rect x="270" y="300" width="200" height="380" rx="30" fill="#a8641c"/>
+  <rect x="290" y="320" width="30" height="330" rx="14" fill="#c98a45" opacity="0.7"/>
+  <rect x="320" y="250" width="100" height="60" rx="8" fill="#8a8f96"/>
+  <rect x="305" y="225" width="130" height="36" rx="10" fill="#b7bcc2"/>
+  <!-- the blank label -->
+  <rect x="280" y="430" width="180" height="150" rx="10" fill="#fbfbf7"/>
+  <rect x="305" y="460" width="130" height="14" rx="7" fill="#1f7a7a"/>
+  <rect x="305" y="492" width="100" height="12" rx="6" fill="#9cc"/>
+  <rect x="305" y="520" width="120" height="12" rx="6" fill="#9cc"/>
+  <!-- a syringe, lying beside it -->
+  <g transform="rotate(-20 560 560)">
+    <rect x="500" y="540" width="170" height="40" rx="8" fill="#f8fbfb" stroke="#9fb5b5" stroke-width="4"/>
+    <rect x="510" y="548" width="90" height="24" rx="4" fill="#bfe0e0"/>
+    <rect x="670" y="552" width="40" height="16" rx="4" fill="#9fb5b5"/>
+    <line x1="710" y1="560" x2="760" y2="560" stroke="#6f8585" stroke-width="4"/>
+    <rect x="460" y="550" width="40" height="20" rx="4" fill="#9fb5b5"/>
+  </g>
+</svg>

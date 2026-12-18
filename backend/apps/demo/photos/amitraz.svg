@@ -1,0 +1,22 @@
+<!-- amitraz.svg — the demo's drawing of Amitraz 12.5% 100 ml (CAT-8): a white plastic bottle with an orange cap and a
+     blank label marked with a tick, the small pest it is used against. Made up: no words, no brand, no real product
+     (rule 10). Turned into amitraz.jpg by frontend/scripts/draw-demo-photos.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <rect width="800" height="800" fill="#fbeee2"/>
+  <ellipse cx="400" cy="690" rx="250" ry="34" fill="#f0d9c4"/>
+  <!-- the bottle -->
+  <path d="M280 300 Q280 240 340 230 L460 230 Q520 240 520 300 L520 660 Q520 690 490 690 L310 690 Q280 690 280 660 Z" fill="#fdfdfb" stroke="#e2d6ca" stroke-width="4"/>
+  <rect x="350" y="170" width="100" height="70" rx="10" fill="#e8731c"/>
+  <g stroke="#c95f12" stroke-width="5"><line x1="365" y1="180" x2="365" y2="230"/><line x1="385" y1="180" x2="385" y2="230"/><line x1="405" y1="180" x2="405" y2="230"/><line x1="425" y1="180" x2="425" y2="230"/></g>
+  <!-- the blank label -->
+  <rect x="300" y="360" width="200" height="240" rx="14" fill="#f6a35c"/>
+  <rect x="325" y="385" width="150" height="14" rx="7" fill="#fdfdfb"/>
+  <rect x="325" y="560" width="110" height="12" rx="6" fill="#fdfdfb"/>
+  <!-- a tick on the label -->
+  <ellipse cx="400" cy="480" rx="34" ry="42" fill="#5a3a22"/>
+  <circle cx="400" cy="428" r="14" fill="#5a3a22"/>
+  <g stroke="#5a3a22" stroke-width="6" stroke-linecap="round">
+    <line x1="370" y1="460" x2="340" y2="440"/><line x1="368" y1="480" x2="335" y2="480"/><line x1="370" y1="500" x2="340" y2="520"/>
+    <line x1="430" y1="460" x2="460" y2="440"/><line x1="432" y1="480" x2="465" y2="480"/><line x1="430" y1="500" x2="460" y2="520"/>
+  </g>
+</svg>

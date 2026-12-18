@@ -46,7 +46,7 @@ from pytest_django import Settings
 
 from apps.catalog.models import Price, Product, ProductSide, ProductTag, SellingUnit, Tag
 from apps.catalog.selectors import products_found
-from apps.control.models import Flag, FlagKind, FlagNote, FlagStatus
+from apps.control.models import AttachmentKind, Flag, FlagKind, FlagNote, FlagStatus
 from apps.control.services import resolve_flag
 from apps.core.models import ChangeOp, SequenceName
 from apps.core.permissions import Permission
@@ -554,6 +554,67 @@ def test_seed_demo_stocks_both_sides() -> None:
         assert found("pmba") == ({"Pumba ya mahindi"}, True)
 
 
+# The five products with a drawn photo (CAT-8; Jack: A), by name, and their files.
+PICTURED = {
+    "Pumba ya mahindi": "pumba.jpg",
+    "Layers mash": "layers-mash.jpg",
+    "Chumvi ya madini": "chumvi.jpg",
+    "Ivermectin 1% 50 ml": "ivermectin.jpg",
+    "Amitraz 12.5% 100 ml": "amitraz.jpg",
+}
+
+
+def test_seed_demo_shows_five_drawn_photos() -> None:
+    # So a visitor's Bidhaa shows the feature: the five, each with its own drawing, set by the system, and no other
+    # product with one, as most of a shop's products have none at first.
+    seed_demo(fresh=True)
+    shop = the_demo_shop()
+    with shop_context(shop):
+        pictured = Product.objects.filter(photo__isnull=False)
+        assert {product.name for product in pictured} == set(PICTURED)
+        for product in pictured:
+            photo = product.photo
+            assert photo is not None
+            assert (photo.kind, photo.subject_id, photo.created_by_id) == (
+                AttachmentKind.PRODUCT_PHOTO,
+                product.pk,
+                None,
+            )
+            with photo.file.open("rb") as kept:
+                assert kept.read() == (products.PHOTOS / PICTURED[product.name]).read_bytes()
+
+
+def test_the_drawn_photos_are_small_jpegs_made_from_their_drawings() -> None:
+    # Each JPEG beside the SVG it was made from (frontend/scripts/draw-demo-photos.mjs), a JPEG by its first bytes, as
+    # the server checks one, and under about 60 KB, as a phone shrinks a product's photo (PRODUCT_PHOTO).
+    drawings = {path.stem for path in products.PHOTOS.glob("*.svg")}
+    photos = {path.stem for path in products.PHOTOS.glob("*.jpg")}
+    assert drawings == photos == {name.removesuffix(".jpg") for name in PICTURED.values()}
+    for name in PICTURED.values():
+        content = (products.PHOTOS / name).read_bytes()
+        assert content.startswith(b"\xff\xd8\xff")
+        assert len(content) <= 60 * 1024
+
+
+def test_seed_demo_makes_todays_shop_again_without_its_photos(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As for its products: CAT-8's deploy finds the demo an older seed made that morning, with no photo, and makes the
+    # shop again at once, so Bidhaa shows the drawings the same day; no visitor can set one there.
+    with monkeypatch.context() as older_seed:
+        older_seed.setattr(
+            products, "DEMO_PRODUCTS", tuple(replace(item, photo=None) for item in products.DEMO_PRODUCTS)
+        )
+        seed_demo(fresh=True)
+    made = the_demo_shop()
+
+    assert seed_demo() == Seeded.MADE
+    shop = the_demo_shop()
+    assert shop != made
+    with shop_context(shop):
+        assert Product.objects.filter(photo__isnull=False).count() == len(PICTURED)
+    # Then kept, as it holds them now.
+    assert seed_demo() == Seeded.KEPT
+
+
 def test_seed_demo_makes_todays_shop_again_without_its_taps(three_weeks: None, monkeypatch: pytest.MonkeyPatch) -> None:
     # As for its rules, closures, keys and rates: DATA-8's deploy finds the demo the older seed made that morning, with
     # no day before today, and makes the shop again at once, so the month page (ATT-5) shows its weeks the same day.
@@ -1013,9 +1074,11 @@ def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
     # through the services, and the seed numbers them all once, at the end of its one block (SYNC-15). The demo shop's
     # two sides, their two drawers, its three rules (ATT-2) and its three people: ten lines, from 1; and what it sells
     # (CAT-3), each tag, product, product on a side, tag on a product, selling unit and price, a line each, as the
-    # catalog's services record every row from the first (CAT-1), for the laptops' copy to come (CAT-6). Then the demo
-    # laptop's taps (DATA-8), each numbered as the push numbers any document, at the end of its own (SYNC-4): its line
-    # is the tap's posted_seq. No laptop is sent a tap, so the pull skips those lines (apps/sync/pull.py).
+    # catalog's services record every row from the first (CAT-1), for the laptops' copy to come (CAT-6). Then each of
+    # the five drawn photos (CAT-8), a line for its product, numbered at the end of its own block, as a photo is set in
+    # a transaction of its own (picture_the_products). Then the demo laptop's taps (DATA-8), each numbered as the push
+    # numbers any document, at the end of its own (SYNC-4): its line is the tap's posted_seq. No laptop is sent a tap,
+    # so the pull skips those lines (apps/sync/pull.py).
     with mock.patch("apps.core.changes.next_numbers", wraps=next_numbers) as numbering:
         seed_demo(fresh=True)
 
@@ -1033,10 +1096,10 @@ def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
         goods = {(code, pk) for code, table in catalog for pk in table.objects.values_list("pk", flat=True)}
     assert numbering.call_args_list == [
         mock.call(shop.pk, SequenceName.CHANGE, 10 + len(goods)),
-        *[mock.call(shop.pk, SequenceName.CHANGE, 1)] * len(taps),
+        *[mock.call(shop.pk, SequenceName.CHANGE, 1)] * (len(PICTURED) + len(taps)),
     ]
     lines = lines_after(shop, 0)
-    assert [number for number, *_ in lines] == list(range(1, 11 + len(goods) + len(taps)))
+    assert [number for number, *_ in lines] == list(range(1, 11 + len(goods) + len(PICTURED) + len(taps)))
     assert all(op == ChangeOp.UPSERT for *_, op in lines)
     # One line for each record a laptop is sent, each tap, and each of the catalog's rows, which no laptop is sent until
     # CAT-6 adds them to the registry, and none for anything else: the registry's rows (apps/sync/registry.py).

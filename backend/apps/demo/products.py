@@ -9,6 +9,12 @@ word holds; "bran" brings the pumba; "pmba" brings the pumba alone, as close, as
 in "ba" (test_seed_demo_stocks_both_sides). Two have nothing to sell by yet: molasses with no unit, a dog's soap with
 no price, as a shop's list has, so a visitor sees *Bado haina bei*.
 
+Five of them show a photo (CAT-8), so a visitor's Bidhaa shows the feature: Pumba ya mahindi, Layers mash, Chumvi ya
+madini, Ivermectin and Amitraz. Each a drawing, made up, with no words and no brand, kept as SVG beside its JPEG in
+apps/demo/photos/ (made by frontend/scripts/draw-demo-photos.mjs), set by the system as each morning's demo is made
+(picture_the_products).
+The others have none, as most of a shop's products would at first.
+
 Generic names and made-up prices only (rule 10): no real brand, no real shop's price. Pumba's bag is E2's (02 §18),
 65,000 retail, 62,000 jumla, 60,000 floor; the rest only retail, which is what Bidhaa shows.
 
@@ -24,9 +30,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 from apps.catalog.models import Product, Tag, TagGroup
-from apps.catalog.services import StartingSide, add_product, add_selling_unit, add_tag, set_price
+from apps.catalog.services import (
+    StartingSide,
+    add_product,
+    add_selling_unit,
+    add_tag,
+    set_price,
+    set_product_photo,
+)
 from apps.core.tenancy import shop_context
 from apps.shops.models import Shop, Side
 
@@ -64,7 +78,12 @@ class DemoProduct:
     units: tuple[DemoUnit, ...] = ()
     tracks_batches: bool = False
     prescription_only: bool = False
+    # Its drawn photo, a JPEG's name in PHOTOS (CAT-8); None: no photo, as most have none.
+    photo: str | None = None
 
+
+# The drawn photos the seed sets, each beside the SVG it was made from (CAT-8).
+PHOTOS = Path(__file__).parent / "photos"
 
 KUPE = "Kupe"
 MINYOO = "Minyoo"
@@ -112,6 +131,7 @@ DEMO_PRODUCTS = (
         ("dawa ya kuogesha",),
         (KUPE, NGOMBE),
         (_bottle("100 ml", "0.1", "8000"),),
+        photo="amitraz.jpg",
     ),
     DemoProduct(
         "Cypermethrin pour-on 500 ml",
@@ -128,6 +148,7 @@ DEMO_PRODUCTS = (
         ("sindano ya minyoo",),
         (KUPE, MINYOO, NGOMBE),
         (_bottle("50 ml", "0.05", "12000"),),
+        photo="ivermectin.jpg",
         tracks_batches=True,
         prescription_only=True,
     ),
@@ -198,6 +219,7 @@ DEMO_PRODUCTS = (
         ("jiwe la chumvi", "mineral lick"),
         (MADINI, NGOMBE, MBUZI),
         (_piece("5000", name="Kipande 2 kg", factor="2"),),
+        photo="chumvi.jpg",
     ),
     # Vyakula: bran and meals, by the bag and by the kilo.
     DemoProduct(
@@ -207,9 +229,16 @@ DEMO_PRODUCTS = (
         ("pumba", "bran"),
         (NGOMBE,),
         (_bag("50", "65000", jumla="62000", floor="60000"), _kilo("1400")),
+        photo="pumba.jpg",
     ),
     DemoProduct(
-        "Layers mash", ("F",), "kg", ("chakula cha kuku wa mayai",), (KUKU,), (_bag("70", "98000"), _kilo("1450"))
+        "Layers mash",
+        ("F",),
+        "kg",
+        ("chakula cha kuku wa mayai",),
+        (KUKU,),
+        (_bag("70", "98000"), _kilo("1450")),
+        photo="layers-mash.jpg",
     ),
     DemoProduct("Broiler starter", ("F",), "kg", ("chakula cha vifaranga",), (KUKU,), (_bag("50", "85000"),)),
     DemoProduct("Growers mash", ("F",), "kg", ("chakula cha kuku wanaokua",), (KUKU,), (_bag("70", "90000"),)),
@@ -228,7 +257,7 @@ DEMO_PRODUCTS = (
 def stock_the_shop(shop: Shop, sides: Mapping[str, Side], today: date) -> None:
     """Write DEMO_TAGS and DEMO_PRODUCTS into the demo `shop`, as the system, each product on its `sides` (by letter),
     with its units and their prices from `today`. Called inside the seed's block for the shop, which every service here
-    joins (recording_changes), with the shop open."""
+    joins (recording_changes), with the shop open. Their photos come after that block (picture_the_products)."""
     tags: dict[str, Tag] = {}
     for tag in DEMO_TAGS:
         tags[tag.name] = add_tag(
@@ -270,11 +299,40 @@ def stock_the_shop(shop: Shop, sides: Mapping[str, Side], today: date) -> None:
                 )
 
 
+def picture_the_products(shop: Shop) -> None:
+    """Set each DEMO_PRODUCTS' drawn photo, as the system (CAT-8), on the products stock_the_shop made in the open
+    `shop`. After the shop's block, as the taps are: a photo is set in a transaction of its own, whose block numbers its
+    line at its own end (apps/core/changes.py), so it can't join the shop's block; the shop's lines are numbered first,
+    all at once (SYNC-15), then each photo's."""
+    for item in DEMO_PRODUCTS:
+        if item.photo is None:
+            continue
+        with shop_context(shop):
+            product = Product.objects.get(name=item.name, created_by__isnull=True)
+        # As the system (by=None): the one way a photo is kept on the demo, where every visitor's is refused
+        # (demo.product_photos_fixed). Its first, so it replaces none. Kept in the demo's database with its row
+        # (DatabaseStorage), so a restart of the free plan loses none, and each morning's wipe takes yesterday's.
+        set_product_photo(
+            product,
+            photo_id=uuid.uuid7(),
+            instead_of=None,
+            content=(PHOTOS / item.photo).read_bytes(),
+            by=None,
+        )
+
+
 def holds_its_products(shop: Shop) -> bool:
     """Whether today's demo holds every product this list makes, as the system made them: as for its rules, a deploy
     whose seed sells a new product must not keep a demo an older seed made that morning without it, or Bidhaa would
     lack it until the next morning. Known by its name among the products the system made: no visitor can add or
-    rename one yet (CAT-4 decides what a visitor's change does)."""
+    rename one yet (CAT-4 decides what a visitor's change does). And each with its drawn photo (CAT-8): a demo made
+    that morning before the seed brought photos would show none until the next; no visitor can set or take one off
+    there (demo.product_photos_fixed)."""
     with shop_context(shop):
         made = set(Product.objects.filter(created_by__isnull=True).values_list("name", flat=True))
-    return {item.name for item in DEMO_PRODUCTS} <= made
+        pictured = set(
+            Product.objects.filter(created_by__isnull=True, photo__isnull=False).values_list("name", flat=True)
+        )
+    return {item.name for item in DEMO_PRODUCTS} <= made and {
+        item.name for item in DEMO_PRODUCTS if item.photo is not None
+    } <= pictured
