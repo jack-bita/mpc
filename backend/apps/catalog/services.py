@@ -489,6 +489,9 @@ def set_product_photo(
     (product.archived), and every person on the demo (demo.product_photos_fixed). The product's version stays as it is.
     Returns the product as saved."""
     _check_person_of(product.shop_id, by, "set_product_photo")
+    # T1: the product's shop is the one open, said as such before the product is read, which through another shop's
+    # guard would only find no such product. The removal's recording_changes block asks it the same way.
+    _check_shop_open(product.shop_id)
     # One transaction for the photo's row, its file, the product that names it and the laptops' line: all, or none.
     # A plain atomic() around the blocks, as a worker's photo's (PPL-9): the line's block must sit inside the photo's,
     # below, and the product's lock must be held from before both. _acting(by): the edit history names the same person

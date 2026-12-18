@@ -457,6 +457,17 @@ def test_a_person_of_another_shop_is_a_bug(pumba: Product, staff_b: StaffMember)
         take_off(pumba, by=staff_b, photo_id=None)
 
 
+@pytest.mark.parametrize("change", [set_product_photo, remove_product_photo], ids=["set", "remove"])
+def test_another_shop_open_is_a_bug(pumba: Product, shop_b: Shop, change: Callable[..., Product]) -> None:
+    # T1: Pumba's photo changed while shop B is open, by the system: the calling code's mistake, said as one (ADR-0022),
+    # never "no such product", which would send whoever reads the error looking for a product that is there.
+    asks: dict[str, Any] = {"photo_id": uuid.uuid7(), "by": None}
+    asks |= {"instead_of": None, "content": BAG} if change is set_product_photo else {"reason": "Si picha yake"}
+    with shop_context(shop_b), pytest.raises(ShopMismatch):
+        change(pumba, **asks)
+    assert photo_of(pumba) is None
+
+
 def test_a_product_photo_never_opens_through_the_general_file_route(baba: StaffMember, pumba: Product) -> None:
     # Even for the owner, who sees every side: the general route asks no side, so it never hands one out, and the
     # answer says nothing of the photo, as for anyone without a kind's key (CTRL-3).
