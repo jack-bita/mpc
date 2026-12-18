@@ -155,7 +155,7 @@
       ]
     },
     {
-      "note": "And a visitor's price or buying price on a seed's product starts tomorrow or later, after the night's seed, so every visitor today meets the seed's prices; on a product a visitor added, any day from today. A price's note on the demo is demo.no_note above (CAT-5).",
+      "note": "And a visitor's price or buying price on a seed's product starts tomorrow or later, so every visitor today meets the seed's prices, and the night's seed, run soon after the shop's midnight, takes it away within about the first hour of its day; on a product a visitor added, any day from today. A price's note on the demo is demo.no_note above (CAT-5).",
       "codes": [
         "demo.prices_from_tomorrow"
       ]

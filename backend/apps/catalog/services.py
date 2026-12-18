@@ -1218,9 +1218,11 @@ def _check_demo_price_day(
 ) -> None:
     # Jack, CAT-5: the seed's prices start from tomorrow. On the demo every visitor is Meneja (OPS-3), with price.change
     # and cost.view on every side: a visitor who set the seed's Pumba at 10 shillings from today would sell it at 10 to
-    # every visitor after them, on Bidhaa and on the demo's laptops, until the morning's seed. From tomorrow it still
-    # shows under the kipimo and on Historia ya bei, so the visitor sees it work, and the seed makes the shop again
-    # before it starts, as a rule's value does (demo.rules_from_tomorrow, SHOP-5). A product a visitor added is theirs:
+    # every visitor after them, on Bidhaa and on the demo's laptops, until the night's seed. From tomorrow it still
+    # shows under the kipimo and on Historia ya bei, so the visitor sees it work, and the night's seed makes the shop
+    # again within about the first hour of the day it starts: it runs at 00:30 in Arusha, and GitHub may start it up to
+    # an hour late (.github/workflows/deploy-demo.yml). For that short while, in the night, it is the price, a risk a
+    # rule's value takes too (demo.rules_from_tomorrow, SHOP-5). A product a visitor added is theirs:
     # any day from today. The seed's products are those with no adder, as _check_seed_product_fixed_on_demo reads them;
     # only a person acting, as the seed acts as the system. Added to `errors`, beside the day's box, so the person sees
     # it with the rest of their mistakes, never alone first.
