@@ -118,6 +118,28 @@ class SideSeenSerializer(serializers.Serializer[Any]):
     name = serializers.CharField()
 
 
+class PriceToComeSerializer(serializers.Serializer[Any]):
+    # A kipimo's price that hasn't started yet (PriceToCome, CAT-5). Money as strings (ADR-0024).
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    retail = serializers.DecimalField(max_digits=14, decimal_places=2)
+    jumla = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="None: no jumla price."
+    )
+    floor = serializers.DecimalField(max_digits=14, decimal_places=2, allow_null=True, help_text="None: no bargaining.")
+
+
+class CostOnADaySerializer(serializers.Serializer[Any]):
+    # A buying price per base unit, from its day (CostOnADay, CAT-5).
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    cost = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Per base unit: 1,100 a kg.")
+
+
+class BuyingSerializer(serializers.Serializer[Any]):
+    # The Bei ya kununua card (Buying, CAT-5), sent only to someone with cost.view.
+    today = CostOnADaySerializer(allow_null=True, help_text="Today's buying price; null while none has started.")
+    coming = CostOnADaySerializer(many=True, help_text="Those still to come, nearest day first.")
+
+
 class UnitTodaySerializer(serializers.Serializer[Any]):
     # One kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
     # (ADR-0024): the size with three decimals, as a quantity is kept, the money whole shillings (CAT-2).
@@ -138,6 +160,7 @@ class UnitTodaySerializer(serializers.Serializer[Any]):
     floor = serializers.DecimalField(
         max_digits=14, decimal_places=2, allow_null=True, help_text="Today's lowest price; none: no bargaining."
     )
+    coming = PriceToComeSerializer(many=True, help_text="Its prices still to come, nearest day first (CAT-5).")
 
 
 class SideRowSerializer(serializers.Serializer[Any]):
@@ -161,7 +184,8 @@ class SideRowSerializer(serializers.Serializer[Any]):
 
 
 class ProductSerializer(serializers.Serializer[Any]):
-    # One product as its own page shows it (ProductInFull, CAT-4). Never a buying price (02 §17).
+    # One product as its own page shows it (ProductInFull, CAT-4). A buying price only in `buying`, null for anyone
+    # without cost.view on every side it is sold on (CAT-5, 02 §17).
     id = serializers.UUIDField()
     version = serializers.IntegerField(help_text="What an edit sends back (02 §1).")
     name = serializers.CharField()
@@ -189,6 +213,15 @@ class ProductSerializer(serializers.Serializer[Any]):
     stopped_reason = serializers.CharField(allow_null=True, help_text="Why it stopped being sold; null while sold.")
     photo = serializers.UUIDField(
         allow_null=True, help_text="The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none."
+    )
+    may_change_prices = serializers.BooleanField(
+        help_text="Whether the person may change its prices: price.change on every side it is sold on (CAT-5)."
+    )
+    buying = BuyingSerializer(
+        allow_null=True, help_text="Its buying price, today's and to come; null without cost.view on every side."
+    )
+    may_set_cost = serializers.BooleanField(
+        help_text="Whether the person may set its buying price: cost.view and price.change on every side (CAT-5)."
     )
 
 

@@ -22,7 +22,9 @@ product_in_full(product, sides, today, by): one product as its own page shows it
 person sees, its tags, and each active kipimo with today's retail, jumla and floor; and for Badilisha (CAT-9), whether
 the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why; and for
 its Sheets (CAT-11), each kipimo's version and the stopped ones apart, its rows on the sides the person sees, each with
-whether they may change it, the sides they may put it on, and whether they may add a kipimo.
+whether they may change it, the sides they may put it on, and whether they may add a kipimo; and for its prices
+(CAT-5), each kipimo's prices still to come, whether the person may change them, and the buying price, today's and
+those to come, only to whoever holds cost.view, with whether they may set one.
 base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
 """
 
@@ -233,6 +235,25 @@ def prices_on(units: Iterable[SellingUnit], day: dt.date) -> dict[uuid.UUID, Pri
     }
 
 
+def prices_to_come(units: Iterable[SellingUnit], day: dt.date) -> dict[uuid.UUID, list[PriceToCome]]:
+    """Each of `units`' prices that start after `day`, a shop's day, by its unit's id, nearest day first, in one query:
+    Monday's raise under the bag (CAT-5). Of two rows for one day to come, the one written last, as it is the one that
+    will count on that day (LATEST_FIRST): a coming price taken back by one more for its day shows the taking back. A
+    unit with none is left out. Read inside the units' shop."""
+    coming = Price.objects.filter(selling_unit_id__in=[unit.pk for unit in units], effective_from__gt=day)
+    # DISTINCT ON keeps the first row of each unit and day, in this order: the row written last on that day, as
+    # LATEST_FIRST picks it once the day comes; the days themselves nearest first, as the page lists them.
+    rows = coming.order_by("selling_unit_id", "effective_from", *LATEST_FIRST[1:]).distinct(
+        "selling_unit_id", "effective_from"
+    )
+    found: dict[uuid.UUID, list[PriceToCome]] = defaultdict(list)
+    for price in rows:
+        found[price.selling_unit_id].append(
+            PriceToCome(effective_from=price.effective_from, retail=price.retail, jumla=price.jumla, floor=price.floor)
+        )
+    return found
+
+
 def product_lines(
     products: Sequence[Product], *, sides: Collection[uuid.UUID] | None, today: dt.date
 ) -> list[ProductLine]:
@@ -337,6 +358,31 @@ class SideSeen:
 
 
 @dataclass(frozen=True)
+class PriceToCome:
+    # A kipimo's price that hasn't started yet, as its page shows it under today's (CAT-5): "Kuanzia 21 Des: TSh
+    # 68,000 · jumla 65,000 · chini 63,000". The row that will count on its day.
+    effective_from: dt.date
+    retail: Decimal
+    jumla: Decimal | None
+    floor: Decimal | None
+
+
+@dataclass(frozen=True)
+class CostOnADay:
+    # A buying price per base unit and the day it starts (CAT-5): "TSh 1,100 kwa kilo".
+    effective_from: dt.date
+    cost: Decimal
+
+
+@dataclass(frozen=True)
+class Buying:
+    # The Bei ya kununua card (CAT-5): today's buying price, None while none has started (unknown, never a guess,
+    # ADR-0011), and those to come, nearest first. Only ever made for someone with cost.view (02 §17).
+    today: CostOnADay | None
+    coming: list[CostOnADay]
+
+
+@dataclass(frozen=True)
 class UnitToday:
     # One kipimo as the product's page shows it (CAT-4): its words, its size in the base unit, whether it is weighed and
     # the counter's first pick, and its prices on the day read, each None while none has started. Its version, which
@@ -352,6 +398,8 @@ class UnitToday:
     retail: Decimal | None
     jumla: Decimal | None
     floor: Decimal | None
+    # CAT-5: its prices still to come, nearest day first; empty for none.
+    coming: list[PriceToCome]
 
 
 @dataclass(frozen=True)
@@ -375,7 +423,7 @@ class SideRow:
 @dataclass(frozen=True)
 class ProductInFull:
     # One product as its own page shows it (CAT-4), and as CAT-9's Badilisha will open it: `version` is what an edit
-    # sends back (02 §1). Never a buying price (02 §17): those are CAT-5's, behind cost.view.
+    # sends back (02 §1). A buying price only in `buying`, and only to whoever holds cost.view (CAT-5, 02 §17).
     id: uuid.UUID
     version: int
     name: str
@@ -407,6 +455,13 @@ class ProductInFull:
     stopped_reason: str | None
     # CAT-8: the photo it shows, by its id, opened through the product's own route; None for none.
     photo: uuid.UUID | None
+    # CAT-5: whether Badilisha bei shows: price.change on every side it is sold on, as change_prices asks.
+    may_change_prices: bool
+    # CAT-5: the Bei ya kununua card, only for someone with cost.view on every side it is sold on, as buying_price
+    # asks; None for anyone else, so the amount is in nothing they are sent (02 §17), not merely hidden by the screen.
+    buying: Buying | None
+    # CAT-5: whether the card's Badilisha shows: cost.view and price.change on every side, as set_cost asks.
+    may_set_cost: bool
 
 
 def base_unit_fixed(product: Product) -> bool:
@@ -450,10 +505,20 @@ def product_in_full(
     on_a_side = {row.side_id for row in rows}
     all_units = list(SellingUnit.objects.filter(product_id=product.pk).order_by("-is_default", "id"))
     prices = prices_on(all_units, today)
-    units = [_unit_today(unit, prices.get(unit.pk)) for unit in all_units if unit.status == SellingUnitStatus.ACTIVE]
-    stopped_units = [
-        _unit_today(unit, prices.get(unit.pk)) for unit in all_units if unit.status == SellingUnitStatus.ARCHIVED
+    coming = prices_to_come(all_units, today)
+    units = [
+        _unit_today(unit, prices.get(unit.pk), coming.get(unit.pk, []))
+        for unit in all_units
+        if unit.status == SellingUnitStatus.ACTIVE
     ]
+    stopped_units = [
+        _unit_today(unit, prices.get(unit.pk), coming.get(unit.pk, []))
+        for unit in all_units
+        if unit.status == SellingUnitStatus.ARCHIVED
+    ]
+    # The buying price through the one rule buying_price asks, handed the keys read above, so the page still reads
+    # them once; and read only once the answer is yes, so nobody else's visit ever holds the amount.
+    sees_cost = may_on_every_side(by, product, keys=(Permission.COST_VIEW,), held=held)
     stop = _last_stop(product) if product.status == ProductStatus.ARCHIVED else None
     return ProductInFull(
         id=product.pk,
@@ -498,6 +563,25 @@ def product_in_full(
         stopped_at=None if stop is None else stop.created_at,
         stopped_reason=None if stop is None else stop.reason,
         photo=product.photo_id,
+        may_change_prices=may_on_every_side(by, product, keys=(Permission.PRICE_CHANGE,), held=held),
+        buying=_buying(product, today) if sees_cost else None,
+        may_set_cost=sees_cost
+        and may_on_every_side(by, product, keys=(Permission.COST_VIEW, Permission.PRICE_CHANGE), held=held),
+    )
+
+
+def _buying(product: Product, today: dt.date) -> Buying:
+    # The Bei ya kununua card's rows, by buying_price's own order (LATEST_FIRST), for a caller who has asked cost.view
+    # already: today's, the latest that has started, and those to come, the row written last on each day, nearest
+    # first, as a kipimo's coming prices are read.
+    rows = ProductCost.objects.filter(product_id=product.pk)
+    started = rows.filter(effective_from__lte=today).order_by(*LATEST_FIRST).first()
+    coming = (
+        rows.filter(effective_from__gt=today).order_by("effective_from", *LATEST_FIRST[1:]).distinct("effective_from")
+    )
+    return Buying(
+        today=None if started is None else CostOnADay(effective_from=started.effective_from, cost=started.cost),
+        coming=[CostOnADay(effective_from=row.effective_from, cost=row.cost) for row in coming],
     )
 
 
@@ -514,7 +598,7 @@ def _last_stop(product: Product) -> AuditEvent | None:
     )
 
 
-def _unit_today(unit: SellingUnit, price: Price | None) -> UnitToday:
+def _unit_today(unit: SellingUnit, price: Price | None, coming: list[PriceToCome]) -> UnitToday:
     return UnitToday(
         id=unit.pk,
         version=unit.version,
@@ -527,4 +611,5 @@ def _unit_today(unit: SellingUnit, price: Price | None) -> UnitToday:
         retail=None if price is None else price.retail,
         jumla=None if price is None else price.jumla,
         floor=None if price is None else price.floor,
+        coming=coming,
     )

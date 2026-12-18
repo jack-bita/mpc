@@ -1892,6 +1892,12 @@ export interface components {
             setting: components["schemas"]["SettingRecord"][];
             setting_keys: components["schemas"]["SettingKeyRecord"][];
         };
+        Buying: {
+            /** @description Today's buying price; null while none has started. */
+            today: components["schemas"]["CostOnADay"] | null;
+            /** @description Those still to come, nearest day first. */
+            coming: components["schemas"]["CostOnADay"][];
+        };
         CarriedEnvelopeRequest: {
             /**
              * Format: uuid
@@ -2067,6 +2073,18 @@ export interface components {
             at: string;
             /** @description Who crossed it out, or none while it counts. */
             voided: components["schemas"]["VoidedCorrection"] | null;
+        };
+        CostOnADay: {
+            /**
+             * Format: date
+             * @description The shop's day it starts on.
+             */
+            effective_from: string;
+            /**
+             * Format: decimal
+             * @description Per base unit: 1,100 a kg.
+             */
+            cost: string;
         };
         DayDecision: {
             status: components["schemas"]["DayDecisionStatusEnum"];
@@ -3175,6 +3193,25 @@ export interface components {
             staff: string;
             pin: string;
         };
+        PriceToCome: {
+            /**
+             * Format: date
+             * @description The shop's day it starts on.
+             */
+            effective_from: string;
+            /** Format: decimal */
+            retail: string;
+            /**
+             * Format: decimal
+             * @description None: no jumla price.
+             */
+            jumla: string | null;
+            /**
+             * Format: decimal
+             * @description None: no bargaining.
+             */
+            floor: string | null;
+        };
         Product: {
             /** Format: uuid */
             id: string;
@@ -3220,6 +3257,12 @@ export interface components {
              * @description The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none.
              */
             photo: string | null;
+            /** @description Whether the person may change its prices: price.change on every side it is sold on (CAT-5). */
+            may_change_prices: boolean;
+            /** @description Its buying price, today's and to come; null without cost.view on every side. */
+            buying: components["schemas"]["Buying"] | null;
+            /** @description Whether the person may set its buying price: cost.view and price.change on every side (CAT-5). */
+            may_set_cost: boolean;
         };
         ProductLine: {
             /** Format: uuid */
@@ -3863,6 +3906,8 @@ export interface components {
              * @description Today's lowest price; none: no bargaining.
              */
             floor: string | null;
+            /** @description Its prices still to come, nearest day first (CAT-5). */
+            coming: components["schemas"]["PriceToCome"][];
         };
         VersionRequest: {
             /** @description The version the Sheet opened on (02 §1). */

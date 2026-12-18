@@ -414,6 +414,10 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
         "stopped_reason": None,
         # CAT-8: no photo yet.
         "photo": None,
+        # CAT-5: the owner may change its prices and its buying price, and sees the card, with no buying price yet.
+        "may_change_prices": True,
+        "buying": {"today": None, "coming": []},
+        "may_set_cost": True,
     }
     assert [side["name"] for side in found["sides"]] == ["Vyakula"]
     assert found["tags"] == [{"id": str(ngombe.pk), "group": "animal", "name": "Ng'ombe"}]
@@ -436,6 +440,7 @@ def test_a_products_page_holds_what_the_page_shows(stock: Shop, baba: StaffMembe
         "retail",
         "jumla",
         "floor",
+        "coming",
     }
 
 
@@ -597,12 +602,16 @@ def test_a_page_shows_active_kipimo_and_todays_prices_only(stock: Shop, side_a: 
     assert page(client_for(baba), "Pumba ya ngano", shop=stock).json()["units"][0]["retail"] is None
 
 
-def test_a_page_never_holds_a_buying_price(stock: Shop, baba: StaffMember) -> None:
-    # The owner holds cost.view, and still the page carries no buying price: it is CAT-5's, behind its own key.
+def test_a_page_holds_a_buying_price_only_in_buying(stock: Shop, baba: StaffMember) -> None:
+    # CAT-4 sent no buying price at all; CAT-5's Bei ya kununua card shows it to the owner, who holds cost.view, and
+    # only in `buying`: never beside a kipimo's prices, where a screen showing them to everyone could show it too. Who
+    # gets none at all is test_price_routes.py's.
     with shop_context(stock):
         pumba = Product.objects.get(name=PUMBA)
         set_cost(pumba, cost_id=uuid.uuid7(), cost=Decimal("1137"), effective_from=shop_today(stock), by=None)
-    assert "1137" not in page(client_for(baba), PUMBA, shop=stock).content.decode()
+    found = page(client_for(baba), PUMBA, shop=stock).json()
+    assert found["buying"]["today"]["cost"] == "1137.00"
+    assert "1137" not in str({key: value for key, value in found.items() if key != "buying"})
 
 
 def test_a_suspended_person_finds_no_page(stock: Shop, asha: StaffMember) -> None:

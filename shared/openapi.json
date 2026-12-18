@@ -5577,6 +5577,31 @@
                     "staff"
                 ]
             },
+            "Buying": {
+                "type": "object",
+                "properties": {
+                    "today": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CostOnADay"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Today's buying price; null while none has started."
+                    },
+                    "coming": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CostOnADay"
+                        },
+                        "description": "Those still to come, nearest day first."
+                    }
+                },
+                "required": [
+                    "coming",
+                    "today"
+                ]
+            },
             "CarriedEnvelopeRequest": {
                 "type": "object",
                 "properties": {
@@ -6015,6 +6040,26 @@
                     "id",
                     "reason",
                     "voided"
+                ]
+            },
+            "CostOnADay": {
+                "type": "object",
+                "properties": {
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day it starts on."
+                    },
+                    "cost": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "description": "Per base unit: 1,100 a kg."
+                    }
+                },
+                "required": [
+                    "cost",
+                    "effective_from"
                 ]
             },
             "DayDecision": {
@@ -8975,6 +9020,41 @@
                     "staff"
                 ]
             },
+            "PriceToCome": {
+                "type": "object",
+                "properties": {
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day it starts on."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$"
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "None: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "None: no bargaining."
+                    }
+                },
+                "required": [
+                    "effective_from",
+                    "floor",
+                    "jumla",
+                    "retail"
+                ]
+            },
             "Product": {
                 "type": "object",
                 "properties": {
@@ -9081,14 +9161,34 @@
                         "format": "uuid",
                         "nullable": true,
                         "description": "The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none."
+                    },
+                    "may_change_prices": {
+                        "type": "boolean",
+                        "description": "Whether the person may change its prices: price.change on every side it is sold on (CAT-5)."
+                    },
+                    "buying": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Buying"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Its buying price, today's and to come; null without cost.view on every side."
+                    },
+                    "may_set_cost": {
+                        "type": "boolean",
+                        "description": "Whether the person may set its buying price: cost.view and price.change on every side (CAT-5)."
                     }
                 },
                 "required": [
                     "base_unit",
                     "base_unit_fixed",
+                    "buying",
                     "id",
                     "may_add_unit",
                     "may_change",
+                    "may_change_prices",
+                    "may_set_cost",
                     "name",
                     "other_names",
                     "photo",
@@ -10993,9 +11093,17 @@
                         "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
                         "nullable": true,
                         "description": "Today's lowest price; none: no bargaining."
+                    },
+                    "coming": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PriceToCome"
+                        },
+                        "description": "Its prices still to come, nearest day first (CAT-5)."
                     }
                 },
                 "required": [
+                    "coming",
                     "factor",
                     "floor",
                     "id",
