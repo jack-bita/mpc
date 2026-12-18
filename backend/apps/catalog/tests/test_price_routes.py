@@ -1,7 +1,9 @@
 """apps/catalog/tests/test_price_routes.py — a product's prices through its page and its routes (CAT-5, 03 §5.10).
 
-    GET  /api/v1/catalog/products/{id}/    the page: each kipimo's coming prices, who may change them, and the buying
-                                           price, only to someone with cost.view
+    GET  /api/v1/catalog/products/{id}/          the page: each kipimo's coming prices, who may change them, and the
+                                                 buying price, only to someone with cost.view
+    POST /api/v1/catalog/products/{id}/prices/   Badilisha bei: new prices for its vipimo from one day, all or none
+    POST /api/v1/catalog/products/{id}/cost/     Bei ya kununua: its buying price from a day
 
 The supplier raises pumba: the bag at 68,000 from Monday. The page shows today's 65,000 and, under it, Monday's. Its
 buying price, 1,100 a kilo, and 1,180 from Monday, shows only to whoever holds cost.view on every side it is sold on:
@@ -27,7 +29,7 @@ from typing import Any
 import pytest
 from rest_framework.test import APIClient
 
-from apps.catalog.models import Product, SellingUnit
+from apps.catalog.models import Price, Product, ProductCost, SellingUnit
 from apps.catalog.services import StartingSide, add_product, add_selling_unit, set_cost, set_price
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import shop_context
@@ -225,3 +227,185 @@ def test_a_page_says_who_may_set_the_buying_price(
     with shop_context(stock):
         grant_permission(writer, Permission.COST_VIEW, side=foods, by=None)
     assert page(client_for(writer), PUMBA, shop=stock)["may_set_cost"] is True
+
+
+# --- Badilisha bei and Bei ya kununua through the route (CAT-5)
+#
+#     POST /api/v1/catalog/products/{id}/prices/   the Sheet's day, note, and each kipimo's new prices, all or none
+#     POST /api/v1/catalog/products/{id}/cost/     the buying price per base unit from a day
+#
+# Each answers with the product's page, so the screen shows the change at once. A send whose answer was lost, sent
+# again, answers the page again and saves nothing more (ADR-0007): the prices' first price_id, or the buying price's
+# id, names the send.
+
+
+def _prices_sent(shop: Shop, day: dt.date, *rows: tuple[str, str, str | None, str | None], note: str = "") -> Any:
+    # Badilisha bei's send: each row a kipimo of Pumba by its name, with its retail, jumla and floor, and new ids.
+    units = _units(PUMBA, shop)
+    return {
+        "effective_from": day.isoformat(),
+        "note": note,
+        "prices": [
+            {
+                "unit": str(units[name].pk),
+                "price_id": str(uuid.uuid7()),
+                "retail": retail,
+                "jumla": jumla,
+                "floor": floor,
+            }
+            for name, retail, jumla, floor in rows
+        ],
+    }
+
+
+def _prices_route(name: str, shop: Shop) -> str:
+    return f"{PRODUCTS}{_id(name, shop)}/prices/"
+
+
+def _cost_route(name: str, shop: Shop) -> str:
+    return f"{PRODUCTS}{_id(name, shop)}/cost/"
+
+
+def _cost_sent(day: dt.date, cost: str = "1180") -> Any:
+    return {"id": str(uuid.uuid7()), "cost": cost, "effective_from": day.isoformat()}
+
+
+def _price_rows(shop: Shop) -> int:
+    with shop_context(shop):
+        return Price.objects.count()
+
+
+def _cost_rows(shop: Shop) -> int:
+    with shop_context(shop):
+        return ProductCost.objects.count()
+
+
+def test_badilisha_bei_sets_the_bag_and_the_kilo_from_monday(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    # One send, two prices from Monday, answered with the page: today's prices stay, Monday's show under each.
+    monday = today + dt.timedelta(days=3)
+    sent = _prices_sent(stock, monday, ("Mfuko 50 kg", "68000", "65000", "63000"), ("Kilo", "1450", None, None))
+    answer = client_for(baba).post(_prices_route(PUMBA, stock), sent, format="json")
+
+    assert answer.status_code == 200, answer.json()
+    units = {unit["name"]: unit for unit in answer.json()["units"]}
+    assert (units["Mfuko 50 kg"]["retail"], units["Kilo"]["retail"]) == ("65000.00", "1400.00")
+    assert [row["retail"] for row in units["Mfuko 50 kg"]["coming"]] == ["68000.00"]
+    assert [row["retail"] for row in units["Kilo"]["coming"]] == ["1450.00"]
+
+
+def test_the_same_prices_sent_twice_make_one_set(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    # The answer was lost on a slow line, and the phone sends the same Sheet again: two prices, not four.
+    sent = _prices_sent(stock, today, ("Mfuko 50 kg", "66000", None, None), ("Kilo", "1450", None, None))
+    first = client_for(baba).post(_prices_route(PUMBA, stock), sent, format="json")
+    again = client_for(baba).post(_prices_route(PUMBA, stock), sent, format="json")
+
+    assert (first.status_code, again.status_code) == (200, 200)
+    assert first.json() == again.json()
+    assert _price_rows(stock) == 3 + 2
+
+
+def test_a_price_mistake_comes_beside_its_box(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    # The service's codes, each beside its box, the kipimo's by its place in the list; the day's beside the day's.
+    client = client_for(baba)
+    floor_high = _prices_sent(stock, today, ("Mfuko 50 kg", "68000", None, None), ("Kilo", "1450", None, "1500"))
+    yesterday = _prices_sent(stock, today - dt.timedelta(days=1), ("Kilo", "1450", None, None))
+
+    assert client.post(_prices_route(PUMBA, stock), floor_high, format="json").json()["fields"] == {
+        "prices.1.floor": ["price.floor_above_retail"]
+    }
+    assert client.post(_prices_route(PUMBA, stock), yesterday, format="json").json()["fields"] == {
+        "effective_from": ["price.date_past"]
+    }
+    assert _price_rows(stock) == 3
+
+
+def test_an_order_writer_on_foods_prices_only_a_foods_product(stock: Shop, writer: StaffMember, today: dt.date) -> None:
+    # price.change on every side the product is sold on: Pumba, Vyakula's alone, yes; the lick, Dawa's too, no.
+    client = client_for(writer)
+    pumba = _prices_sent(stock, today, ("Kilo", "1450", None, None))
+    lick_unit = _units(LICK, stock)["Kipande"]
+    lick = {
+        "effective_from": today.isoformat(),
+        "note": "",
+        "prices": [{"unit": str(lick_unit.pk), "price_id": str(uuid.uuid7()), "retail": "5500"}],
+    }
+    assert client.post(_prices_route(PUMBA, stock), pumba, format="json").status_code == 200
+    assert client.post(_prices_route(LICK, stock), lick, format="json").status_code == 403
+    assert _price_rows(stock) == 4
+
+
+def test_a_seller_changes_no_price(stock: Shop, asha: StaffMember, today: dt.date) -> None:
+    # A seller holds price.change nowhere: refused before the send is read, and nothing saved.
+    sent = _prices_sent(stock, today, ("Kilo", "1", None, None))
+    assert client_for(asha).post(_prices_route(PUMBA, stock), sent, format="json").status_code == 403
+    assert _price_rows(stock) == 3
+
+
+def test_bei_ya_kununua_sets_the_buying_price_from_monday(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    monday = today + dt.timedelta(days=3)
+    answer = client_for(baba).post(_cost_route(PUMBA, stock), _cost_sent(monday), format="json")
+
+    assert answer.status_code == 200, answer.json()
+    assert answer.json()["buying"] == {
+        "today": {"effective_from": today.isoformat(), "cost": "1100.00"},
+        "coming": [{"effective_from": monday.isoformat(), "cost": "1180.00"}],
+    }
+
+
+def test_the_same_buying_price_sent_twice_makes_one(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    sent = _cost_sent(today)
+    first = client_for(baba).post(_cost_route(PUMBA, stock), sent, format="json")
+    again = client_for(baba).post(_cost_route(PUMBA, stock), sent, format="json")
+
+    assert (first.status_code, again.status_code) == (200, 200)
+    assert first.json() == again.json()
+    assert _cost_rows(stock) == 2
+
+
+def test_a_buying_price_mistake_comes_beside_its_box(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    client = client_for(baba)
+    assert client.post(_cost_route(PUMBA, stock), _cost_sent(today, "1100.50"), format="json").json()["fields"] == {
+        "cost": ["product_cost.amount_invalid"]
+    }
+    assert client.post(_cost_route(PUMBA, stock), _cost_sent(today - dt.timedelta(days=1)), format="json").json()[
+        "fields"
+    ] == {"effective_from": ["product_cost.date_past"]}
+
+
+def test_a_buying_price_id_taken_is_said_beside_the_id(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    # The id of another product's buying price: not a repeat of this send, so said as the id taken, nothing saved.
+    client = client_for(baba)
+    sent = _cost_sent(today)
+    assert client.post(_cost_route(PUMBA, stock), sent, format="json").status_code == 200
+    refused = client.post(_cost_route(LICK, stock), sent, format="json")
+    assert (refused.status_code, refused.json()["fields"]) == (400, {"id": ["id.taken"]})
+    assert _cost_rows(stock) == 2
+
+
+def test_only_both_keys_set_a_buying_price(
+    stock: Shop, foods: Side, writer: StaffMember, asha: StaffMember, today: dt.date
+) -> None:
+    # The writer holds price.change and no cost.view: refused, as typing what one can't see is not enough. A seller
+    # holds neither. Nothing saved, and no amount in either refusal.
+    for staff in (writer, asha):
+        refused = client_for(staff).post(_cost_route(PUMBA, stock), _cost_sent(today), format="json")
+        assert refused.status_code == 403
+        assert "1100" not in refused.content.decode()
+    assert _cost_rows(stock) == 1
+    with shop_context(stock):
+        grant_permission(writer, Permission.COST_VIEW, side=foods, by=None)
+    assert client_for(writer).post(_cost_route(PUMBA, stock), _cost_sent(today), format="json").status_code == 200
+
+
+def test_a_product_on_a_side_not_seen_takes_no_price(
+    stock: Shop, side_a: Side, today: dt.date, give_role: GiveRole
+) -> None:
+    # Someone who sees Dawa alone doesn't see Pumba, Vyakula's: "not found", as if it were not there (03 §5.4).
+    with shop_context(stock):
+        user = User.objects.create_user(full_name="Juma Mfano")
+        juma = add_staff(shop=stock, user=user, display_name="Juma", by=None)
+    give_role(juma, RoleTemplate.MANAGER, side_a)
+    client = client_for(juma)
+    sent = _prices_sent(stock, today, ("Kilo", "1450", None, None))
+    assert client.post(_prices_route(PUMBA, stock), sent, format="json").status_code == 404
+    assert client.post(_cost_route(PUMBA, stock), _cost_sent(today), format="json").status_code == 404

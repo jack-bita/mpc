@@ -393,6 +393,50 @@ class RemoveProductPhotoSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=500, allow_blank=True)
 
 
+class NewPriceSerializer(serializers.Serializer[Any]):
+    # One kipimo's row of Badilisha bei (NewPrice, CAT-5). Money as strings with two decimals at most (ADR-0024), which
+    # the service then holds to whole shillings (price.retail_invalid). The kipimo by its id alone: whether it is this
+    # product's, and sent once, is the service's to say beside the row (price.unit_unknown, price.unit_twice).
+    unit = serializers.UUIDField(help_text="Which kipimo of the product.")
+    price_id = serializers.UUIDField(help_text="Its new price's id, made by the app (ADR-0007).")
+    retail = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Its retail price from the day.")
+    jumla = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Its jumla price from the day; none: no jumla price.",
+    )
+    floor = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Its lowest price from the day; none: no bargaining.",
+    )
+
+
+class ChangedPricesSerializer(serializers.Serializer[Any]):
+    # What Badilisha bei sends (CAT-5): one day, one note, and the vipimo whose prices changed. An empty list is let
+    # through, so the service says it in its own words (price.none_sent). The note's 200 characters, as a price row
+    # keeps.
+    effective_from = serializers.DateField(help_text="The shop's day the prices start on: today or a day to come.")
+    note = serializers.CharField(
+        max_length=200, allow_blank=True, required=False, default="", help_text="Why: Bei mpya ya msambazaji."
+    )
+    prices = serializers.ListField(child=NewPriceSerializer(), allow_empty=True)
+
+
+class NewCostSerializer(serializers.Serializer[Any]):
+    # What Bei ya kununua's Sheet sends (CAT-5): the buying price per base unit from a day, with its new id under `id`,
+    # as every row the app makes names it (ADR-0007).
+    id = serializers.UUIDField(help_text="The buying price's new id, made by the app (ADR-0007).")
+    cost = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Per base unit: 1,180 a kg.")
+    effective_from = serializers.DateField(help_text="The shop's day it starts on: today or a day to come.")
+
+
 class ProductReasonSerializer(serializers.Serializer[Any]):
     # What Acha kuuza and Rudisha send (CAT-9): the version the page was read at (02 §1), a stale one refused 409, and
     # why (T3), kept in the action's audit line. A blank reason is let through, so the service refuses it with its own
