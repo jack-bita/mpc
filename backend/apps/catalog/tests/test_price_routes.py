@@ -226,7 +226,8 @@ def test_a_page_holds_the_buying_price_only_with_cost_view(
     for staff in (writer, asha):
         answer = client_for(staff).get(f"{PRODUCTS}{pumba.pk}/")
         assert answer.json()["buying"] is None
-        assert "1100" not in answer.content.decode() and "1180" not in answer.content.decode()
+        # As the API writes money, with its two places: a bare "1100" can turn up inside a random id's hex by chance.
+        assert "1100.00" not in answer.content.decode() and "1180.00" not in answer.content.decode()
 
 
 def test_a_page_with_no_buying_price_says_so(stock: Shop, baba: StaffMember) -> None:
@@ -469,7 +470,7 @@ def test_only_both_keys_set_a_buying_price(
     for staff in (writer, asha):
         refused = client_for(staff).post(_cost_route(PUMBA, stock), _cost_sent(today), format="json")
         assert refused.status_code == 403
-        assert "1100" not in refused.content.decode()
+        assert "1100.00" not in refused.content.decode()
     assert _cost_rows(stock) == 1
     with shop_context(stock):
         grant_permission(writer, Permission.COST_VIEW, side=foods, by=None)
@@ -525,7 +526,7 @@ def test_price_history_lists_every_price_newest_day_first(
         (today.isoformat(), "Mfuko 50 kg", "65000.00", "62000.00", "60000.00", "", None),
     ]
     assert answer.json()["next"] is None
-    assert "1100" not in answer.content.decode()
+    assert "1100.00" not in answer.content.decode()
 
 
 def test_price_history_comes_fifty_at_a_time(stock: Shop, baba: StaffMember, today: dt.date) -> None:
@@ -558,7 +559,7 @@ def test_cost_history_only_with_cost_view(
     for staff in (writer, asha):
         refused = _history(client_for(staff), PUMBA, stock, "cost-history")
         assert refused.status_code == 403
-        assert "1100" not in refused.content.decode() and "1150" not in refused.content.decode()
+        assert "1100.00" not in refused.content.decode() and "1150.00" not in refused.content.decode()
 
 
 def test_cost_history_needs_cost_view_on_every_side(stock: Shop, foods: Side, writer: StaffMember) -> None:
