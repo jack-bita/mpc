@@ -229,7 +229,10 @@ def _prices_in_force_or_later(shop: Shop, today: date) -> list[uuid.UUID]:
     # One row per kipimo and day: the one written last, as a same-day fix is one more row for the day (02 §6). DISTINCT
     # ON keeps the first row of each group in this order, so the newest is first; the tie-break is price_on's
     # (LATEST_FIRST). Oldest day first within each kipimo, for the loop below. One query, however many products: the
-    # prices' own index (catalog_price_lookup: shop, kipimo, day) holds them nearly in this order.
+    # prices' own index (catalog_price_lookup: shop, kipimo, day) holds them nearly in this order. It reads every price
+    # the shop ever had, and a pull page that names one price reads them all too, before the page's ids narrow them
+    # (pull.py's _records_now), as setting_rows does for the rules: cheap for a shop's few thousand rows. If an import
+    # writes many thousands (DATA-4), narrow this read to the kipimo asked for first.
     newest_each_day = (
         Price.objects.filter(shop=shop)
         .order_by("selling_unit_id", "effective_from", "-created_at", "-id")
