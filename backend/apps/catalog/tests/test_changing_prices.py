@@ -236,6 +236,17 @@ def test_the_day_and_the_note_are_the_sheets_and_said_once(
     assert _price_count(shop_a) == 2
 
 
+def test_the_day_is_said_even_when_no_kipimo_gets_that_far(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
+    # CAT-5's review: the day was said by set_price, so a send whose every kipimo was refused before it (one not this
+    # product's) never said its day gone by, and a second Hifadhi met it. Now the day is said with the rest at once.
+    product, _, _ = _pumba(shop_a, side_a)
+    _, lick_bag, _ = _pumba(shop_a, side_a, name=LICK)
+    yesterday = shop_today(shop_a) - dt.timedelta(days=1)
+    with pytest.raises(ValidationError) as refused:
+        _change(product, [_new(lick_bag, "9000")], manager, day=yesterday)
+    assert _fields(refused) == {"effective_from": ["price.date_past"], "prices.0.unit": ["price.unit_unknown"]}
+
+
 def test_a_stopped_kipimo_takes_no_price(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
     # The Sheet never offers a stopped kipimo; one sent anyway is refused as a whole, under its place.
     product, bag, kilo = _pumba(shop_a, side_a)

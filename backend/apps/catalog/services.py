@@ -384,6 +384,9 @@ def change_prices(
         # saw on this page. Stopped ones too, so set_price says selling_unit.archived for one, not "unknown".
         units = {unit.pk: unit for unit in SellingUnit.objects.filter(product_id=fresh.pk)}
         errors: dict[str, list[ValidationError]] = {}
+        # The Sheet's day and note first, once: each set_price below asks them again, and finds what is already said
+        # here (setdefault), but a send whose every kipimo is refused before set_price would say none of them.
+        _check_price_day_and_note(fresh, by, effective_from=effective_from, note=note, errors=errors)
         saved: list[Price] = []
         seen: set[uuid.UUID] = set()
         for place, new in enumerate(prices):
@@ -1020,20 +1023,7 @@ def set_price(
         # The service's own rule, then the row's, so a person who made several mistakes sees them all at once, each
         # beside its box (ADR-0040), as set_setting does.
         errors: dict[str, list[ValidationError]] = {}
-        # Never before the shop's today: a row for a day gone by would say the bag cost what it never cost that day.
-        # The sales of that day kept their own price anyway (T4). Today is still open: a mistake made this morning is
-        # fixed with one more row for today, which wins (03 §9). The shop's today, not the server's, which runs in UTC.
-        today = shop_today(product.shop)
-        if effective_from < today:
-            errors["effective_from"] = [
-                ValidationError("A new price can't start before today.", code="price.date_past")
-            ]
-        else:
-            _check_demo_price_day(product, by, effective_from=effective_from, today=today, errors=errors)
-        # On the demo a person's note isn't kept (CAT-5), as a setting's isn't: Historia ya bei shows it to every
-        # visitor, signed by the shared Meneja.
-        if settings.DEMO_SEED and by is not None and note.strip():
-            errors["note"] = [ValidationError("On the demo, a note isn't kept.", code="demo.no_note")]
+        _check_price_day_and_note(product, by, effective_from=effective_from, note=note, errors=errors)
         try:
             # Price.clean() holds the amounts' own checks, which a plain save skips: only full_clean asks them.
             row.full_clean()
@@ -1206,6 +1196,31 @@ def _check_seed_product_fixed_on_demo(product: Product, by: StaffMember | None) 
     # (CAT-11): the five services that change them ask it too.
     if settings.DEMO_SEED and by is not None and product.created_by_id is None:
         raise ValidationError("On the demo, the products the seed made stay as they are.", code="demo.products_fixed")
+
+
+def _check_price_day_and_note(
+    product: Product,
+    by: StaffMember | None,
+    *,
+    effective_from: dt.date,
+    note: str,
+    errors: dict[str, list[ValidationError]],
+) -> None:
+    """A new price's day and note, the same for every kipimo: asked by set_price, and by change_prices once before its
+    vipimo, so a day gone by is said even when no kipimo gets as far as set_price (CAT-5's review). Added to
+    `errors`, beside their boxes."""
+    # Never before the shop's today: a row for a day gone by would say the bag cost what it never cost that day. The
+    # sales of that day kept their own price anyway (T4). Today is still open: a mistake made this morning is fixed
+    # with one more row for today, which wins (03 §9). The shop's today, not the server's, which runs in UTC.
+    today = shop_today(product.shop)
+    if effective_from < today:
+        errors["effective_from"] = [ValidationError("A new price can't start before today.", code="price.date_past")]
+    else:
+        _check_demo_price_day(product, by, effective_from=effective_from, today=today, errors=errors)
+    # On the demo a person's note isn't kept (CAT-5), as a setting's isn't: Historia ya bei shows it to every visitor,
+    # signed by the shared Meneja.
+    if settings.DEMO_SEED and by is not None and note.strip():
+        errors["note"] = [ValidationError("On the demo, a note isn't kept.", code="demo.no_note")]
 
 
 def _check_demo_price_day(
