@@ -4,7 +4,8 @@
 # signature; the field's choices change only in Django, not in PostgreSQL. The rule holds every row already kept, so
 # adding it reads the table once and changes nothing. Undone, the rule goes back to three kinds, which fails while a
 # product's photo is kept, as it should: undoing this must never lose one. Who may open one is no table's rule but
-# ATTACHMENT_KINDS' (apps/control/models.py): only through its product's own route.
+# ATTACHMENT_KINDS' (apps/control/models.py): only through its product's own route. Django names people's and shops'
+# latest migrations by itself, as an attachment links to its shop and to who added it.
 
 from django.db import migrations, models
 

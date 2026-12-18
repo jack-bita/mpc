@@ -21,10 +21,10 @@
 //
 // It names the photo it replaces, the one that was on the screen as it was picked, or none: another one shows by now,
 // which nobody here saw, and the server refuses (409 version_conflict), as a replaced photo's file is gone for good
-// (Jack, PPL-9's review: A). Then, and at the page's own codes that say the same (a worker who left, `changedMeanwhile`),
-// the sheet closes, the card says it, and the page is read again, so the card shows the photo there now. Every other
-// refusal shows above the sheet's buttons, the photo still there to try again: who may, the demo's, the file's own
-// (attachment.*), the id's.
+// (Jack, PPL-9's review: A). Then, and at the page's own codes that say the same (a worker who left,
+// `changedMeanwhile`), the sheet closes, the card says it, and the page is read again, so the card shows the photo
+// there now. Every other refusal shows above the sheet's buttons, the photo still there to try again: who may, the
+// demo's, the file's own (attachment.*), the id's.
 //
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";

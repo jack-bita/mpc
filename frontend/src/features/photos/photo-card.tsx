@@ -10,8 +10,8 @@
 // product's to whoever may change it, while it is sold (CAT-8). The server asks who may all the same.
 //
 // Each button opens a file box of the browser's own, hidden behind it, as a file box can't wear the shop's look. The
-// camera's says `capture`, which asks a phone for its camera app, the back one, with its focus and its flash; a laptop's
-// browser has none to hand over to, and opens the file picker instead.
+// camera's says `capture`, which asks a phone for its camera app, the back one, with its focus and its flash; a
+// laptop's browser has none to hand over to, and opens the file picker instead.
 //
 // On the demo (Jack, PPL-9 and CAT-8) both buttons stay on, so a visitor may try them: the sheet shows the photo, and
 // saves nothing (photo-sheet.tsx). The page asks the server whether this is the demo and hands the answer down.
@@ -49,8 +49,8 @@ export type PageLine = {
   ref: RefObject<HTMLDivElement | null>;
 };
 
-/** The sheet open: a photo the phone handed over, by the way it came; or the removal of one. Each with the photo that was
- * on the screen as it opened, the one it replaces or takes off, whatever the page reads while the sheet is open. */
+/** The sheet open: a photo the phone handed over, by the way it came; or the removal of one. Each with the photo that
+ * was on the screen as it opened, the one it replaces or takes off, whatever the page reads while the sheet is open. */
 type Opened =
   | { by: Way; file: File; insteadOf: string | null }
   | { by: "remove"; photo: string };

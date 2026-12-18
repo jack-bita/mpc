@@ -14,7 +14,8 @@ export type PhotoOf<T> = {
   name: string;
   /** The photo shown now, by its id; none, null. */
   photo: string | null;
-  /** Where an <img> opens a photo, by its id: through the route that asks who may (photo-address.ts). */
+  /** Where an <img> opens a photo, by its id: through the route that asks who may (a worker's, photo-address.ts; a
+   * product's, its own route, productPhotoAddress in products.ts). */
   address: (photo: string) => string;
   /** Hifadhi: the photo's bytes, its id made on the phone, and the photo it replaces, as it was on the screen. */
   save: (photo: Blob, id: string, insteadOf: string | null) => Promise<T>;

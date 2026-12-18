@@ -118,8 +118,9 @@ export async function shrinkFrame(
 
 /**
  * A photo already taken, as a phone's camera app or its gallery hands it over (PPL-9): read, stood upright, and
- * shrunk as a live frame is, a face's size unless `limits` says (a product's, CAT-8). Throws when this browser can't read it: no picture at all, or a kind it doesn't know,
- * as some don't an iPhone's HEIC. The caller says so, and sends nothing.
+ * shrunk as a live frame is, a face's size unless `limits` says (a product's, CAT-8). Throws when this browser can't
+ * read it: no picture at all, or a kind it doesn't know, as some don't an iPhone's HEIC. The caller says so, and sends
+ * nothing.
  */
 export async function shrinkFile(
   file: Blob,

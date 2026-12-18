@@ -10,9 +10,9 @@
 // on Zawadi's page, Kuingia (PPL-12): on the demo, Weka PIN and Nenosiri la muda are both off, with the one line saying
 // why, as every visitor shares the seed's logins (Jack, PPL-12: A); a PIN or a password itself is checked by hand on
 // the laptop's own stack, as the demo can show neither. And Picha (PPL-9): a photo like a phone's own, big and lying on
-// its side, comes out small and upright in the sheet, holding none of the phone's hidden data, which only a real browser
-// can show (photos/photo-sheet.tsx, shrink-photo.ts); Hifadhi is off, as the demo keeps no photo (Jack, PPL-9), so a photo saved
-// is checked by hand too.
+// its side, comes out small and upright in the sheet, holding none of the phone's hidden data, which only a real
+// browser can show (photos/photo-sheet.tsx, shrink-photo.ts); Hifadhi is off, as the demo keeps no photo (Jack, PPL-9),
+// so a photo saved is checked by hand too.
 //
 // Juma and Zawadi are the visitor's own workers, so the demo lets them change (demo.people_fixed guards only the seed's
 // people, their roles included, PPL-7). The tests share one database (the-shop.ts), made fresh for each run, and the one
