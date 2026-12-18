@@ -66,9 +66,8 @@ export async function needsBootstrap(db: ShopDatabase): Promise<boolean> {
  *
  * An app below the server's lowest app number is thrown too (AppTooOld, as a pull throws it), and
  * changes nothing: the sync tells it, and the app updates first (too-old.ts). An old tab's sync can reach
- * the bootstrap before its update, after a release whose new database version removed the cursor to fill
- * again; the old code has no drawer for the list that release added, and would set the cursor past its
- * lines for good.
+ * the bootstrap before its update, on a laptop with no copy yet; the old code has no drawer for the list a
+ * newer release added, and would set the cursor past its lines for good.
  *
  * A copy of another shop is thrown too (WrongShop), and changes nothing. The answer is the shop of the
  * device key the browser sends now; this database is the shop the device's saved copy names (mpc.device,

@@ -25,7 +25,8 @@ each of its tables after the ones it names (CAT-6). A later card that sends a ne
 in LINK_TYPES, and the services that change it record each change (SYNC-15). Until then the pull passes over that
 table's lines, so a device already past them never pulls them: the release that adds the entry raises the app's number
 and the server's minimum, which apps/sync/tests/test_app_number.py holds to the registry, and its database version
-removes the cursor, so each device gets the table by a fresh bootstrap (SYNC-13), as CAT-6's product list did.
+leaves a note to fill again, so each device gets the table by a fresh bootstrap at its next sync (SYNC-13), as CAT-6's
+product list did.
 """
 
 from collections.abc import Callable

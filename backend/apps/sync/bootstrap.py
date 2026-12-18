@@ -43,9 +43,9 @@ def snapshot(device: Device) -> dict[str, Any]:
     # and writes nothing. Read from the device, not the database, so it costs no query and its place doesn't matter.
     answer: dict[str, Any] = {"shop": shop.id}
     # The lowest app that may sync (03 §6.8), as every pull page says it (pull.py). An old tab's sync can reach the
-    # bootstrap before its update, after a release whose new database version removed the cursor to fill again: the
-    # old code has no drawer for the list that release added, and would set the cursor past its lines for good. Code,
-    # not a read: its place among the reads doesn't matter either.
+    # bootstrap before its update, on a laptop with no copy yet: the old code has no drawer for the list a newer
+    # release added, and would set the cursor past its lines for good. Code, not a read: its place among the reads
+    # doesn't matter either.
     answer["min_app_version"] = settings.MIN_APP_VERSION
     # First, before any row: see the file's header.
     answer["cursor"] = last_change_number(shop)
@@ -66,7 +66,7 @@ def setting_keys() -> list[dict[str, str]]:
     ("1000.00", "07:35"). A device works a rule out as get_setting does (apps/shops/selectors.py): the side's row, else
     the shop's, else this default; a new shop has no rows at all. Code, not a shop's data, so the same for every shop;
     a rule a later release adds reaches a device at its next bootstrap, which that release's database version asks for
-    by removing the cursor (SYNC-13)."""
+    with a refill note (SYNC-13, CAT-6's review)."""
     return [
         {"key": key.key, "kind": key.kind.code, "scope": key.scope.value, "default": key.kind.to_text(key.default)}
         for key in KEYS

@@ -98,7 +98,7 @@ function nothing(): void {}
 
 describe("a sync", () => {
   it("of an app below min_app_version sends its outbox before a refused fill, then stops", async () => {
-    // A newer version's database upgrade removed the cursor, so this old tab must fill again, with Asha's
+    // This old tab's laptop has lost its copy (no cursor), so it must fill again, with Asha's
     // clock-in still waiting. The fill says the app is too old and writes nothing (bootstrap.ts); the
     // clock-in still goes first, in the shape this app wrote it (03 §6.8), and the pull, with no cursor to
     // ask from, never runs.
