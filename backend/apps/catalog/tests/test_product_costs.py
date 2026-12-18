@@ -23,6 +23,7 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from pytest_django import Settings
 
 from apps.catalog.models import CostSource, Product, ProductCost
 from apps.catalog.selectors import buying_price
@@ -307,3 +308,37 @@ def test_costs_stay_in_one_shop(shop_a: Shop, side_a: Side, shop_b: Shop, side_b
         assert not ProductCost.objects.exists()
     with shop_context(shop_b):
         assert ProductCost.objects.count() == 1
+
+
+def test_on_the_demo_a_seed_products_buying_price_starts_tomorrow(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # CAT-5 (Jack: the seed's prices start from tomorrow), as a selling price: a visitor's buying price on the seed's
+    # Pumba waits for tomorrow, which the morning's seed never reaches, so the profit every visitor sees today stays the
+    # seed's. Beside the day's box; nothing is saved.
+    settings.DEMO_SEED = True
+    pumba = _product(shop_a, side_a)
+    with pytest.raises(ValidationError) as refused:
+        _set(pumba, manager)
+    assert refused.value.error_dict.keys() == {"effective_from"}
+    assert _code(refused) == {"demo.prices_from_tomorrow"}
+
+    tomorrow = shop_today(shop_a) + dt.timedelta(days=1)
+    _set(pumba, manager, day=tomorrow)
+    assert _seen(pumba, manager) is None
+    coming = _seen(pumba, manager, tomorrow)
+    assert coming is not None and coming.cost == COST
+
+
+def test_a_visitors_own_products_buying_price_starts_today(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # A product a visitor added names them as its adder: its buying price may start today.
+    settings.DEMO_SEED = True
+    with shop_context(shop_a):
+        own = add_product(
+            shop_a, product_id=uuid.uuid7(), name=PUMBA, base_unit="kg", sides=[StartingSide(side_a)], by=manager
+        )
+    _set(own, manager)
+    seen = _seen(own, manager)
+    assert seen is not None and seen.cost == COST

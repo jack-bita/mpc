@@ -155,6 +155,12 @@
       ]
     },
     {
+      "note": "And a visitor's price or buying price on a seed's product starts tomorrow or later, after the night's seed, so every visitor today meets the seed's prices; on a product a visitor added, any day from today. A price's note on the demo is demo.no_note above (CAT-5).",
+      "codes": [
+        "demo.prices_from_tomorrow"
+      ]
+    },
+    {
       "note": "And a visitor's closure, its cancel or its new last day touches only days from tomorrow on (ATT-8).",
       "codes": [
         "demo.closures_from_tomorrow"

@@ -1855,6 +1855,7 @@
       "photos_fixed": "On the demo, the photo isn't kept, so nobody's real face is shown to every visitor.",
       "product_photos_fixed": "On the demo, a product's photo isn't kept, so a picture one visitor chose isn't shown to every visitor.",
       "rules_from_tomorrow": "On the demo, a new value starts tomorrow or later, so every visitor today finds the shop as it is.",
+      "prices_from_tomorrow": "On the demo, a new price for the first products starts tomorrow or later, so every visitor today finds the prices as they are. On a product you added, it can start today.",
       "no_note": "On the demo, notes aren't kept. Leave this box empty.",
       "closures_from_tomorrow": "On the demo, only days from tomorrow on can be closed or opened, so every visitor today finds the shop as it is.",
       "ready_reasons": "On the demo, pick one of the ready reasons.",
