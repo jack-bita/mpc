@@ -27,10 +27,20 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.db import transaction
 from rest_framework.test import APIClient
 
 from apps.catalog.models import Price, Product, ProductCost, SellingUnit
-from apps.catalog.services import StartingSide, add_product, add_selling_unit, set_cost, set_price
+from apps.catalog.services import (
+    NewPrice,
+    StartingSide,
+    add_product,
+    add_selling_unit,
+    change_prices,
+    set_cost,
+    set_price,
+    write_units,
+)
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import shop_context
 from apps.people.models import StaffMember, User
@@ -38,6 +48,7 @@ from apps.people.services import add_staff, grant_permission
 from apps.shops.models import Shop, Side
 from apps.shops.selectors import shop_today
 from apps.shops.services import add_side
+from tests.concurrency import in_another_transaction, wait_until_someone_waits_for_me
 
 pytestmark = pytest.mark.django_db
 
@@ -113,6 +124,13 @@ def _price(unit: SellingUnit, retail: str, day: dt.date, jumla: str | None = Non
 def _cost(item: Product, cost: str, day: dt.date) -> None:
     with shop_context(item.shop_id):
         set_cost(item, cost_id=uuid.uuid7(), cost=Decimal(cost), effective_from=day, by=None)
+
+
+@pytest.fixture
+def the_four_units() -> None:
+    # A test that really commits (transaction=True) runs after tests that empty every table, the units included, so it
+    # writes them back before its products are made (write_units). Asked first, through usefixtures.
+    write_units()
 
 
 @pytest.fixture
@@ -304,6 +322,38 @@ def test_the_same_prices_sent_twice_make_one_set(stock: Shop, baba: StaffMember,
     assert _price_rows(stock) == 3 + 2
 
 
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("the_four_units")
+def test_the_same_prices_sent_twice_at_once_make_one_set(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    # CAT-5's review: the first copy has saved and not yet committed when the second arrives, so the second can't see
+    # it and goes on to save, waiting on the product's lock. Once the first commits, the second's price id is taken;
+    # the route looks again, finds the send saved, and answers the page: one price, not two (_once).
+    sent = _prices_sent(stock, today, ("Kilo", "1450", None, None))
+    route = _prices_route(PUMBA, stock)
+    row = sent["prices"][0]
+
+    def the_second_send() -> object:
+        return client_for(baba).post(route, sent, format="json")
+
+    with shop_context(stock), transaction.atomic():
+        change_prices(
+            Product.objects.get(pk=_id(PUMBA, stock)),
+            effective_from=today,
+            prices=[
+                NewPrice(unit_id=uuid.UUID(row["unit"]), price_id=uuid.UUID(row["price_id"]), retail=Decimal("1450"))
+            ],
+            by=baba,
+        )
+        second, ended = in_another_transaction(the_second_send)
+        wait_until_someone_waits_for_me()
+    second.join(timeout=5)
+
+    assert not second.is_alive(), "The second send still waits after the first committed."
+    answer = ended[0]
+    assert answer.status_code == 200, answer.json()  # type: ignore[attr-defined]
+    assert _price_rows(stock) == 3 + 1
+
+
 def test_a_price_mistake_comes_beside_its_box(stock: Shop, baba: StaffMember, today: dt.date) -> None:
     # The service's codes, each beside its box, the kipimo's by its place in the list; the day's beside the day's.
     client = client_for(baba)
@@ -359,6 +409,35 @@ def test_the_same_buying_price_sent_twice_makes_one(stock: Shop, baba: StaffMemb
 
     assert (first.status_code, again.status_code) == (200, 200)
     assert first.json() == again.json()
+    assert _cost_rows(stock) == 2
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("the_four_units")
+def test_the_same_buying_price_sent_twice_at_once_makes_one(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    # CAT-5's review, as for the prices: the second copy waits on the product's lock, finds the id taken once the first
+    # commits, looks again, and answers the page.
+    sent = _cost_sent(today)
+    route = _cost_route(PUMBA, stock)
+
+    def the_second_send() -> object:
+        return client_for(baba).post(route, sent, format="json")
+
+    with shop_context(stock), transaction.atomic():
+        set_cost(
+            Product.objects.get(pk=_id(PUMBA, stock)),
+            cost_id=uuid.UUID(sent["id"]),
+            cost=Decimal(sent["cost"]),
+            effective_from=today,
+            by=baba,
+        )
+        second, ended = in_another_transaction(the_second_send)
+        wait_until_someone_waits_for_me()
+    second.join(timeout=5)
+
+    assert not second.is_alive(), "The second send still waits after the first committed."
+    answer = ended[0]
+    assert answer.status_code == 200, answer.json()  # type: ignore[attr-defined]
     assert _cost_rows(stock) == 2
 
 
