@@ -91,6 +91,12 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       db.staff,
       db.setting,
       db.setting_keys,
+      db.tag,
+      db.product,
+      db.product_side,
+      db.product_tag,
+      db.selling_unit,
+      db.price,
       db.meta,
       db.pin_checks,
     ],
@@ -109,6 +115,19 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       await db.setting.bulkPut(copy.setting);
       await db.setting_keys.clear();
       await db.setting_keys.bulkPut(copy.setting_keys);
+      // The product list (CAT-6).
+      await db.tag.clear();
+      await db.tag.bulkPut(copy.tag);
+      await db.product.clear();
+      await db.product.bulkPut(copy.product);
+      await db.product_side.clear();
+      await db.product_side.bulkPut(copy.product_side);
+      await db.product_tag.clear();
+      await db.product_tag.bulkPut(copy.product_tag);
+      await db.selling_unit.clear();
+      await db.selling_unit.bulkPut(copy.selling_unit);
+      await db.price.clear();
+      await db.price.bulkPut(copy.price);
       // The laptop's own count: the server's, unless this laptop is ahead of it. Filled again (SYNC-13)
       // with records still waiting in its outbox, it has numbered past what the server has seen, and the
       // server's number would hand one of them out a second time.

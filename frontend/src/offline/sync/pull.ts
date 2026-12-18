@@ -26,7 +26,18 @@ type Page = components["schemas"]["PullAnswer"];
  * (db.ts). A list the server adds later comes with its card, here and as a new database version, and
  * raises APP_NUMBER (src/lib/version.ts). A backend test reads it, on one line or as Prettier splits it,
  * and fails while it isn't the app number's lists (apps/sync/tests/test_app_number.py). */
-const LISTS = ["side", "payment_account", "staff", "setting"] as const;
+const LISTS = [
+  "side",
+  "payment_account",
+  "staff",
+  "setting",
+  "tag",
+  "product",
+  "product_side",
+  "product_tag",
+  "selling_unit",
+  "price",
+] as const;
 
 /**
  * The server is newer than this app: its page names a lowest app number above this app's own
@@ -121,6 +132,12 @@ async function applyPage(
       db.payment_account,
       db.staff,
       db.setting,
+      db.tag,
+      db.product,
+      db.product_side,
+      db.product_tag,
+      db.selling_unit,
+      db.price,
       db.meta,
       db.pending_effects,
       db.pin_checks,
@@ -169,6 +186,18 @@ function applyChange(db: ShopDatabase, change: Change): Promise<unknown> {
       return applyTo(db.staff, change);
     case "setting":
       return applySetting(db, change);
+    case "tag":
+      return applyTo(db.tag, change);
+    case "product":
+      return applyTo(db.product, change);
+    case "product_side":
+      return applyTo(db.product_side, change);
+    case "product_tag":
+      return applyTo(db.product_tag, change);
+    case "selling_unit":
+      return applyTo(db.selling_unit, change);
+    case "price":
+      return applyPrice(db, change);
   }
 }
 
@@ -205,6 +234,32 @@ async function applySetting(
     await db.setting.bulkDelete(replaced);
   }
   return applyTo(db.setting, change);
+}
+
+/**
+ * A kipimo's price, kept as the last one the laptop was given for its kipimo and day (CAT-6), for the
+ * same reason as a rule's row above: two prices of one kipimo and start day are a same-day fix (Meneja
+ * typed 68,000 for Monday, then 67,000), the server's fix is the row it saved last (price_on,
+ * apps/catalog/selectors.py), and the row's id, made in the manager's browser, can't say which. Safe on a
+ * page sent again, as a rule's is: a replaced price comes back only as an archive (price_rows).
+ */
+async function applyPrice(
+  db: ShopDatabase,
+  change: Extract<Change, { entity: "price" }>,
+): Promise<unknown> {
+  const row = change.data;
+  if (change.op === "upsert" && row !== null) {
+    const replaced = await db.price
+      .where("selling_unit")
+      .equals(row.selling_unit)
+      .filter(
+        (held) =>
+          held.effective_from === row.effective_from && held.id !== row.id,
+      )
+      .primaryKeys();
+    await db.price.bulkDelete(replaced);
+  }
+  return applyTo(db.price, change);
 }
 
 /** An upsert saves the record as it is now, new or changed. An archive takes it off the laptop's list:

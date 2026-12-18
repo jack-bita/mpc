@@ -88,7 +88,7 @@ describe("the device database", () => {
     );
   });
 
-  it("has its drawers: the server's five lists and the laptop's own", async () => {
+  it("has its drawers: the server's lists and the laptop's own", async () => {
     const db = open(MPC);
     await db.open();
     expect(db.tables.map((table) => table.name).sort()).toEqual(
@@ -99,6 +99,12 @@ describe("the device database", () => {
         "staff",
         "setting",
         "setting_keys",
+        "tag",
+        "product",
+        "product_side",
+        "product_tag",
+        "selling_unit",
+        "price",
         "pin_checks",
         "documents",
         "outbox",
@@ -112,10 +118,10 @@ describe("the device database", () => {
     );
   });
 
-  it("starts at its newest version, 4", async () => {
+  it("starts at its newest version, 5", async () => {
     const db = open(MPC);
     await db.open();
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
   });
 
   it("refuses two outbox rows on one device_seq", async () => {

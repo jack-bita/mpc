@@ -14,7 +14,18 @@ import {
 } from "@/features/devices/this-device";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA, DAWA_SIDE, IDLE_15, IDLE_RULE } from "@/test/shop-lists";
+import {
+  ASHA,
+  CHAKULA,
+  DAWA_SIDE,
+  IDLE_15,
+  IDLE_RULE,
+  KILO_1400,
+  PUMBA,
+  PUMBA_KILO,
+  PUMBA_ON_DAWA,
+  PUMBA_TAGGED,
+} from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { ruleInForce } from "../rules";
@@ -179,6 +190,121 @@ describe("a pull", () => {
     expect(await db.side.get(DAWA_SIDE.id)).toEqual(closed);
     expect(await db.payment_account.get(drawer.id)).toEqual(drawer);
     expect(await db.setting.get(IDLE_15.id)).toEqual(IDLE_15);
+  });
+
+  it("brings the product list's changes, and an archived product goes", async () => {
+    // CAT-6. Meneja adds Pumba with its tag, its side, its kilo and the kilo's price; then archives a product
+    // the laptop held, which leaves it (its other rows stay: the counter leaves them out by their product).
+    const old = { ...PUMBA, id: "019a5e00-0000-7000-8000-0000000002f1" };
+    await db.product.put(old);
+    const renamedTag = { ...CHAKULA, name: "Chakula cha mifugo" };
+    serverGives(
+      page(
+        [
+          {
+            seq: 121,
+            entity: "tag",
+            id: CHAKULA.id,
+            op: "upsert",
+            data: CHAKULA,
+          },
+          {
+            seq: 122,
+            entity: "product",
+            id: PUMBA.id,
+            op: "upsert",
+            data: PUMBA,
+          },
+          {
+            seq: 123,
+            entity: "product_side",
+            id: PUMBA_ON_DAWA.id,
+            op: "upsert",
+            data: PUMBA_ON_DAWA,
+          },
+          {
+            seq: 124,
+            entity: "product_tag",
+            id: PUMBA_TAGGED.id,
+            op: "upsert",
+            data: PUMBA_TAGGED,
+          },
+          {
+            seq: 125,
+            entity: "selling_unit",
+            id: PUMBA_KILO.id,
+            op: "upsert",
+            data: PUMBA_KILO,
+          },
+          {
+            seq: 126,
+            entity: "price",
+            id: KILO_1400.id,
+            op: "upsert",
+            data: KILO_1400,
+          },
+          {
+            seq: 127,
+            entity: "product",
+            id: old.id,
+            op: "archive",
+            data: null,
+          },
+          {
+            seq: 128,
+            entity: "tag",
+            id: CHAKULA.id,
+            op: "upsert",
+            data: renamedTag,
+          },
+        ],
+        128,
+      ),
+    );
+
+    await pull(db);
+
+    expect(await db.product.toArray()).toEqual([PUMBA]);
+    expect(await db.tag.toArray()).toEqual([renamedTag]);
+    expect(await db.product_side.toArray()).toEqual([PUMBA_ON_DAWA]);
+    expect(await db.product_tag.toArray()).toEqual([PUMBA_TAGGED]);
+    expect(await db.selling_unit.toArray()).toEqual([PUMBA_KILO]);
+    expect(await db.price.toArray()).toEqual([KILO_1400]);
+  });
+
+  it("keeps a price's same-day fix, given last, and the kipimo's other days beside it", async () => {
+    // Meneja typed the kilo at 1,500 from 21 December, then fixed it to 1,450 the same day, on a phone whose
+    // clock is behind: the fix's id sorts first. The laptop keeps the row it was given last for that day,
+    // and the kilo's price of 1 December beside it.
+    await db.price.put(KILO_1400);
+    const typo = {
+      ...KILO_1400,
+      id: "019a5e00-0000-7000-8000-000000000209",
+      retail: "1500.00",
+      effective_from: "2026-12-21",
+    };
+    const fix = {
+      ...typo,
+      id: "019a5e00-0000-7000-8000-000000000207",
+      retail: "1450.00",
+    };
+    serverGives(
+      page(
+        [
+          { seq: 121, entity: "price", id: typo.id, op: "upsert", data: typo },
+          { seq: 122, entity: "price", id: fix.id, op: "upsert", data: fix },
+        ],
+        122,
+      ),
+    );
+
+    await pull(db);
+
+    expect(
+      (await db.price.toArray()).sort((a, b) =>
+        a.effective_from.localeCompare(b.effective_from),
+      ),
+    ).toEqual([KILO_1400, fix]);
   });
 
   it("keeps a rule's same-day fix, given last, even when its id is the smaller", async () => {
@@ -385,7 +511,7 @@ describe("a pull", () => {
           renamed(121),
           {
             seq: 122,
-            entity: "product",
+            entity: "debt",
             id: "p1",
             op: "upsert",
             data: {},
@@ -396,7 +522,7 @@ describe("a pull", () => {
     );
 
     await expect(pull(db)).rejects.toEqual(
-      new AppTooOld('No drawer for the list "product".'),
+      new AppTooOld('No drawer for the list "debt".'),
     );
 
     expect(await db.staff.get(ASHA.id)).toEqual(ASHA);

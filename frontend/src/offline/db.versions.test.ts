@@ -11,7 +11,8 @@ import {
   type Version,
 } from "./db";
 
-import { CURSOR, readCursor } from "./sync/meta";
+import { needsBootstrap } from "./sync/bootstrap";
+import { CURSOR, LAST_DEVICE_SEQ, readCursor } from "./sync/meta";
 
 import type { components } from "@/api/schema";
 
@@ -108,6 +109,19 @@ describe("the device database's versions", () => {
     expect(VERSIONS[3]).toEqual({ version: 4, stores: { staff_photos: "id" } });
   });
 
+  it("keeps version 5's drawers as they are: the product list", () => {
+    // CAT-6. Its upgrade is checked by what it does, below.
+    expect(VERSIONS[4]?.version).toBe(5);
+    expect(VERSIONS[4]?.stores).toEqual({
+      tag: "id",
+      product: "id, *barcodes",
+      product_side: "id, product",
+      product_tag: "id, product, tag",
+      selling_unit: "id, product, barcode",
+      price: "id, selling_unit",
+    });
+  });
+
   it("moves a laptop at version 1 up to version 2 with every row kept", async () => {
     // The Dawa laptop, before SYNC-14, with a clock-in still waiting: the new drawer comes, empty, and
     // nothing it held is lost.
@@ -186,6 +200,38 @@ describe("the device database's versions", () => {
     expect(await readCursor(after)).toBe(120);
     expect(await after.attachment_bytes.count()).toBe(1);
     expect(await after.staff_photos.count()).toBe(0);
+  });
+
+  it("moves a laptop at version 4 up to version 5 with its unsent work kept, and fills it again", async () => {
+    // The Dawa laptop before CAT-6, past change 120, with a clock-in still waiting. Its cursor may be past the
+    // product list's lines, which no laptop kept then, so they would never come: the upgrade removes it, and
+    // the next sync bootstraps, bringing every product. Nothing made here is lost meanwhile.
+    const before = open(VERSIONS.slice(0, 4));
+    await before.staff.put(ASHA);
+    await before.meta.bulkPut([
+      { key: CURSOR, value: 120 },
+      { key: LAST_DEVICE_SEQ, value: 58 },
+    ]);
+    await before.outbox.add({
+      id: "0192f000-0000-7000-8000-0000000000d1",
+      type: "clock",
+      device_seq: 58,
+      status: "waiting",
+      attempts: 0,
+      last_error: null,
+    });
+    before.close();
+
+    const after = open(VERSIONS.slice(0, 5));
+    await after.open();
+
+    expect(after.verno).toBe(5);
+    expect(await readCursor(after)).toBeNull();
+    expect(await needsBootstrap(after)).toBe(true);
+    expect(await after.staff.get(ASHA.id)).toEqual(ASHA);
+    expect(await after.outbox.count()).toBe(1);
+    expect((await after.meta.get(LAST_DEVICE_SEQ))?.value).toBe(58);
+    expect(await after.product.count()).toBe(0);
   });
 
   it("runs a later version's upgrade on a laptop at the version before, and keeps its rows", async () => {

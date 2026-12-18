@@ -13,7 +13,7 @@ import {
 import { APP_NUMBER } from "@/lib/version";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA, BOOTSTRAP, DAWA_SIDE } from "@/test/shop-lists";
+import { ASHA, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { bootstrap, needsBootstrap, WrongShop } from "./bootstrap";
@@ -87,6 +87,13 @@ describe("the bootstrap", () => {
     expect(await db.staff.toArray()).toEqual(BOOTSTRAP.staff);
     expect(await db.setting.toArray()).toEqual(BOOTSTRAP.setting);
     expect(await db.setting_keys.toArray()).toEqual(BOOTSTRAP.setting_keys);
+    // The product list (CAT-6): Pumba, its tag, its side, its kilo and the kilo's price.
+    expect(await db.tag.toArray()).toEqual(BOOTSTRAP.tag);
+    expect(await db.product.toArray()).toEqual(BOOTSTRAP.product);
+    expect(await db.product_side.toArray()).toEqual(BOOTSTRAP.product_side);
+    expect(await db.product_tag.toArray()).toEqual(BOOTSTRAP.product_tag);
+    expect(await db.selling_unit.toArray()).toEqual(BOOTSTRAP.selling_unit);
+    expect(await db.price.toArray()).toEqual(BOOTSTRAP.price);
     expect(await readCursor(db)).toBe(120);
     // Filled now: the next sync pulls instead.
     expect(await needsBootstrap(db)).toBe(false);
@@ -151,6 +158,18 @@ describe("the bootstrap", () => {
     await bootstrap(db);
 
     expect(await db.staff.toArray()).toEqual([ASHA]);
+  });
+
+  it("keeps no product the server no longer sends, when filled again", async () => {
+    // Filled again after version 5's upgrade (CAT-6): a product archived since, still on the laptop, goes.
+    freshDatabase();
+    const archived = { ...PUMBA, id: "019a5e00-0000-7000-8000-0000000002f1" };
+    await db.product.put(archived);
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await db.product.toArray()).toEqual([PUMBA]);
   });
 
   it("saves nothing when it fails halfway", async () => {

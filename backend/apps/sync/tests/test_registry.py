@@ -55,6 +55,7 @@ from apps.shops.services import add_side
 from apps.sync.api.serializers import StaffRecord
 from apps.sync.registry import REGISTRY
 from apps.sync.selectors import last_change_number
+from apps.sync.tests.products import sold_product
 from tests.change_log import last_line, lines_written
 
 pytestmark = pytest.mark.django_db
@@ -104,8 +105,19 @@ def vyakula(shop_a: Shop) -> Side:
 
 def test_registry_names_each_table_by_its_link_type_code(shop_a: Shop) -> None:
     # A line of the change log names its table by the same code (apps/core/links.py), so the pull (SYNC-3) finds a
-    # line's rows and fields here by it. Sides first: the other tables name them.
-    assert list(REGISTRY) == ["side", "payment_account", "staff", "setting"]
+    # line's rows and fields here by it. Sides first: the other tables name them; the product list's after (CAT-6).
+    assert list(REGISTRY) == [
+        "side",
+        "payment_account",
+        "staff",
+        "setting",
+        "tag",
+        "product",
+        "product_side",
+        "product_tag",
+        "selling_unit",
+        "price",
+    ]
     for code, entry in REGISTRY.items():
         assert entry.code == code
         with shop_context(shop_a):
@@ -127,8 +139,9 @@ def test_each_list_keeps_to_its_own_shop_with_every_shop_open(
     # A system job has every shop open (system_context, 03 §5.11), and the guard then shows every shop's rows: each
     # list, and the cursor, must name their shop themselves, or a job that read them for shop A would get shop B's too.
     # Both shops hold a row of every table, and shop B more changes than shop A. Shown red by dropping one list's shop.
-    for shop, fine in ((shop_a, "1250.00"), (shop_b, "1750.00")):
+    for shop, side, fine, product in ((shop_a, dawa, "1250.00", "Pumba"), (shop_b, side_b, "1750.00", "Mbolea")):
         add_row(shop, LATE_FINE, fine, shop_today(shop))
+        sold_product(shop, side, product)
     # Setting the shops up wrote lines too (SYNC-15), so shop A's cursor is counted from where this test starts.
     start_a = last_line(shop_a)
     with shop_context(shop_a), recording_changes(shop_a):

@@ -226,6 +226,12 @@ class BootstrapAnswer(serializers.Serializer[Any]):
     payment_account = PaymentAccountRecord(many=True)
     staff = StaffRecord(many=True)
     setting = SettingRecord(many=True)
+    tag = TagRecord(many=True)
+    product = ProductRecord(many=True)
+    product_side = ProductSideRecord(many=True)
+    product_tag = ProductTagRecord(many=True)
+    selling_unit = SellingUnitRecord(many=True)
+    price = PriceRecord(many=True)
     setting_keys = SettingKeyRecord(many=True)
 
 
@@ -296,6 +302,30 @@ class SettingChange(ChangeRecord):
     record = SettingRecord
 
 
+class TagChange(ChangeRecord):
+    record = TagRecord
+
+
+class ProductChange(ChangeRecord):
+    record = ProductRecord
+
+
+class ProductSideChange(ChangeRecord):
+    record = ProductSideRecord
+
+
+class ProductTagChange(ChangeRecord):
+    record = ProductTagRecord
+
+
+class SellingUnitChange(ChangeRecord):
+    record = SellingUnitRecord
+
+
+class PriceChange(ChangeRecord):
+    record = PriceRecord
+
+
 # Each table's change, by its code, in the registry's order: the schema then says which record a change of each table
 # carries, so the app's types know a "staff" change holds a person.
 CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
@@ -303,6 +333,12 @@ CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
     "payment_account": PaymentAccountChange,
     "staff": StaffChange,
     "setting": SettingChange,
+    "tag": TagChange,
+    "product": ProductChange,
+    "product_side": ProductSideChange,
+    "product_tag": ProductTagChange,
+    "selling_unit": SellingUnitChange,
+    "price": PriceChange,
 }
 
 

@@ -38,6 +38,7 @@ from apps.sync import bootstrap
 from apps.sync.api.serializers import BootstrapAnswer
 from apps.sync.registry import REGISTRY
 from apps.sync.selectors import last_change_number
+from apps.sync.tests.products import sold_product
 from tests.change_log import last_line
 from tests.concurrency import in_another_transaction
 
@@ -84,8 +85,10 @@ def test_bootstrap_has_reference_data(
     shop_a: Shop, dawa: Side, manager: StaffMember, paired: tuple[Device, str]
 ) -> None:
     # Done when: a new device gets everything its counter needs in one response. Every table in the registry, by its
-    # code, in the registry's order; what each holds is test_registry.py's. Today's late fine is set; the other rules
-    # work at their defaults, which come beside the rows, as a new shop has no rows at all.
+    # code, in the registry's order; what each holds is test_registry.py's and test_catalog_rows.py's. Today's late fine
+    # is set; the other rules work at their defaults, which come beside the rows, as a new shop has no rows at all. And
+    # Pumba, sold on Dawa by the kilo (CAT-6).
+    pumba = sold_product(shop_a, dawa, "Pumba ya mahindi")
     with shop_context(shop_a):
         fine = Setting.objects.create(
             shop=shop_a, key="attendance.late_fine", value="1500.00", effective_from=shop_today(shop_a)
@@ -103,12 +106,21 @@ def test_bootstrap_has_reference_data(
         "payment_account",
         "staff",
         "setting",
+        "tag",
+        "product",
+        "product_side",
+        "product_tag",
+        "selling_unit",
+        "price",
         "setting_keys",
     ]
     assert [side["id"] for side in answer["side"]] == [str(dawa.pk)]
     assert [account["name"] for account in answer["payment_account"]] == ["Dawa"]  # the side's drawer
     assert [person["id"] for person in answer["staff"]] == [str(manager.pk)]
     assert [rule["id"] for rule in answer["setting"]] == [str(fine.pk)]
+    assert [product["id"] for product in answer["product"]] == [str(pumba.pk)]
+    for code in ("tag", "product_side", "product_tag", "selling_unit", "price"):
+        assert len(answer[code]) == 1, code
     # Every rule in the list in core, with its kind, its scope and its default as the kind writes it.
     assert len(answer["setting_keys"]) == len(settings_registry.KEYS)
     assert {"key": "attendance.late_fine", "kind": "money", "scope": "shop", "default": "0.00"} in answer[

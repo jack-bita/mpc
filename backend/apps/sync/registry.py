@@ -8,17 +8,24 @@ A shared laptop works offline from its own copy of the shop's lists. This file i
     payment_account   payment_account_rows             PaymentAccountRecord
     staff             staff_rows                       StaffRecord
     setting           setting_rows                     SettingRecord
+    tag               tag_rows                         TagRecord
+    product           product_rows                     ProductRecord
+    product_side      product_side_rows                ProductSideRecord
+    product_tag       product_tag_rows                 ProductTagRecord
+    selling_unit      selling_unit_rows                SellingUnitRecord
+    price             price_rows                       PriceRecord
 
 The bootstrap sends every entry at once (SYNC-2). The pull sends the records that changed (SYNC-3): a line of the
 change log names its table by the same code (apps/core/links.py), so the pull finds the line's rows and fields here, and
 a record no longer among an entry's rows has left the device's lists. A table missing here never reaches a device, and a
 field missing from its serializer never leaves the server.
 
-The order is the bootstrap's: sides first, as the other tables name them. A later card that sends a new table adds its
-entry here, with a code in LINK_TYPES, and the services that change it record each change (SYNC-15). Until then the pull
-passes over that table's lines, so a device already past them never pulls them: the release that adds the entry raises
-the app's number and the server's minimum, which apps/sync/tests/test_app_number.py holds to the registry, and its
-database version removes the cursor, so each device gets the table by a fresh bootstrap (SYNC-13).
+The order is the bootstrap's: sides first, as the other tables name them; the product list after the shop's own lists,
+each of its tables after the ones it names (CAT-6). A later card that sends a new table adds its entry here, with a code
+in LINK_TYPES, and the services that change it record each change (SYNC-15). Until then the pull passes over that
+table's lines, so a device already past them never pulls them: the release that adds the entry raises the app's number
+and the server's minimum, which apps/sync/tests/test_app_number.py holds to the registry, and its database version
+removes the cursor, so each device gets the table by a fresh bootstrap (SYNC-13), as CAT-6's product list did.
 """
 
 from collections.abc import Callable
@@ -29,8 +36,30 @@ from django.db.models import Model, QuerySet
 from rest_framework import serializers
 
 from apps.shops.models import Shop
-from apps.sync.api.serializers import PaymentAccountRecord, SettingRecord, SideRecord, StaffRecord
-from apps.sync.selectors import payment_account_rows, setting_rows, side_rows, staff_rows
+from apps.sync.api.serializers import (
+    PaymentAccountRecord,
+    PriceRecord,
+    ProductRecord,
+    ProductSideRecord,
+    ProductTagRecord,
+    SellingUnitRecord,
+    SettingRecord,
+    SideRecord,
+    StaffRecord,
+    TagRecord,
+)
+from apps.sync.selectors import (
+    payment_account_rows,
+    price_rows,
+    product_rows,
+    product_side_rows,
+    product_tag_rows,
+    selling_unit_rows,
+    setting_rows,
+    side_rows,
+    staff_rows,
+    tag_rows,
+)
 
 
 @dataclass(frozen=True)
@@ -53,5 +82,12 @@ REGISTRY: dict[str, Syncable[Any]] = {
         Syncable("payment_account", payment_account_rows, PaymentAccountRecord),
         Syncable("staff", staff_rows, StaffRecord),
         Syncable("setting", setting_rows, SettingRecord),
+        # The product list (CAT-6), which the counter sells from offline. App number 3 and database version 5 bring it.
+        Syncable("tag", tag_rows, TagRecord),
+        Syncable("product", product_rows, ProductRecord),
+        Syncable("product_side", product_side_rows, ProductSideRecord),
+        Syncable("product_tag", product_tag_rows, ProductTagRecord),
+        Syncable("selling_unit", selling_unit_rows, SellingUnitRecord),
+        Syncable("price", price_rows, PriceRecord),
     )
 }

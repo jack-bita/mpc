@@ -52,6 +52,60 @@ export const IDLE_RULE: Schemas["SettingKeyRecord"] = {
   default: "10",
 };
 
+/** The product list (CAT-6): Pumba, tagged Chakula, sold on Dawa by the kilo at 1,400. */
+export const CHAKULA: Schemas["TagRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000201",
+  group: "use",
+  name: "Chakula cha ng'ombe",
+  synonyms: ["lishe"],
+};
+
+export const PUMBA: Schemas["ProductRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000202",
+  name: "Pumba ya mahindi",
+  other_names: ["pumba"],
+  base_unit: "kg",
+  barcodes: [],
+  tracks_batches: false,
+  prescription_only: false,
+  photo: null,
+};
+
+export const PUMBA_ON_DAWA: Schemas["ProductSideRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000203",
+  product: PUMBA.id,
+  side: DAWA.id,
+  shelf_label: "A3",
+};
+
+export const PUMBA_TAGGED: Schemas["ProductTagRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000204",
+  product: PUMBA.id,
+  tag: CHAKULA.id,
+};
+
+export const PUMBA_KILO: Schemas["SellingUnitRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000205",
+  product: PUMBA.id,
+  name: "Kilo",
+  word_one: "kilo",
+  word_many: "kilo",
+  factor: "1.000",
+  is_weighed: true,
+  barcode: "",
+  is_default: true,
+};
+
+/** A kilo of Pumba at 1,400 from 1 December. */
+export const KILO_1400: Schemas["PriceRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000206",
+  selling_unit: PUMBA_KILO.id,
+  retail: "1400.00",
+  jumla: null,
+  floor: null,
+  effective_from: "2026-12-01",
+};
+
 /** What GET /api/sync/v1/bootstrap/ answers for that shop, the Dawa laptop's, valid at change 120, to a
  * laptop whose last record was #57. */
 export const BOOTSTRAP: Schemas["BootstrapAnswer"] = {
@@ -63,5 +117,11 @@ export const BOOTSTRAP: Schemas["BootstrapAnswer"] = {
   payment_account: [DAWA_DRAWER],
   staff: [ASHA],
   setting: [IDLE_15],
+  tag: [CHAKULA],
+  product: [PUMBA],
+  product_side: [PUMBA_ON_DAWA],
+  product_tag: [PUMBA_TAGGED],
+  selling_unit: [PUMBA_KILO],
+  price: [KILO_1400],
   setting_keys: [IDLE_RULE],
 };

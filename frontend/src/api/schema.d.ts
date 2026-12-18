@@ -1990,6 +1990,12 @@ export interface components {
             payment_account: components["schemas"]["PaymentAccountRecord"][];
             staff: components["schemas"]["StaffRecord"][];
             setting: components["schemas"]["SettingRecord"][];
+            tag: components["schemas"]["TagRecord"][];
+            product: components["schemas"]["ProductRecord"][];
+            product_side: components["schemas"]["ProductSideRecord"][];
+            product_tag: components["schemas"]["ProductTagRecord"][];
+            selling_unit: components["schemas"]["SellingUnitRecord"][];
+            price: components["schemas"]["PriceRecord"][];
             setting_keys: components["schemas"]["SettingKeyRecord"][];
         };
         Buying: {
@@ -2015,7 +2021,7 @@ export interface components {
              */
             loaded_by: string;
         };
-        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"];
+        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"] | components["schemas"]["TagChange"] | components["schemas"]["ProductChange"] | components["schemas"]["ProductSideChange"] | components["schemas"]["ProductTagChange"] | components["schemas"]["SellingUnitChange"] | components["schemas"]["PriceChange"];
         /**
          * @description * `upsert` - Added or changed
          *     * `archive` - Archived
@@ -3399,6 +3405,32 @@ export interface components {
             staff: string;
             pin: string;
         };
+        PriceChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "price";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["PriceRecord"] | null;
+        };
+        PriceRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly selling_unit: string;
+            /** Format: decimal */
+            readonly retail: string;
+            /** Format: decimal */
+            readonly jumla: string | null;
+            /** Format: decimal */
+            readonly floor: string | null;
+            /** Format: date */
+            readonly effective_from: string;
+        };
         PriceRow: {
             /** Format: uuid */
             id: string;
@@ -3502,6 +3534,18 @@ export interface components {
             /** @description Whether the person may set its buying price: cost.view and price.change on every side (CAT-5). */
             may_set_cost: boolean;
         };
+        ProductChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "product";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["ProductRecord"] | null;
+        };
         ProductLine: {
             /** Format: uuid */
             id: string;
@@ -3527,6 +3571,59 @@ export interface components {
             /** @description The version the page was read at (02 §1). */
             version: number;
             reason: string;
+        };
+        ProductRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly name: string;
+            readonly other_names: string[];
+            readonly base_unit: string;
+            readonly barcodes: string[];
+            readonly tracks_batches: boolean;
+            readonly prescription_only: boolean;
+            /** Format: uuid */
+            readonly photo: string | null;
+        };
+        ProductSideChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "product_side";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["ProductSideRecord"] | null;
+        };
+        ProductSideRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly product: string;
+            /** Format: uuid */
+            readonly side: string;
+            readonly shelf_label: string;
+        };
+        ProductTagChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "product_tag";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["ProductTagRecord"] | null;
+        };
+        ProductTagRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly product: string;
+            /** Format: uuid */
+            readonly tag: string;
         };
         PullAnswer: {
             changes: components["schemas"]["Change"][];
@@ -3727,6 +3824,32 @@ export interface components {
             staff: string;
             /** Format: decimal */
             total: string;
+        };
+        SellingUnitChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "selling_unit";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["SellingUnitRecord"] | null;
+        };
+        SellingUnitRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly product: string;
+            readonly name: string;
+            readonly word_one: string;
+            readonly word_many: string;
+            /** Format: decimal */
+            readonly factor: string;
+            readonly is_weighed: boolean;
+            readonly barcode: string;
+            readonly is_default: boolean;
         };
         SetPinRequest: {
             pin: string;
@@ -4046,6 +4169,25 @@ export interface components {
             /** @description animal, use, brand or type. */
             group: string;
             name: string;
+        };
+        TagChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "tag";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["TagRecord"] | null;
+        };
+        TagRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly group: components["schemas"]["GroupEnum"];
+            readonly name: string;
+            readonly synonyms: string[];
         };
         TapAnswer: {
             /** Format: uuid */
