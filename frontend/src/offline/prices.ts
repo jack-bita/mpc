@@ -15,7 +15,9 @@ type PriceRow = components["schemas"]["PriceRecord"];
  *
  * A same-day fix is settled before this runs: the laptop holds one row per kipimo and day, the last one
  * it was given (pull.ts, applyPrice), the one the server reads. A row that is over (a newer one started)
- * stays on the laptop until its next bootstrap, and is passed by here.
+ * stays on the laptop until its next refill, which comes only with a release that adds a list, so for
+ * months, and is passed by here. So a screen reads a price through this, never a kipimo's rows as they
+ * are (CAT-6's review).
  *
  * Days compare as text: ISO dates sort as they read.
  */
