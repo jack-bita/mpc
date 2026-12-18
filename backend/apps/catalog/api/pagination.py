@@ -80,4 +80,8 @@ class HistoryPage(CursorPage):
     # counts (LATEST_FIRST, apps/catalog/selectors.py): a raise for Monday above today's price, a same-day fix above
     # what it fixed. A day is no unique place, so the cursor passes rows of the same day by counting them, as DRF does;
     # `-created_at` and `-id` keep one order inside a day. The server's clock, as every newest-first list (CursorPage).
+    # The trade-off (CAT-5's review): a price saved, between two taps of Onyesha zaidi, for the very day the last page
+    # ended on, comes first among that day's rows and moves the count by one, so the next page repeats one row, and
+    # the new one shows only when the page opens again. None is ever skipped, as no row is ever taken away (rule 2).
+    # Kept so: a history is read now and then, a price change is rare, and opening the page again shows it whole.
     ordering = ("-effective_from", "-created_at", "-id")
