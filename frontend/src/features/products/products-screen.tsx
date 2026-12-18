@@ -1,7 +1,8 @@
 // products-screen.tsx — Bidhaa, the shop's products, as Jack pictured it (CAT-3, 5 Dec 2026): a search box at the top,
 // then a box per product, laid out by the screen's width, one under the other on a phone, two side by side on a tablet,
-// three on a laptop. Each box: the name; the other names customers say, in grey; the sides it is sold on; its default
-// selling unit and today's price, or "Bado haina bei". A to Z, 50 at a time, with Onyesha zaidi.
+// three on a laptop. Each box: its photo, small, left of the name, if it has one (CAT-8; Jack: A); the name; the other
+// names customers say, in grey; the sides it is sold on; its default selling unit and today's price, or "Bado haina
+// bei". A to Z, 50 at a time, with Onyesha zaidi.
 //
 // The search asks the server (03 §5.14), once the typing pauses (use-settled.ts), never at every key; it is kept in
 // the address (?q=kupe), so coming back finds it; `/` reaches it on a laptop (search-key.ts). When nothing holds what
@@ -11,9 +12,9 @@
 // A box's name opens the product's own page (product-page.tsx, CAT-4). Ongeza, at the title row's far end, opens Bidhaa
 // mpya (new-product-screen.tsx, CAT-4), for someone who may add a product on a side (mayAddProducts). At its foot,
 // once the shop has stopped selling one, "Zisizouzwa tena (2)" opens those (stopped-screen.tsx, CAT-9), each with
-// Rudisha on its page. Under the search box, "Lebo za duka" opens the shop's Lebo (tags-screen.tsx, CAT-10). A photo
-// comes with CAT-8. Arrived from a product's page whose side's Ondoa took the product off
-// every side the person sees, it shows that Sheet's line at its top (page-news.ts, CAT-11's review).
+// Rudisha on its page. Under the search box, "Lebo za duka" opens the shop's Lebo (tags-screen.tsx, CAT-10). The photo
+// is set on the product's own page (product-photo.tsx, CAT-8). Arrived from a product's page whose side's Ondoa took
+// the product off every side the person sees, it shows that Sheet's line at its top (page-news.ts, CAT-11's review).
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The server keeps the products to the sides the person works on.
@@ -21,6 +22,7 @@
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -50,6 +52,7 @@ import {
   NEW_PRODUCT_PAGE,
   type ProductLine,
   productPage,
+  productPhotoAddress,
   SEARCH_MOST,
   SEARCH_PARAM,
   STOPPED_PAGE,
@@ -261,28 +264,52 @@ function ProductList({
   );
 }
 
-/** "Pumba ya mahindi" / "pumba, bran" / "Vyakula" / "Mfuko 50 kg" / "TSh 65,000". */
+/** [photo] "Pumba ya mahindi" / "pumba, bran" / "Vyakula" / "Mfuko 50 kg" / "TSh 65,000". */
 function ProductBox({ product }: { product: ProductLine }) {
   const t = useTranslations("products");
+  // The photo the browser failed to open, by its id: taken away, never a broken picture, and a newer one still shows.
+  const [failed, setFailed] = useState<string | null>(null);
+  const photo =
+    product.photo !== null && product.photo !== failed ? product.photo : null;
   return (
     // h-full: the boxes of one row as tall as the tallest, as Jack's picture lines them up.
     <Card className="h-full">
-      <CardHeader>
-        <CardTitle>
-          {/* A heading, so a screen reader can go box by box; reached from code only (tabIndex -1), as Onyesha zaidi
+      <CardHeader className="flex items-start gap-3">
+        {/* The product's photo, small, left of its name (CAT-8; Jack: A); none when it has none (Jack, CAT-3: A). From
+            the product's own route, by the photo's id, which the browser may keep (productPhotoAddress); asked for only
+            as the box comes into view, as Bidhaa shows 50 at a time on a phone's bundle. alt="": the name stands
+            beside it, so a screen reader says it once. Not shrunk by Next.js, which a static app can't: the phone
+            shrank it already (photo-sheet.tsx). */}
+        {photo === null ? null : (
+          <Image
+            key={photo}
+            unoptimized
+            src={productPhotoAddress(product.id, photo)}
+            alt=""
+            width={56}
+            height={56}
+            loading="lazy"
+            className="size-14 shrink-0 rounded-lg object-cover"
+            onError={() => setFailed(photo)}
+          />
+        )}
+        <div className="grid min-w-0 gap-1.5">
+          <CardTitle>
+            {/* A heading, so a screen reader can go box by box; reached from code only (tabIndex -1), as Onyesha zaidi
               moves the keyboard to the first new one. */}
-          <h2 tabIndex={-1} className="outline-none">
-            {/* The name opens its own page (CAT-4): a link, as a worker's name on Wafanyakazi is, so the move stays
+            <h2 tabIndex={-1} className="outline-none">
+              {/* The name opens its own page (CAT-4): a link, as a worker's name on Wafanyakazi is, so the move stays
                 in the app and the page's arrow comes back here, to the same search. */}
-            <TextLink href={productPage(product.id)}>{product.name}</TextLink>
-          </h2>
-        </CardTitle>
-        {/* The words customers say, in the pale grey. A comma between, as the shop types them and Jack's picture shows,
+              <TextLink href={productPage(product.id)}>{product.name}</TextLink>
+            </h2>
+          </CardTitle>
+          {/* The words customers say, in the pale grey. A comma between, as the shop types them and Jack's picture shows,
             the same in both languages: Swahili's list joins the last two with "na", and "pumba na bran" reads as two
             things, not two names for one. */}
-        {product.other_names.length > 0 ? (
-          <CardDescription>{product.other_names.join(", ")}</CardDescription>
-        ) : null}
+          {product.other_names.length > 0 ? (
+            <CardDescription>{product.other_names.join(", ")}</CardDescription>
+          ) : null}
+        </div>
       </CardHeader>
       <CardContent className="grid gap-1">
         {/* The sides it is sold on that the person sees, as the shop names them. */}
