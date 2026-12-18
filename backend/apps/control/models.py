@@ -458,6 +458,10 @@ class KindRule:
     # its sides must not open it, nor learn it exists (PPL-5), so its product's route, which keeps to the person's
     # sides, is its only way out (CAT-8). `opened_with` is then left empty, as the route asks what it asks.
     own_route: bool = False
+    # Whether the system may add it with no person named (`by=None`), as the demo's seed sets its products' drawn
+    # photos, which nobody took (CAT-8). A face, a clock-in photo and a signature are always a person's, kept for good
+    # in `created_by`, so none of them may come nameless (CAT-8's review).
+    added_by_the_system: bool = False
 
 
 # Kind → its rule (CTRL-3's defaults, kept by the cards that first used them, ATT-3 and PPL-9).
@@ -474,7 +478,7 @@ ATTACHMENT_KINDS: dict[AttachmentKind, KindRule] = {
     ),
     # A product's photo opens only through its product's own route (CAT-8), for whoever sees a side it is sold on, as
     # the product does: anyone selling it may see it, as the counter shows every seller the same names and prices.
-    AttachmentKind.PRODUCT_PHOTO: KindRule("product", frozenset(), own_route=True),
+    AttachmentKind.PRODUCT_PHOTO: KindRule("product", frozenset(), own_route=True, added_by_the_system=True),
 }
 
 

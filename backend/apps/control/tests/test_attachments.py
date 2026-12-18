@@ -142,13 +142,13 @@ def test_an_attachment_is_added_by_a_person(shop_a: Model, staff_a: Any) -> None
         expect(staff_a, DeviceAlone(shop_id=shop_a.pk))
 
 
-def test_the_system_adds_an_attachment_with_no_one_named(shop_a: Model, staff_a: Any) -> None:
-    # The demo's seed sets its products' drawn photos as the system (CAT-8), as it adds the products themselves: no one
-    # took them, so none is named, as a seed's product names no adder.
+def test_a_worker_photo_names_who_added_it(shop_a: Model, staff_a: Any) -> None:
+    # Asha's face is always added by someone, who is kept for good: the system may add none, nameless (CAT-8's review).
+    # Only a product's photo may be, as the demo's seed sets its drawn photos (test_kinds_are_opened_with_their_keys).
+    with shop_context(shop_a), pytest.raises(ValueError, match="added by a person"):
+        expect(staff_a, None)
     with shop_context(shop_a):
-        stored = expect(staff_a, None)
-
-    assert stored.created_by_id is None
+        assert not Attachment.objects.exists()
 
 
 @pytest.mark.parametrize(
