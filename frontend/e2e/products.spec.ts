@@ -18,6 +18,13 @@
 // refuses Weka upande, as the demo keeps the seed's sides as made. Through the real server: add_unit_with_price,
 // make_default_unit by the version, put_on_side, both routes' answers (the page), and the demo's sign.
 //
+// And the prices (CAT-5): on the seed's Pumba ya mahindi, Meneja raises the bag in Badilisha bei; from today the demo
+// refuses it beside Kuanzia lini, as every visitor today must meet the seed's prices (demo.prices_from_tomorrow); from
+// tomorrow it saves, and shows under the bag while today's stays. Then its first buying price from tomorrow on Bei ya
+// kununua, which Meneja sees, as a manager holds cost.view; and both on Historia ya bei, with the seed's own rows said
+// to be Mfumo's. Through the real server: change_prices and set_cost, both routes' answers (the page), the two
+// histories' routes and their order, and the demo's sign.
+//
 // And the shop's Lebo (CAT-10): from Bidhaa, Meneja opens Lebo za duka, adds Nguruwe in Mnyama with what customers say,
 // changes those words, and finds it on Bidhaa mpya's form; and the seed's Kupe refuses Badilisha, as the demo keeps the
 // seed's Lebo as made (demo.tags_fixed). Through the real server: add_tag, change_tag by the version, the tags' route
@@ -36,6 +43,8 @@
 import sw from "../messages/sw.json";
 
 import {
+  asShown,
+  daysAfter,
   expect,
   MANAGER_EMAIL,
   MANAGER_PASSWORD,
@@ -595,6 +604,141 @@ test("Meneja adds Nusu kilo to Mtama, makes it first, and puts Mtama on Dawa; th
       .getByRole("button", { name: PRODUCTS.sideSheet.put.button, exact: true })
       .click();
     await expect(sheet.getByText(sw.errors.demo.products_fixed)).toBeVisible();
+  });
+});
+
+test("Meneja raises Pumba's bag from tomorrow, sets its buying price, and finds both on Historia ya bei", async ({
+  managersPhone,
+}) => {
+  const phone = await managersPhone.newPage();
+  const sheet = phone.getByRole("dialog");
+  const bag = phone
+    .getByRole("region", { name: PRODUCTS.page.units })
+    .getByRole("listitem")
+    .filter({ hasText: "Mfuko 50 kg" });
+  const buying = phone.getByRole("region", { name: PRODUCTS.buying.title });
+  // The shop's today, as the Sheet's date box starts at it; read from the page, so the test never asks the clock.
+  let tomorrow = "";
+
+  await test.step("Meneja logs in on the phone and opens the seed's Pumba ya mahindi from Bidhaa", async () => {
+    await phone.goto("/login/");
+    await phone.getByLabel(sw.login.password.name).fill(MANAGER_EMAIL);
+    await phone
+      .getByLabel(sw.login.password.password, { exact: true })
+      .fill(MANAGER_PASSWORD);
+    await phone
+      .getByRole("button", { name: sw.login.password.send, exact: true })
+      .click();
+    await phone
+      .getByRole("link", { name: PRODUCTS.title, exact: true })
+      .click();
+    await phone.getByRole("searchbox", { name: PRODUCTS.search }).fill("pumba");
+    // Once the search has settled into the address, as in the vipimo's test above (#416).
+    await expect(phone).toHaveURL(/\?q=pumba$/);
+    await phone
+      .getByRole("link", { name: "Pumba ya mahindi", exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", { name: "Pumba ya mahindi", level: 1 }),
+    ).toBeVisible();
+    await expect(bag).toContainText(/TSh\s65,000/);
+  });
+
+  await test.step("Badilisha bei from today is refused beside Kuanzia lini on the demo", async () => {
+    await phone
+      .getByRole("button", { name: PRODUCTS.priceSheet.button, exact: true })
+      .click();
+    const day = sheet.getByLabel(PRODUCTS.priceSheet.day, { exact: true });
+    const today = (await day.getAttribute("min")) ?? "";
+    tomorrow = daysAfter(today, 1);
+    await sheet
+      .getByRole("group", { name: "Mfuko 50 kg" })
+      .getByLabel(PRODUCTS.form.unit.retail, { exact: true })
+      .fill("66000");
+    await sheet
+      .getByRole("button", { name: PRODUCTS.priceSheet.save, exact: true })
+      .click();
+    await expect(
+      sheet.getByText(sw.errors.demo.prices_from_tomorrow),
+    ).toBeVisible();
+  });
+
+  await test.step("from tomorrow it saves, and shows under the bag while today's stays", async () => {
+    await sheet
+      .getByLabel(PRODUCTS.priceSheet.day, { exact: true })
+      .fill(tomorrow);
+    await sheet
+      .getByRole("button", { name: PRODUCTS.priceSheet.save, exact: true })
+      .click();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.priceSheet.doneLater, {
+          name: "Pumba ya mahindi",
+          day: asShown(tomorrow),
+        }),
+      ),
+    ).toBeVisible();
+    await expect(bag).toContainText(/TSh\s65,000/);
+    await expect(bag).toContainText(
+      new RegExp(`${asShown(tomorrow)}: TSh\\s66,000`),
+    );
+  });
+
+  await test.step("Bei ya kununua takes its first price from tomorrow", async () => {
+    await expect(buying).toContainText(PRODUCTS.buying.none);
+    await buying
+      .getByRole("button", { name: PRODUCTS.change, exact: true })
+      .click();
+    await sheet.getByLabel(PRODUCTS.buying.day, { exact: true }).fill(tomorrow);
+    await sheet
+      .getByLabel(words(PRODUCTS.buying.cost, { unit: PRODUCTS.units.kg }), {
+        exact: true,
+      })
+      .fill("1100");
+    await sheet
+      .getByRole("button", { name: PRODUCTS.buying.save, exact: true })
+      .click();
+    await expect(
+      phone.getByText(
+        words(PRODUCTS.buying.doneLater, {
+          name: "Pumba ya mahindi",
+          day: asShown(tomorrow),
+        }),
+      ),
+    ).toBeVisible();
+    await expect(buying).toContainText(
+      new RegExp(`${asShown(tomorrow)}: TSh\\s1,100`),
+    );
+  });
+
+  await test.step("Historia ya bei shows both, newest first, Meneja's beside the seed's Mfumo", async () => {
+    await phone
+      .getByRole("link", { name: PRODUCTS.history.title, exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", { name: PRODUCTS.history.title, level: 1 }),
+    ).toBeVisible();
+    const prices = phone
+      .getByRole("region", { name: PRODUCTS.history.prices })
+      .getByRole("listitem");
+    // Tomorrow's bag first; then the seed's bag and kilo from its first day.
+    await expect(prices).toHaveCount(3);
+    await expect(prices.first()).toContainText(
+      `${asShown(tomorrow)} · Mfuko 50 kg`,
+    );
+    await expect(prices.first()).toContainText(/TSh\s66,000/);
+    await expect(prices.first()).toContainText("Meneja");
+    await expect(
+      prices.filter({ hasText: PRODUCTS.history.system }),
+    ).toHaveCount(2);
+    const costs = phone
+      .getByRole("region", { name: PRODUCTS.history.costs })
+      .getByRole("listitem");
+    await expect(costs).toHaveCount(1);
+    await expect(costs.first()).toContainText(asShown(tomorrow));
+    await expect(costs.first()).toContainText(/TSh\s1,100/);
+    await expect(costs.first()).toContainText(PRODUCTS.history.came.manual);
+    await expect(costs.first()).toContainText("Meneja");
   });
 });
 
