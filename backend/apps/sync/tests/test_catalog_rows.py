@@ -334,13 +334,17 @@ def test_a_stopped_kipimo_is_not_sent_but_its_prices_stay(shop_a: Shop, pumba: P
 def test_todays_price_and_every_one_to_come_are_sent_one_a_day(shop_a: Shop, pumba: Product) -> None:
     # The bag: 65,000 from today (the fixture's). Then 68,000 from tomorrow, fixed the same day to 67,000 (the row
     # written last counts, 02 §6), and 70,000 from next week. Today's 65,000 replaced the one before it, which would
-    # be yesterday's row; no laptop needs a price that is over.
+    # be yesterday's row; no laptop needs a price that is over. The fix's id is made first, so it is the smaller, as
+    # on a phone whose clock is behind: only the order the rows were written in picks the fix, never their ids.
     bag, _kilo = units_of(pumba)
+    fix_id = uuid.uuid7()
+    typo_id = uuid.uuid7()
+    assert fix_id < typo_id
     with shop_context(shop_a):
         today = shop_today(shop_a)
         tomorrow, next_week = today + timedelta(days=1), today + timedelta(days=7)
-        set_price(bag, price_id=uuid.uuid7(), retail=Decimal(68000), effective_from=tomorrow, by=None)
-        fixed = set_price(bag, price_id=uuid.uuid7(), retail=Decimal(67000), effective_from=tomorrow, by=None)
+        set_price(bag, price_id=typo_id, retail=Decimal(68000), effective_from=tomorrow, by=None)
+        fixed = set_price(bag, price_id=fix_id, retail=Decimal(67000), effective_from=tomorrow, by=None)
         later = set_price(bag, price_id=uuid.uuid7(), retail=Decimal(70000), effective_from=next_week, by=None)
         todays = Price.objects.get(selling_unit=bag, effective_from=today)
 
