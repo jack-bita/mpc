@@ -26,6 +26,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.db.models import Model, QuerySet
@@ -354,6 +355,26 @@ def test_todays_price_and_every_one_to_come_are_sent_one_a_day(shop_a: Shop, pum
         (str(fixed.pk), "67000.00"),
         (str(later.pk), "70000.00"),
     ]
+
+
+def test_tomorrows_price_takes_todays_place_when_its_day_comes(shop_a: Shop, pumba: Product) -> None:
+    # The bag is 65,000 today and 68,000 from tomorrow: today a laptop gets both, and switches by itself at midnight
+    # (priceOn). Tomorrow, 65,000 is over, so a laptop filled then gets 68,000 alone. The shop's day is moved on by a
+    # day, as the server reads it.
+    bag, _kilo = units_of(pumba)
+    with shop_context(shop_a):
+        today = shop_today(shop_a)
+        todays = Price.objects.get(selling_unit=bag, effective_from=today)
+        coming = set_price(
+            bag, price_id=uuid.uuid7(), retail=Decimal(68000), effective_from=today + timedelta(days=1), by=None
+        )
+
+    def of_the_bag() -> list[str]:
+        return [row["id"] for row in sent("price", shop_a) if row["selling_unit"] == str(bag.pk)]
+
+    assert of_the_bag() == [str(todays.pk), str(coming.pk)]
+    with mock.patch("apps.sync.selectors.shop_today", return_value=today + timedelta(days=1)):
+        assert of_the_bag() == [str(coming.pk)]
 
 
 def old_price(unit: SellingUnit, retail: int, days_ago: int) -> Price:
