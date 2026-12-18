@@ -12,6 +12,16 @@ export const CURSOR = "pull_cursor";
  * clock is often wrong, and a time worked out on it must be put right by this much. */
 export const CLOCK_OFFSET = "clock_offset_ms";
 
+/** A note that this laptop must be filled again at its next sync, left by a database version that adds a
+ * list of the server's (CAT-6's products): its cursor may be past that list's change lines, which the pull
+ * passed over while no laptop kept the list, so a pull would never bring them. The version keeps the cursor
+ * and leaves this note instead of removing the cursor: a laptop with no cursor shows no PIN tiles
+ * (staff-picker.tsx), so one updated overnight and opened with no internet would let nobody clock in until
+ * the internet came back. With the note, its old copy keeps working offline, and the next sync bootstraps
+ * (needsBootstrap) instead of pulling, in whose own transaction the note goes. Its value: the database
+ * version that left it. Missing while no refill waits. */
+export const REFILL_NEEDED = "refill_needed";
+
 /** The server's own time at the last pull, as it sent it (UTC). A clock-in writes it into its document
  * when the tap is saved, so the server can tell how long ago the laptop last heard from it (ATT-1). */
 export const LAST_SERVER_TIME = "last_server_time";

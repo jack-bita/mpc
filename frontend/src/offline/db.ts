@@ -20,7 +20,7 @@ import Dexie, { type EntityTable, type Transaction } from "dexie";
 
 import type { components } from "@/api/schema";
 
-import { CURSOR } from "./sync/meta";
+import { REFILL_NEEDED } from "./sync/meta";
 
 // The shapes the server sends (SYNC-2): its drawers keep each record exactly as it came.
 type Schemas = components["schemas"];
@@ -284,10 +284,12 @@ export const VERSIONS: readonly Version[] = [
   {
     // CAT-6: the shop's product list, in six drawers, one per list the server adds, each named by its code
     // (pull.ts). New lists, unlike PPL-14's photos: this laptop's cursor may already be past their rows' change
-    // lines, which the pull passed over while no laptop kept them, so they would never come. The upgrade removes
-    // the cursor, and the laptop bootstraps again at its next sync, which brings every list whole, products and
-    // all (SYNC-13); its unsent work stays, as a bootstrap empties only the server's lists. Until that sync it
-    // has no cursor, so the tiles wait for it, as on a new laptop (staff-picker.tsx).
+    // lines, which the pull passed over while no laptop kept them, so they would never come. The upgrade leaves
+    // a note (REFILL_NEEDED, sync/meta.ts), and the laptop bootstraps again at its next sync, which brings every
+    // list whole, products and all (SYNC-13); its unsent work stays, as a bootstrap empties only the server's
+    // lists. It keeps its cursor: a laptop with none shows no PIN tiles (staff-picker.tsx), and one updated
+    // overnight and opened with no internet would let nobody clock in (CAT-6's review). Until that sync it
+    // works from its old copy, with no products yet.
     //
     // Searched by: a product by any of its barcodes (`*`: one entry per barcode); where a product is sold and
     // its tags, by product; a kipimo by product and by barcode; a price by kipimo, for a day's price
@@ -302,7 +304,7 @@ export const VERSIONS: readonly Version[] = [
       price: "id, selling_unit",
     },
     upgrade: async (tx: Transaction) => {
-      await tx.table("meta").delete(CURSOR);
+      await tx.table("meta").put({ key: REFILL_NEEDED, value: 5 });
     },
   },
 ];

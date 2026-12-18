@@ -12,7 +12,12 @@ import {
 } from "./db";
 
 import { needsBootstrap } from "./sync/bootstrap";
-import { CURSOR, LAST_DEVICE_SEQ, readCursor } from "./sync/meta";
+import {
+  CURSOR,
+  LAST_DEVICE_SEQ,
+  readCursor,
+  REFILL_NEEDED,
+} from "./sync/meta";
 
 import type { components } from "@/api/schema";
 
@@ -202,10 +207,11 @@ describe("the device database's versions", () => {
     expect(await after.staff_photos.count()).toBe(0);
   });
 
-  it("moves a laptop at version 4 up to version 5 with its unsent work kept, and fills it again", async () => {
+  it("moves a laptop at version 4 up to version 5 with its unsent work and cursor kept, and fills it again", async () => {
     // The Dawa laptop before CAT-6, past change 120, with a clock-in still waiting. Its cursor may be past the
-    // product list's lines, which no laptop kept then, so they would never come: the upgrade removes it, and
-    // the next sync bootstraps, bringing every product. Nothing made here is lost meanwhile.
+    // product list's lines, which no laptop kept then, so they would never come: the upgrade leaves a note, and
+    // the next sync bootstraps, bringing every product. Nothing made here is lost meanwhile, and the cursor
+    // stays, so the PIN tiles still show on a morning with no internet (CAT-6's review).
     const before = open(VERSIONS.slice(0, 4));
     await before.staff.put(ASHA);
     await before.meta.bulkPut([
@@ -226,7 +232,11 @@ describe("the device database's versions", () => {
     await after.open();
 
     expect(after.verno).toBe(5);
-    expect(await readCursor(after)).toBeNull();
+    expect(await readCursor(after)).toBe(120);
+    expect(await after.meta.get(REFILL_NEEDED)).toEqual({
+      key: REFILL_NEEDED,
+      value: 5,
+    });
     expect(await needsBootstrap(after)).toBe(true);
     expect(await after.staff.get(ASHA.id)).toEqual(ASHA);
     expect(await after.outbox.count()).toBe(1);

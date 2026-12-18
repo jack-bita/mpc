@@ -20,7 +20,13 @@ import { dropOutdatedChecks } from "../pin";
 import { syncAnswer, syncCallLimit } from "./answer";
 import { keepOnThisPage } from "./page-place";
 import { AppTooOld } from "./pull";
-import { CURSOR, LAST_DEVICE_SEQ, readCursor, readLastDeviceSeq } from "./meta";
+import {
+  CURSOR,
+  LAST_DEVICE_SEQ,
+  readCursor,
+  readLastDeviceSeq,
+  REFILL_NEEDED,
+} from "./meta";
 
 /** The server's copy is of another shop than this database's: the laptop was paired to another shop
  * since it last learned its own. Not the server's answer to a bad ask, and nothing the shop can put right,
@@ -32,13 +38,16 @@ export class WrongShop extends Error {
   }
 }
 
-/** Whether this database still needs a copy: it has no cursor yet, or no number of its own. A laptop
- * filled before the bootstrap named its last number (SYNC-7's) has a cursor but no number, and could
- * never save a document (outbox.ts): it is filled again, once, which is safe, as a bootstrap empties
- * each list before it fills it and keeps the larger number. */
+/** Whether this database still needs a copy: it has no cursor yet, or no number of its own, or a
+ * database version asked for it to be filled again (REFILL_NEEDED, CAT-6). A laptop filled before the
+ * bootstrap named its last number (SYNC-7's) has a cursor but no number, and could never save a document
+ * (outbox.ts): it is filled again, once, which is safe, as a bootstrap empties each list before it fills
+ * it and keeps the larger number. */
 export async function needsBootstrap(db: ShopDatabase): Promise<boolean> {
   return (
-    (await readCursor(db)) === null || (await readLastDeviceSeq(db)) === null
+    (await readCursor(db)) === null ||
+    (await readLastDeviceSeq(db)) === null ||
+    (await db.meta.get(REFILL_NEEDED)) !== undefined
   );
 }
 
@@ -136,8 +145,9 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
         key: LAST_DEVICE_SEQ,
         value: Math.max(mine, copy.last_device_seq),
       });
-      // Last, inside the same transaction: the cursor says the copy is whole.
+      // Last, inside the same transaction: the cursor says the copy is whole, and no refill waits any more.
       await db.meta.put({ key: CURSOR, value: copy.cursor });
+      await db.meta.delete(REFILL_NEEDED);
     },
   );
 }

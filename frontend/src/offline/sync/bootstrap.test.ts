@@ -18,7 +18,13 @@ import { ASHA, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { bootstrap, needsBootstrap, WrongShop } from "./bootstrap";
 import { AppTooOld } from "./pull";
-import { CURSOR, LAST_DEVICE_SEQ, readCursor, readLastDeviceSeq } from "./meta";
+import {
+  CURSOR,
+  LAST_DEVICE_SEQ,
+  readCursor,
+  readLastDeviceSeq,
+  REFILL_NEEDED,
+} from "./meta";
 
 vi.mock("@/api/client", async (importOriginal) =>
   (await import("@/test/fake-server")).withFakeServer(await importOriginal()),
@@ -158,6 +164,25 @@ describe("the bootstrap", () => {
     await bootstrap(db);
 
     expect(await db.staff.toArray()).toEqual([ASHA]);
+  });
+
+  it("is needed again while a database version asks for a refill, and takes the note away", async () => {
+    // A laptop moved up to version 5 (CAT-6): a cursor and a number, and the note. The next sync fills it
+    // again, and the note goes with the same transaction, so the sync after pulls.
+    freshDatabase();
+    await db.meta.bulkPut([
+      { key: CURSOR, value: 90 },
+      { key: LAST_DEVICE_SEQ, value: 57 },
+      { key: REFILL_NEEDED, value: 5 },
+    ]);
+    expect(await needsBootstrap(db)).toBe(true);
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await db.meta.get(REFILL_NEEDED)).toBeUndefined();
+    expect(await readCursor(db)).toBe(120);
+    expect(await needsBootstrap(db)).toBe(false);
   });
 
   it("keeps no product the server no longer sends, when filled again", async () => {
