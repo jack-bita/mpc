@@ -384,6 +384,22 @@ def test_no_photo_is_kept_on_the_demo(
         assert not Attachment.objects.exists()
 
 
+def test_no_photo_is_taken_off_on_the_demo(
+    pumba: Product, baba: StaffMember, settings: Settings, django_capture_on_commit_callbacks: CommitSteps
+) -> None:
+    # The seed's drawn photo of Pumba: a visitor's Ondoa picha would take it away from every visitor after, until the
+    # next morning's seed. Refused, and the photo and its file stay.
+    settings.DEMO_SEED = True
+    drawn = set_photo(pumba, by=None)
+
+    with pytest.raises(ValidationError) as refused, django_capture_on_commit_callbacks(execute=True):
+        take_off(pumba, by=baba)
+
+    assert code_of(refused) == "demo.product_photos_fixed"
+    assert photo_of(pumba) == drawn
+    assert stored_bytes(row_of(pumba, drawn)) == BAG
+
+
 def test_the_seed_sets_its_photos_on_the_demo(pumba: Product, settings: Settings) -> None:
     # The seed's drawn photos (Jack, CAT-8: A) are set by the system, with no one named, as its products are added.
     settings.DEMO_SEED = True
