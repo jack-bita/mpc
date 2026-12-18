@@ -1514,6 +1514,19 @@
       "doneToday": "Bei mpya za {name} zimeanza leo.",
       "doneLater": "Bei mpya za {name} zitaanza {day}."
     },
+    "buying": {
+      "title": "Bei ya kununua",
+      "none": "Bado haina bei ya kununua.",
+      "perUnit": "{amount} kwa {unit}",
+      "sheetTitle": "Badilisha bei ya kununua ya {name}",
+      "description": "Bei ambayo duka linalipa kununua bidhaa hii. Wanaoiona ni wenye ruhusa tu.",
+      "day": "Kuanzia lini",
+      "dayHint": "Leo, au siku ijayo. Mpaka siku hiyo, bei ya sasa inaendelea.",
+      "cost": "Bei kwa {unit} (TSh)",
+      "save": "Hifadhi",
+      "doneToday": "Bei ya kununua ya {name} imeanza leo.",
+      "doneLater": "Bei ya kununua ya {name} itaanza {day}."
+    },
     "sideSheet": {
       "title": "Pande",
       "side": "Upande",

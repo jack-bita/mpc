@@ -17,6 +17,8 @@
 //     Mfuko 50 kg cha kwanza   TSh 65,000 · jumla 62,000 · chini 60,000   [Badilisha]
 //                              Kuanzia 07/01/2030: TSh 68,000 · jumla 65,000 · chini 63,000
 //     Kilo                     TSh 1,400                                 [Badilisha]
+//   Bei ya kununua                                                 [Badilisha]
+//     TSh 1,100 kwa kg
 //   Pande                                                         [Weka upande]
 //     Vyakula   Rafu 2 · Agiza ikifika kg 5                       [Badilisha]
 //   [Acha kuuza]
@@ -41,8 +43,9 @@
 // Picha (CAT-8), at the top, above Taarifa zake (Jack: A): the photo, set, replaced and taken off in Sheets, by whoever
 // may change it, while it is sold (product-photo.tsx).
 // Every Sheet's done line shows in one place, the page's line (news-line.tsx).
-// No buying price on this card: Bei ya kununua is a card of its own, for whoever holds cost.view (CAT-5). Opened from
-// outside the app, the arrow leads to Bidhaa.
+// No buying price on Vipimo: Bei ya kununua is a card of its own under it, for whoever holds cost.view on every side,
+// and no card at all for anyone else, with its own Sheet (buying-price.tsx, CAT-5). Opened from outside the app, the
+// arrow leads to Bidhaa.
 //
 // An office screen: it asks the server through the store of server answers (rule 5). The server keeps it to the sides
 // the product is sold on: one sold on no side the person sees is "not found", said as any refusal is.
@@ -70,6 +73,7 @@ import {
 import { Arrived, useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
 import { type SideRow, useSideSheets } from "./side-sheets";
+import { BuyingPrice } from "./buying-price";
 import { usePriceSheet } from "./price-sheet";
 import { ProductPhoto } from "./product-photo";
 import { useProductStatus } from "./product-status";
@@ -167,6 +171,7 @@ function Loaded({
           </div>
         ) : null}
       </Units>
+      <BuyingPrice product={product} timezone={timezone} news={line} />
       <Sides product={product} changeButton={sides.changeButton}>
         {sides.putButton}
       </Sides>

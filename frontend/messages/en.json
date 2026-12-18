@@ -1514,6 +1514,19 @@
       "doneToday": "The new prices of {name} start today.",
       "doneLater": "The new prices of {name} start on {day}."
     },
+    "buying": {
+      "title": "Buying price",
+      "none": "No buying price yet.",
+      "perUnit": "{amount} per {unit}",
+      "sheetTitle": "Change the buying price of {name}",
+      "description": "What the shop pays to buy this product. Only those allowed can see it.",
+      "day": "Starting when",
+      "dayHint": "Today, or a day to come. Until that day, the current price goes on.",
+      "cost": "Price per {unit} (TSh)",
+      "save": "Save",
+      "doneToday": "The buying price of {name} started today.",
+      "doneLater": "The buying price of {name} will start on {day}."
+    },
     "sideSheet": {
       "title": "Sides",
       "side": "Side",
