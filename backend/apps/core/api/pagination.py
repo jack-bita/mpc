@@ -15,5 +15,6 @@ class CursorPage(CursorPagination):
     # a row twice), while a cursor marks a place in the order that stays put.
     # Newest first, by the server's clock: `created_at` is set by the server when the row is saved. The id
     # would not do: the client makes it (ADR-0007), and a phone's clock may be wrong. `-id` settles rows
-    # saved in the same microsecond, so every row keeps one place in the order.
-    ordering = ("-created_at", "-id")
+    # saved in the same microsecond, so every row keeps one place in the order. Any number of fields, so a list
+    # that pages by its own day first (Historia ya bei, CAT-5) names three.
+    ordering: tuple[str, ...] = ("-created_at", "-id")

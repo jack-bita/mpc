@@ -22,6 +22,7 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from pytest_django import Settings
 
 from apps.catalog.models import Price, Product, SellingUnit, SellingUnitStatus
 from apps.catalog.selectors import price_on
@@ -407,3 +408,90 @@ def test_price_rows_recorded_for_the_laptops(shop_a: Shop, side_a: Side, manager
     with shop_context(shop_a):
         lines = list(Change.objects.filter(entity="price").order_by("seq").values_list("record_id", "op"))
     assert lines == [(first.pk, ChangeOp.UPSERT), (later.pk, ChangeOp.UPSERT)]
+
+
+def _visitors_bag(shop: Shop, side: Side, visitor: StaffMember, name: str = PUMBA) -> SellingUnit:
+    # A product a demo visitor added, so it names them as its adder, with its 50 kg bag, as Bidhaa mpya adds one.
+    with shop_context(shop):
+        product = add_product(
+            shop, product_id=uuid.uuid7(), name=name, base_unit="kg", sides=[StartingSide(side)], by=visitor
+        )
+        return add_selling_unit(
+            product,
+            unit_id=uuid.uuid7(),
+            name="Mfuko 50 kg",
+            word_one="mfuko",
+            word_many="mifuko",
+            factor=Decimal("50"),
+            by=visitor,
+        )
+
+
+def test_on_the_demo_a_seed_products_price_starts_tomorrow(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # CAT-5 (Jack: the seed's prices start from tomorrow). Every demo visitor is Meneja (OPS-3): a 10-shilling Pumba
+    # from today would show to every visitor after them, on Bidhaa and on the laptops, until the morning's seed. From
+    # tomorrow it still shows as coming, and the seed makes the shop again before it starts. The seed's products have
+    # no adder (by=None); the refusal sits beside the day's box, and nothing is saved.
+    settings.DEMO_SEED = True
+    bag = _bag(shop_a, side_a)
+    with pytest.raises(ValidationError) as refused:
+        _set(bag, manager, retail=Decimal("10"), jumla=None, floor=None)
+    assert refused.value.error_dict.keys() == {"effective_from"}
+    assert _code(refused) == {"demo.prices_from_tomorrow"}
+
+    tomorrow = shop_today(shop_a) + dt.timedelta(days=1)
+    _set(bag, manager, day=tomorrow)
+    assert _on(bag, shop_today(shop_a)) is None
+    coming = _on(bag, tomorrow)
+    assert coming is not None and coming.retail == RETAIL
+
+
+def test_a_visitors_own_products_price_starts_today(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # A product a visitor added is theirs to try: its price may start today, as nobody else meets it on the seed's.
+    settings.DEMO_SEED = True
+    bag = _visitors_bag(shop_a, side_a, manager)
+    _set(bag, manager)
+    today = _on(bag, shop_today(shop_a))
+    assert today is not None and today.retail == RETAIL
+
+
+def test_the_system_sets_a_seed_products_price_from_today_on_the_demo(
+    shop_a: Shop, side_a: Side, settings: Settings
+) -> None:
+    # The seed itself acts as the system (by=None), and prices its products from today, as the demo opens with them.
+    settings.DEMO_SEED = True
+    bag = _bag(shop_a, side_a)
+    _set(bag, None, note="Bei ya mwanzo")
+    assert _on(bag, shop_today(shop_a)) is not None
+
+
+def test_on_the_demo_a_price_note_isnt_kept(
+    shop_a: Shop, side_a: Side, manager: StaffMember, settings: Settings
+) -> None:
+    # Every reader of Historia ya bei sees a note, signed by the shared Meneja: a visitor's words would show to every
+    # visitor after them, as a setting's note would (demo.no_note, SHOP-5's second review). On their own product too.
+    # Both mistakes come at once, each beside its box, as the service's other mistakes do.
+    settings.DEMO_SEED = True
+    seeds = _bag(shop_a, side_a)
+    own = _visitors_bag(shop_a, side_a, manager, name=LICK)
+    with pytest.raises(ValidationError) as refused:
+        _set(seeds, manager, note="Bei mpya ya msambazaji")
+    assert {field: {e.code for e in errors} for field, errors in refused.value.error_dict.items()} == {
+        "effective_from": {"demo.prices_from_tomorrow"},
+        "note": {"demo.no_note"},
+    }
+    with pytest.raises(ValidationError) as refused:
+        _set(own, manager, note="Bei mpya ya msambazaji")
+    assert _code(refused) == {"demo.no_note"}
+    with shop_context(shop_a):
+        assert not Price.objects.exists()
+
+
+def test_off_the_demo_a_price_starts_today_with_its_note(shop_a: Shop, side_a: Side, manager: StaffMember) -> None:
+    # On a real shop neither rule asks anything: the seed's sign is never there (settings.DEMO_SEED is False).
+    bag = _bag(shop_a, side_a)
+    assert _set(bag, manager, note="Bei mpya ya msambazaji").note == "Bei mpya ya msambazaji"

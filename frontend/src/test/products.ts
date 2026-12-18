@@ -54,7 +54,8 @@ export function productRoute(id: string): string {
 }
 
 /** Pumba ya mahindi in full (E1, E2): on Vyakula, counted in kg, tagged Ng'ombe, its bag at 65,000 (jumla 62,000,
- * floor 60,000) and its kilo at 1,400, weighed; one the person may change (CAT-9); unless told otherwise. */
+ * floor 60,000) and its kilo at 1,400, weighed, neither with a price to come; one the person may change (CAT-9), and
+ * whose prices they may change, with no buying price shown (CAT-5); unless told otherwise. */
 export function product(fields: Partial<Product> = {}): Product {
   return {
     id: "019a9000-0000-7000-8000-00000000aaaa",
@@ -86,6 +87,8 @@ export function product(fields: Partial<Product> = {}): Product {
         retail: "65000.00",
         jumla: "62000.00",
         floor: "60000.00",
+        // CAT-5: no price to come.
+        coming: [],
       },
       {
         id: "019a9000-0000-7000-8000-00000000dddd",
@@ -99,6 +102,7 @@ export function product(fields: Partial<Product> = {}): Product {
         retail: "1400.00",
         jumla: null,
         floor: null,
+        coming: [],
       },
     ],
     // CAT-11: no kipimo stopped; its Vyakula row, shelf Rafu 2, which the person may change; nowhere else to put it.
@@ -126,6 +130,10 @@ export function product(fields: Partial<Product> = {}): Product {
     stopped_reason: null,
     // No photo yet (CAT-8): its Picha card says Hakuna picha.
     photo: null,
+    // CAT-5: the person may change its prices, and sees no buying price, as one without cost.view.
+    may_change_prices: true,
+    buying: null,
+    may_set_cost: false,
     ...fields,
   };
 }

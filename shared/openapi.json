@@ -992,6 +992,121 @@
                 }
             }
         },
+        "/api/v1/catalog/products/{id}/cost/": {
+            "post": {
+                "operationId": "catalog_products_cost_create",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewCostRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/products/{id}/cost-history/": {
+            "get": {
+                "operationId": "catalog_products_cost_history_list",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "name": "cursor",
+                        "required": false,
+                        "in": "query",
+                        "description": "The pagination cursor value.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedCostRowList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/catalog/products/{id}/photo/": {
             "get": {
                 "operationId": "catalog_products_photo_retrieve",
@@ -1107,6 +1222,121 @@
                             }
                         }
                     }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/products/{id}/price-history/": {
+            "get": {
+                "operationId": "catalog_products_price_history_list",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "name": "cursor",
+                        "required": false,
+                        "in": "query",
+                        "description": "The pagination cursor value.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedPriceRowList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog/products/{id}/prices/": {
+            "post": {
+                "operationId": "catalog_products_prices_create",
+                "description": "POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).\n\nThe client makes the new row's id and sends it with the row. A phone whose answer was lost sends the\nsame request again, with the same id, and gets the stored row back, with the same 201: the row as it is\nnow, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat\ngets the stored row whatever else it carries. A route that makes rows builds on this, names what a\ncreate sends (`create_serializer_class`), and writes create_row(), which calls its service.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangedPricesRequest"
+                            }
+                        }
+                    },
+                    "required": true
                 },
                 "security": [
                     {
@@ -5577,6 +5807,31 @@
                     "staff"
                 ]
             },
+            "Buying": {
+                "type": "object",
+                "properties": {
+                    "today": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CostOnADay"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Today's buying price; null while none has started."
+                    },
+                    "coming": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CostOnADay"
+                        },
+                        "description": "Those still to come, nearest day first."
+                    }
+                },
+                "required": [
+                    "coming",
+                    "today"
+                ]
+            },
             "CarriedEnvelopeRequest": {
                 "type": "object",
                 "properties": {
@@ -5636,6 +5891,33 @@
                 ],
                 "type": "string",
                 "description": "* `upsert` - Added or changed\n* `archive` - Archived"
+            },
+            "ChangedPricesRequest": {
+                "type": "object",
+                "properties": {
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day the prices start on: today or a day to come."
+                    },
+                    "note": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Why: Bei mpya ya msambazaji.",
+                        "maxLength": 200
+                    },
+                    "prices": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NewPriceRequest"
+                        },
+                        "maxItems": 100
+                    }
+                },
+                "required": [
+                    "effective_from",
+                    "prices"
+                ]
             },
             "ChangedProductRequest": {
                 "type": "object",
@@ -6015,6 +6297,68 @@
                     "id",
                     "reason",
                     "voided"
+                ]
+            },
+            "CostOnADay": {
+                "type": "object",
+                "properties": {
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day it starts on."
+                    },
+                    "cost": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "description": "Per base unit: 1,100 a kg."
+                    }
+                },
+                "required": [
+                    "cost",
+                    "effective_from"
+                ]
+            },
+            "CostRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day it starts on."
+                    },
+                    "cost": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "description": "Per base unit: 1,100 a kg."
+                    },
+                    "came_from": {
+                        "type": "string",
+                        "description": "manual, delivery, opening_count or import."
+                    },
+                    "set_by": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Who set it; null for the system (Mfumo)."
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it was set."
+                    }
+                },
+                "required": [
+                    "came_from",
+                    "cost",
+                    "created_at",
+                    "effective_from",
+                    "id",
+                    "set_by"
                 ]
             },
             "DayDecision": {
@@ -7437,6 +7781,72 @@
                 "type": "string",
                 "description": "* `wrong_amount` - wrong_amount"
             },
+            "NewCostRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The buying price's new id, made by the app (ADR-0007)."
+                    },
+                    "cost": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "description": "Per base unit: 1,180 a kg."
+                    },
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day it starts on: today or a day to come."
+                    }
+                },
+                "required": [
+                    "cost",
+                    "effective_from",
+                    "id"
+                ]
+            },
+            "NewPriceRequest": {
+                "type": "object",
+                "properties": {
+                    "unit": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Which kipimo of the product."
+                    },
+                    "price_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Its new price's id, made by the app (ADR-0007)."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "description": "Its retail price from the day."
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Its jumla price from the day; none: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "Its lowest price from the day; none: no bargaining."
+                    }
+                },
+                "required": [
+                    "price_id",
+                    "retail",
+                    "unit"
+                ]
+            },
             "NewProductRequest": {
                 "type": "object",
                 "properties": {
@@ -8115,6 +8525,32 @@
                     "voided"
                 ]
             },
+            "PaginatedCostRowList": {
+                "type": "object",
+                "required": [
+                    "results"
+                ],
+                "properties": {
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cD00ODY%3D\""
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cj0xJnA9NDg3"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CostRow"
+                        }
+                    }
+                }
+            },
             "PaginatedDeviceList": {
                 "type": "object",
                 "required": [
@@ -8169,6 +8605,32 @@
                     "waiting": {
                         "type": "integer",
                         "description": "How many flags wait, under the filters asked."
+                    }
+                }
+            },
+            "PaginatedPriceRowList": {
+                "type": "object",
+                "required": [
+                    "results"
+                ],
+                "properties": {
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cD00ODY%3D\""
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cj0xJnA9NDg3"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PriceRow"
+                        }
                     }
                 }
             },
@@ -8975,6 +9437,103 @@
                     "staff"
                 ]
             },
+            "PriceRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day it starts on."
+                    },
+                    "unit_name": {
+                        "type": "string",
+                        "description": "Its kipimo: \"Mfuko 50 kg\"."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$"
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "None: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "None: no bargaining."
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "Why it changed; empty for none."
+                    },
+                    "set_by": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Who set it; null for the system (Mfumo)."
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it was set."
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "effective_from",
+                    "floor",
+                    "id",
+                    "jumla",
+                    "note",
+                    "retail",
+                    "set_by",
+                    "unit_name"
+                ]
+            },
+            "PriceToCome": {
+                "type": "object",
+                "properties": {
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The shop's day it starts on."
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$"
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "None: no jumla price."
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "nullable": true,
+                        "description": "None: no bargaining."
+                    }
+                },
+                "required": [
+                    "effective_from",
+                    "floor",
+                    "jumla",
+                    "retail"
+                ]
+            },
             "Product": {
                 "type": "object",
                 "properties": {
@@ -9081,14 +9640,34 @@
                         "format": "uuid",
                         "nullable": true,
                         "description": "The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none."
+                    },
+                    "may_change_prices": {
+                        "type": "boolean",
+                        "description": "Whether the person may change its prices: price.change on every side it is sold on (CAT-5)."
+                    },
+                    "buying": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Buying"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Its buying price, today's and to come; null without cost.view on every side."
+                    },
+                    "may_set_cost": {
+                        "type": "boolean",
+                        "description": "Whether the person may set its buying price: cost.view and price.change on every side (CAT-5)."
                     }
                 },
                 "required": [
                     "base_unit",
                     "base_unit_fixed",
+                    "buying",
                     "id",
                     "may_add_unit",
                     "may_change",
+                    "may_change_prices",
+                    "may_set_cost",
                     "name",
                     "other_names",
                     "photo",
@@ -10993,9 +11572,17 @@
                         "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
                         "nullable": true,
                         "description": "Today's lowest price; none: no bargaining."
+                    },
+                    "coming": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PriceToCome"
+                        },
+                        "description": "Its prices still to come, nearest day first (CAT-5)."
                     }
                 },
                 "required": [
+                    "coming",
                     "factor",
                     "floor",
                     "id",

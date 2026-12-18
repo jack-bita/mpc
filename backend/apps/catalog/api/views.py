@@ -9,9 +9,12 @@ Thin, as every route is (ADR-0015): the products are found and read by the selec
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any, cast
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.http import FileResponse
 from drf_spectacular.utils import extend_schema
@@ -20,16 +23,20 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from apps.catalog.api.pagination import ProductPage, StoppedPage
+from apps.catalog.api.pagination import HistoryPage, ProductPage, StoppedPage
 from apps.catalog.api.serializers import (
     AddedUnitSerializer,
+    ChangedPricesSerializer,
     ChangedProductSerializer,
     ChangedProductSideSerializer,
     ChangedTagSerializer,
     ChangedUnitSerializer,
+    CostRowSerializer,
+    NewCostSerializer,
     NewProductSerializer,
     NewProductSideSerializer,
     NewTagSerializer,
+    PriceRowSerializer,
     ProductLineSerializer,
     ProductPhotoQuery,
     ProductReasonSerializer,
@@ -41,11 +48,13 @@ from apps.catalog.api.serializers import (
     StoppedLineSerializer,
     VersionSerializer,
 )
-from apps.catalog.models import Product, ProductSide, SellingUnit, Tag
+from apps.catalog.models import Price, Product, ProductCost, ProductSide, SellingUnit, Tag
 from apps.catalog.permissions import require_on_a_side_at_least
 from apps.catalog.selectors import (
     ProductInFull,
+    cost_history,
     on_the_list,
+    price_history,
     product_in_full,
     product_lines,
     products_found,
@@ -55,6 +64,7 @@ from apps.catalog.selectors import (
     stopped_lines,
 )
 from apps.catalog.services import (
+    NewPrice,
     NewUnit,
     StartingSide,
     add_product_with_units,
@@ -62,6 +72,7 @@ from apps.catalog.services import (
     add_unit_with_price,
     archive_product,
     bring_back_product,
+    change_prices,
     change_product,
     change_product_side,
     change_selling_unit,
@@ -69,6 +80,7 @@ from apps.catalog.services import (
     make_default_unit,
     put_on_side,
     remove_product_photo,
+    set_cost,
     set_product_photo,
 )
 from apps.control.api.downloads import PHOTO_ANSWER, photo_answer
@@ -90,6 +102,8 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
     # POST products/{id}/archive/ and bring-back/: Acha kuuza and Rudisha, each with why, answered with its page.
     # PUT and GET products/{id}/photo/, POST products/{id}/remove-photo/: its photo set, opened and taken off (CAT-8).
     # GET products/stopped/: Zisizouzwa tena, the stopped products, newest stop first, 50 at a time (CAT-9).
+    # POST products/{id}/prices/ and cost/: Badilisha bei and Bei ya kununua, each answered with its page (CAT-5).
+    # GET products/{id}/price-history/ and cost-history/: Historia ya bei's two lists, newest day first (CAT-5).
     model = Product
     # A product has no one side: it is the whole shop's, sold on one side or more (ProductSide). So the base keeps none
     # of its rows by a side link, and base_rows below keeps them to the sides they are sold on instead (CAT-1's note).
@@ -112,6 +126,15 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         "photo": Permission.PRODUCT_MANAGE,
         "remove_photo": Permission.PRODUCT_MANAGE,
         "photo_file": SEES_THE_SIDE,
+        # Its prices (CAT-5): with price.change, on a side at least here and on every side it is sold on in the
+        # service, as one price serves every side. Its buying price is behind cost.view, the key that sees it, and
+        # price.change too, both on a side at least here and on every side in the service (set_cost).
+        "prices": Permission.PRICE_CHANGE,
+        "cost": Permission.COST_VIEW,
+        # Historia ya bei (CAT-5): its prices for whoever sees the product, as today's are on Bidhaa; its buying
+        # prices behind cost.view, on a side at least here, before any row is read, and on every side in the read.
+        "price_history": SEES_THE_SIDE,
+        "cost_history": Permission.COST_VIEW,
     }
     create_serializer_class = NewProductSerializer
     edit_serializer_class = ChangedProductSerializer
@@ -169,8 +192,9 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         # A change (CAT-9) the same: on a side at least here, so a person with the key nowhere is refused before the
         # form is read; on every side the product is sold on in the service, which an Order writer on Vyakula alone
         # holds for Pumba, and not for the lick, which Dawa sells too.
-        if self.action in _ASKED_ON_A_SIDE_AT_LEAST and side_id is None and not self._replaying:
-            _manage_on_a_side_at_least(self)
+        keys = _ASKED_ON_A_SIDE_AT_LEAST.get(self.action or "")
+        if keys is not None and side_id is None and not self._replaying:
+            _on_a_side_at_least(self, *keys)
             return
         super().check_side_permission(request, side_id)
 
@@ -304,6 +328,104 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         )
         return Response(self.get_serializer(done).data)
 
+    # Badilisha bei (CAT-5): new prices for the vipimo whose boxes changed, all from one day, all or none. Who may, the
+    # day, the demo and each kipimo's mistakes are change_prices's, each said beside its box (`prices.1.floor`).
+    @extend_schema(request=ChangedPricesSerializer, responses=ProductSerializer)
+    @action(detail=True, methods=["post"])
+    def prices(self, request: Request, pk: str | None = None) -> Response:
+        # The product first, among those sold on a side the person sees, so another is "not found" before anything
+        # sent is read, as for every action here.
+        product = self.get_object()
+        sent = ChangedPricesSerializer(data=request.data)
+        sent.is_valid(raise_exception=True)
+        data = sent.validated_data
+        rows = data["prices"]
+
+        def sent_before() -> bool:
+            # The send's first price, saved on this product: the same Sheet sent again, its answer lost (ADR-0007). Its
+            # first id names the send, as CreateOnceMixin's id names a create; one of another product's is no repeat,
+            # and the service says it is taken.
+            return (
+                bool(rows)
+                and Price.objects.filter(pk=rows[0]["price_id"], selling_unit__product_id=product.pk).exists()
+            )
+
+        def act() -> None:
+            change_prices(
+                product,
+                effective_from=data["effective_from"],
+                note=data["note"],
+                prices=[
+                    NewPrice(
+                        unit_id=row["unit"],
+                        price_id=row["price_id"],
+                        retail=row["retail"],
+                        jumla=row["jumla"],
+                        floor=row["floor"],
+                    )
+                    for row in rows
+                ],
+                by=self._by(),
+            )
+
+        return self._once(product, sent_before, act)
+
+    # Bei ya kununua (CAT-5): the buying price per base unit from a day. Who may (cost.view and price.change on every
+    # side), the day, the demo and the amount are set_cost's.
+    @extend_schema(request=NewCostSerializer, responses=ProductSerializer)
+    @action(detail=True, methods=["post"])
+    def cost(self, request: Request, pk: str | None = None) -> Response:
+        product = self.get_object()
+        sent = NewCostSerializer(data=request.data)
+        sent.is_valid(raise_exception=True)
+        data = sent.validated_data
+
+        def sent_before() -> bool:
+            # This product's buying price with the send's id: the same Sheet sent again.
+            return ProductCost.objects.filter(pk=data["id"], product_id=product.pk).exists()
+
+        def act() -> None:
+            # An id another shop's row holds is found only by the insert (refusing_a_taken_id); one this shop's other
+            # product holds, by set_cost's own check, which calls it "unique": both said as the id taken (03 §5.4).
+            with refusing_a_taken_id(ProductCost), _id_said_as_taken():
+                set_cost(
+                    product, cost_id=data["id"], cost=data["cost"], effective_from=data["effective_from"], by=self._by()
+                )
+
+        return self._once(product, sent_before, act)
+
+    # Historia ya bei's prices (CAT-5): every price of the product's vipimo, newest day first, 50 at a time.
+    @extend_schema(responses=PriceRowSerializer(many=True))
+    @action(detail=True, methods=["get"], url_path="price-history", pagination_class=HistoryPage)
+    def price_history(self, request: Request, pk: str | None = None) -> Response:
+        # The page class itself: DRF's helper is typed for the route's own rows, products, and these are prices.
+        pages = cast(HistoryPage, self.paginator)
+        page = pages.paginate_queryset(price_history(self.get_object()), request, view=self)
+        return self.get_paginated_response(PriceRowSerializer(page, many=True).data)
+
+    # Historia ya bei's buying prices (CAT-5): the same way, only to whoever holds cost.view on every side the product
+    # is sold on (cost_history asks), so a seller never reads what the shop paid (spec §6, 02 §17).
+    @extend_schema(responses=CostRowSerializer(many=True))
+    @action(detail=True, methods=["get"], url_path="cost-history", pagination_class=HistoryPage)
+    def cost_history(self, request: Request, pk: str | None = None) -> Response:
+        pages = cast(HistoryPage, self.paginator)
+        page = pages.paginate_queryset(cost_history(self.get_object(), by=self._by()), request, view=self)
+        return self.get_paginated_response(CostRowSerializer(page, many=True).data)
+
+    def _once(self, product: Product, sent_before: Callable[[], bool], act: Callable[[], None]) -> Response:
+        # Saves once however often the same send arrives, and answers with the page either way, as CreateOnceMixin
+        # does for a create. Looked for first; then, if the save is refused, looked for again: another copy of this
+        # very send, sent at the same moment, may have saved while this one was busy, and its clash is no mistake of
+        # the person's. Its own transaction (a savepoint inside a test's), so a refusal undoes only this part.
+        if not sent_before():
+            try:
+                with transaction.atomic():
+                    act()
+            except ValidationError, IntegrityError:
+                if not sent_before():
+                    raise
+        return Response(self.get_serializer(product).data)
+
     def _acted(self, request: Request, act: Callable[..., Product]) -> Response:
         # The product, found among those sold on a side the person sees (get_object): another is "not found", read
         # before the form, so it tells nothing of another shop's.
@@ -321,18 +443,44 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         return _page_of(self, product)
 
 
-# The changes to a product a person may start with product.manage on one side, as a product has no one side; the
-# service then asks it on every side the product starts on or is sold on (Jack, CAT-1: B).
-_ASKED_ON_A_SIDE_AT_LEAST = frozenset({"create", "partial_update", "archive", "bring_back", "photo", "remove_photo"})
+# The changes to a product a person may start with their keys on one side, as a product has no one side; the service
+# then asks them on every side the product starts on or is sold on (Jack, CAT-1: B). Its prices with price.change, and
+# its buying price with cost.view and price.change both, as set_cost asks (CAT-5).
+_ASKED_ON_A_SIDE_AT_LEAST: dict[str, tuple[Permission, ...]] = {
+    "create": (Permission.PRODUCT_MANAGE,),
+    "partial_update": (Permission.PRODUCT_MANAGE,),
+    "archive": (Permission.PRODUCT_MANAGE,),
+    "bring_back": (Permission.PRODUCT_MANAGE,),
+    "photo": (Permission.PRODUCT_MANAGE,),
+    "remove_photo": (Permission.PRODUCT_MANAGE,),
+    "prices": (Permission.PRICE_CHANGE,),
+    "cost": (Permission.COST_VIEW, Permission.PRICE_CHANGE),
+    "cost_history": (Permission.COST_VIEW,),
+}
 
 
-def _manage_on_a_side_at_least(view: ShopViewSet[Any]) -> None:
-    # product.manage on a side at least: someone who holds it nowhere is refused before the service is called, which
-    # asks it on every side the product is sold on (Jack, CAT-1: B). None: held on every side.
-    held_on = view.held.sides_with(Permission.PRODUCT_MANAGE)
-    if held_on is not None and not held_on:
-        # English for the logs; the screens translate the code (ADR-0032).
-        raise exceptions.PermissionDenied("This person may not product.manage on any side.")
+def _on_a_side_at_least(view: ShopViewSet[Any], *keys: Permission) -> None:
+    # Each of `keys` on a side at least: someone who holds one nowhere is refused before the service is called, which
+    # asks them on every side the product is sold on (Jack, CAT-1: B). None: held on every side.
+    for key in keys:
+        held_on = view.held.sides_with(key)
+        if held_on is not None and not held_on:
+            # English for the logs; the screens translate the code (ADR-0032).
+            raise exceptions.PermissionDenied(f"This person may not {key} on any side.")
+
+
+@contextmanager
+def _id_said_as_taken() -> Iterator[None]:
+    # set_cost's full_clean finds an id this shop's row holds, and calls it "unique": said as the id taken, the same
+    # code another shop's row gets, so the answer tells nothing of whose it is (03 §5.4). Its other mistakes stay.
+    try:
+        yield
+    except ValidationError as refused:
+        if not hasattr(refused, "error_dict") or "id" not in refused.error_dict:
+            raise
+        problems = dict(refused.error_dict)
+        problems["id"] = [ValidationError("This id is already in use.", code="id.taken")]
+        raise ValidationError(problems) from None
 
 
 def _page_of(view: ShopViewSet[Any], product: Product) -> ProductInFull:
@@ -389,7 +537,7 @@ class SellingUnitViewSet(CreateOnceMixin[SellingUnit], EditMixin[SellingUnit]):
             super().check_side_permission(request, side_id)
             return
         self.permission_needed()
-        _manage_on_a_side_at_least(self)
+        _on_a_side_at_least(self, Permission.PRODUCT_MANAGE)
 
     def create_row(self, data: dict[str, Any]) -> SellingUnit:
         # The product is one sold on a side the person sees (ProductField); add_unit_with_price asks who may, and

@@ -1360,7 +1360,8 @@
       "no": "Hapana",
       "units": "Vipimo na bei za leo",
       "jumla": "jumla {amount}",
-      "floor": "chini {amount}"
+      "floor": "chini {amount}",
+      "coming": "Kuanzia {day}: {prices}"
     },
     "units": {
       "kg": "kg",
@@ -1499,6 +1500,46 @@
       },
       "firstMark": "cha kwanza",
       "stoppedTitle": "Vilivyoachwa"
+    },
+    "priceSheet": {
+      "button": "Badilisha bei",
+      "title": "Badilisha bei za {name}",
+      "description": "Andika bei mpya za vipimo unavyobadilisha. Vingine vitabaki kama vilivyo.",
+      "day": "Kuanzia lini",
+      "dayHint": "Leo, au siku ijayo. Mpaka siku hiyo, bei za sasa zinaendelea.",
+      "note": "Sababu",
+      "noteHint": "Si lazima. Kwa mfano: Bei mpya ya msambazaji.",
+      "save": "Hifadhi",
+      "nothing": "Hujabadilisha bei yoyote.",
+      "doneToday": "Bei mpya za {name} zimeanza leo.",
+      "doneLater": "Bei mpya za {name} zitaanza {day}."
+    },
+    "buying": {
+      "title": "Bei ya kununua",
+      "none": "Bado haina bei ya kununua.",
+      "perUnit": "{amount} kwa {unit}",
+      "sheetTitle": "Badilisha bei ya kununua ya {name}",
+      "description": "Bei ambayo duka linalipa kununua bidhaa hii. Wanaoiona ni wenye ruhusa tu.",
+      "day": "Kuanzia lini",
+      "dayHint": "Leo, au siku ijayo. Mpaka siku hiyo, bei ya sasa inaendelea.",
+      "cost": "Bei kwa {unit} (TSh)",
+      "save": "Hifadhi",
+      "doneToday": "Bei ya kununua ya {name} imeanza leo.",
+      "doneLater": "Bei ya kununua ya {name} itaanza {day}."
+    },
+    "history": {
+      "title": "Historia ya bei",
+      "prices": "Bei za kuuza",
+      "costs": "Bei za kununua",
+      "noPrices": "Bado hakuna bei.",
+      "noCosts": "Bado hakuna bei ya kununua.",
+      "system": "Mfumo",
+      "came": {
+        "manual": "Imeandikwa",
+        "delivery": "Mzigo ulioingia",
+        "opening_count": "Hesabu ya mwanzo",
+        "import": "Imeletwa kutoka faili"
+      }
     },
     "sideSheet": {
       "title": "Pande",
@@ -1855,6 +1896,7 @@
       "photos_fixed": "Kwenye demo, picha haihifadhiwi, ili uso wa mtu halisi usionekane kwa kila mgeni.",
       "product_photos_fixed": "Kwenye demo, picha ya bidhaa haihifadhiwi, ili picha aliyochagua mgeni mmoja isionekane kwa kila mgeni.",
       "rules_from_tomorrow": "Kwenye demo, thamani mpya huanza kesho au baadaye, ili kila mgeni wa leo akute duka lilivyo.",
+      "prices_from_tomorrow": "Kwenye demo, bei mpya ya bidhaa za mwanzo huanza kesho au baadaye, ili kila mgeni wa leo azikute bei zilivyo. Kwenye bidhaa uliyoongeza, inaweza kuanza leo.",
       "no_note": "Kwenye demo, maelezo hayahifadhiwi. Acha kisanduku hiki wazi.",
       "closures_from_tomorrow": "Kwenye demo, ni siku za kuanzia kesho tu zinazoweza kufungwa au kufunguliwa, ili kila mgeni wa leo akute duka lilivyo.",
       "ready_reasons": "Kwenye demo, chagua moja ya sababu zilizo tayari.",

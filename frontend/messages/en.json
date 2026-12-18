@@ -1360,7 +1360,8 @@
       "no": "No",
       "units": "Selling units and today's prices",
       "jumla": "wholesale {amount}",
-      "floor": "lowest {amount}"
+      "floor": "lowest {amount}",
+      "coming": "From {day}: {prices}"
     },
     "units": {
       "kg": "kg",
@@ -1499,6 +1500,46 @@
       },
       "firstMark": "first",
       "stoppedTitle": "Stopped"
+    },
+    "priceSheet": {
+      "button": "Change prices",
+      "title": "Change the prices of {name}",
+      "description": "Type the new prices of the vipimo you change. The others stay as they are.",
+      "day": "Starting",
+      "dayHint": "Today, or a day to come. Until that day, the current prices go on.",
+      "note": "Reason",
+      "noteHint": "Optional. For example: the supplier's new price.",
+      "save": "Save",
+      "nothing": "You haven't changed any price.",
+      "doneToday": "The new prices of {name} start today.",
+      "doneLater": "The new prices of {name} start on {day}."
+    },
+    "buying": {
+      "title": "Buying price",
+      "none": "No buying price yet.",
+      "perUnit": "{amount} per {unit}",
+      "sheetTitle": "Change the buying price of {name}",
+      "description": "What the shop pays to buy this product. Only those allowed can see it.",
+      "day": "Starting when",
+      "dayHint": "Today, or a day to come. Until that day, the current price goes on.",
+      "cost": "Price per {unit} (TSh)",
+      "save": "Save",
+      "doneToday": "The buying price of {name} started today.",
+      "doneLater": "The buying price of {name} will start on {day}."
+    },
+    "history": {
+      "title": "Price history",
+      "prices": "Selling prices",
+      "costs": "Buying prices",
+      "noPrices": "No prices yet.",
+      "noCosts": "No buying prices yet.",
+      "system": "System",
+      "came": {
+        "manual": "Typed",
+        "delivery": "A delivery",
+        "opening_count": "The opening count",
+        "import": "Imported from a file"
+      }
     },
     "sideSheet": {
       "title": "Sides",
@@ -1855,6 +1896,7 @@
       "photos_fixed": "On the demo, the photo isn't kept, so nobody's real face is shown to every visitor.",
       "product_photos_fixed": "On the demo, a product's photo isn't kept, so a picture one visitor chose isn't shown to every visitor.",
       "rules_from_tomorrow": "On the demo, a new value starts tomorrow or later, so every visitor today finds the shop as it is.",
+      "prices_from_tomorrow": "On the demo, a new price for the first products starts tomorrow or later, so every visitor today finds the prices as they are. On a product you added, it can start today.",
       "no_note": "On the demo, notes aren't kept. Leave this box empty.",
       "closures_from_tomorrow": "On the demo, only days from tomorrow on can be closed or opened, so every visitor today finds the shop as it is.",
       "ready_reasons": "On the demo, pick one of the ready reasons.",

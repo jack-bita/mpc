@@ -118,6 +118,28 @@ class SideSeenSerializer(serializers.Serializer[Any]):
     name = serializers.CharField()
 
 
+class PriceToComeSerializer(serializers.Serializer[Any]):
+    # A kipimo's price that hasn't started yet (PriceToCome, CAT-5). Money as strings (ADR-0024).
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    retail = serializers.DecimalField(max_digits=14, decimal_places=2)
+    jumla = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="None: no jumla price."
+    )
+    floor = serializers.DecimalField(max_digits=14, decimal_places=2, allow_null=True, help_text="None: no bargaining.")
+
+
+class CostOnADaySerializer(serializers.Serializer[Any]):
+    # A buying price per base unit, from its day (CostOnADay, CAT-5).
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    cost = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Per base unit: 1,100 a kg.")
+
+
+class BuyingSerializer(serializers.Serializer[Any]):
+    # The Bei ya kununua card (Buying, CAT-5), sent only to someone with cost.view.
+    today = CostOnADaySerializer(allow_null=True, help_text="Today's buying price; null while none has started.")
+    coming = CostOnADaySerializer(many=True, help_text="Those still to come, nearest day first.")
+
+
 class UnitTodaySerializer(serializers.Serializer[Any]):
     # One kipimo with today's prices (UnitToday). Its size and money as strings, as every amount in the API is
     # (ADR-0024): the size with three decimals, as a quantity is kept, the money whole shillings (CAT-2).
@@ -138,6 +160,7 @@ class UnitTodaySerializer(serializers.Serializer[Any]):
     floor = serializers.DecimalField(
         max_digits=14, decimal_places=2, allow_null=True, help_text="Today's lowest price; none: no bargaining."
     )
+    coming = PriceToComeSerializer(many=True, help_text="Its prices still to come, nearest day first (CAT-5).")
 
 
 class SideRowSerializer(serializers.Serializer[Any]):
@@ -161,7 +184,8 @@ class SideRowSerializer(serializers.Serializer[Any]):
 
 
 class ProductSerializer(serializers.Serializer[Any]):
-    # One product as its own page shows it (ProductInFull, CAT-4). Never a buying price (02 §17).
+    # One product as its own page shows it (ProductInFull, CAT-4). A buying price only in `buying`, null for anyone
+    # without cost.view on every side it is sold on (CAT-5, 02 §17).
     id = serializers.UUIDField()
     version = serializers.IntegerField(help_text="What an edit sends back (02 §1).")
     name = serializers.CharField()
@@ -189,6 +213,15 @@ class ProductSerializer(serializers.Serializer[Any]):
     stopped_reason = serializers.CharField(allow_null=True, help_text="Why it stopped being sold; null while sold.")
     photo = serializers.UUIDField(
         allow_null=True, help_text="The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none."
+    )
+    may_change_prices = serializers.BooleanField(
+        help_text="Whether the person may change its prices: price.change on every side it is sold on (CAT-5)."
+    )
+    buying = BuyingSerializer(
+        allow_null=True, help_text="Its buying price, today's and to come; null without cost.view on every side."
+    )
+    may_set_cost = serializers.BooleanField(
+        help_text="Whether the person may set its buying price: cost.view and price.change on every side (CAT-5)."
     )
 
 
@@ -358,6 +391,87 @@ class RemoveProductPhotoSerializer(serializers.Serializer[Any]):
     # photo's row keeps.
     photo = serializers.UUIDField(help_text="The photo the page shows.")
     reason = serializers.CharField(max_length=500, allow_blank=True)
+
+
+class NewPriceSerializer(serializers.Serializer[Any]):
+    # One kipimo's row of Badilisha bei (NewPrice, CAT-5). Money as strings with two decimals at most (ADR-0024), which
+    # the service then holds to whole shillings (price.retail_invalid). The kipimo by its id alone: whether it is this
+    # product's, and sent once, is the service's to say beside the row (price.unit_unknown, price.unit_twice).
+    unit = serializers.UUIDField(help_text="Which kipimo of the product.")
+    price_id = serializers.UUIDField(help_text="Its new price's id, made by the app (ADR-0007).")
+    retail = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Its retail price from the day.")
+    jumla = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Its jumla price from the day; none: no jumla price.",
+    )
+    floor = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Its lowest price from the day; none: no bargaining.",
+    )
+
+
+# The most prices one Badilisha bei sends: far more vipimo than any product has (a bag, a half, a kilo).
+MOST_PRICES = 100
+
+
+class ChangedPricesSerializer(serializers.Serializer[Any]):
+    # What Badilisha bei sends (CAT-5): one day, one note, and the vipimo whose prices changed. An empty list is let
+    # through, so the service says it in its own words (price.none_sent). The note's 200 characters, as a price row
+    # keeps. At most MOST_PRICES rows, refused by the list's length before any is read (CAT-5's review): a product
+    # has a few vipimo, and a huge body would build a huge answer, a mistake per row.
+    effective_from = serializers.DateField(help_text="The shop's day the prices start on: today or a day to come.")
+    note = serializers.CharField(
+        max_length=200, allow_blank=True, required=False, default="", help_text="Why: Bei mpya ya msambazaji."
+    )
+    prices = serializers.ListField(child=NewPriceSerializer(), allow_empty=True, max_length=MOST_PRICES)
+
+
+class NewCostSerializer(serializers.Serializer[Any]):
+    # What Bei ya kununua's Sheet sends (CAT-5): the buying price per base unit from a day, with its new id under `id`,
+    # as every row the app makes names it (ADR-0007).
+    id = serializers.UUIDField(help_text="The buying price's new id, made by the app (ADR-0007).")
+    cost = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Per base unit: 1,180 a kg.")
+    effective_from = serializers.DateField(help_text="The shop's day it starts on: today or a day to come.")
+
+
+class PriceRowSerializer(serializers.Serializer[Any]):
+    # One row of Historia ya bei's prices (CAT-5): a Price, with its kipimo's name and its setter's, as the page shows
+    # them. The setter null for the system (the seed, an import): the page says Mfumo. Money as strings (ADR-0024).
+    id = serializers.UUIDField()
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    unit_name = serializers.CharField(source="selling_unit.name", help_text='Its kipimo: "Mfuko 50 kg".')
+    retail = serializers.DecimalField(max_digits=14, decimal_places=2)
+    jumla = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="None: no jumla price."
+    )
+    floor = serializers.DecimalField(max_digits=14, decimal_places=2, allow_null=True, help_text="None: no bargaining.")
+    note = serializers.CharField(allow_blank=True, help_text="Why it changed; empty for none.")
+    set_by = serializers.CharField(
+        source="created_by.display_name", allow_null=True, help_text="Who set it; null for the system (Mfumo)."
+    )
+    created_at = serializers.DateTimeField(help_text="When it was set.")
+
+
+class CostRowSerializer(serializers.Serializer[Any]):
+    # One row of Historia ya bei's buying prices (CAT-5), sent only to someone with cost.view: a ProductCost, with
+    # where it came from (typed, a delivery, the opening count, the import) and its setter's name.
+    id = serializers.UUIDField()
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    cost = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Per base unit: 1,100 a kg.")
+    # Not named `source`, which would hide DRF's own setting of that name on the serializer.
+    came_from = serializers.CharField(source="source", help_text="manual, delivery, opening_count or import.")
+    set_by = serializers.CharField(
+        source="created_by.display_name", allow_null=True, help_text="Who set it; null for the system (Mfumo)."
+    )
+    created_at = serializers.DateTimeField(help_text="When it was set.")
 
 
 class ProductReasonSerializer(serializers.Serializer[Any]):

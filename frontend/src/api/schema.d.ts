@@ -396,6 +396,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/{id}/cost/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_products_cost_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{id}/cost-history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        get: operations["catalog_products_cost_history_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products/{id}/photo/": {
         parameters: {
             query?: never;
@@ -424,6 +474,56 @@ export interface paths {
          */
         put: operations["catalog_products_photo_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{id}/price-history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        get: operations["catalog_products_price_history_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{id}/prices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST: make a row once, however many times the same request arrives (ADR-0007, 03 §5.10).
+         *
+         *     The client makes the new row's id and sends it with the row. A phone whose answer was lost sends the
+         *     same request again, with the same id, and gets the stored row back, with the same 201: the row as it is
+         *     now, so if someone edited it in between, the answer shows the edit. The id names the create: a repeat
+         *     gets the stored row whatever else it carries. A route that makes rows builds on this, names what a
+         *     create sends (`create_serializer_class`), and writes create_row(), which calls its service.
+         */
+        post: operations["catalog_products_prices_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1892,6 +1992,12 @@ export interface components {
             setting: components["schemas"]["SettingRecord"][];
             setting_keys: components["schemas"]["SettingKeyRecord"][];
         };
+        Buying: {
+            /** @description Today's buying price; null while none has started. */
+            today: components["schemas"]["CostOnADay"] | null;
+            /** @description Those still to come, nearest day first. */
+            coming: components["schemas"]["CostOnADay"][];
+        };
         CarriedEnvelopeRequest: {
             /**
              * Format: uuid
@@ -1916,6 +2022,19 @@ export interface components {
          * @enum {string}
          */
         ChangeOpEnum: "upsert" | "archive";
+        ChangedPricesRequest: {
+            /**
+             * Format: date
+             * @description The shop's day the prices start on: today or a day to come.
+             */
+            effective_from: string;
+            /**
+             * @description Why: Bei mpya ya msambazaji.
+             * @default
+             */
+            note: string;
+            prices: components["schemas"]["NewPriceRequest"][];
+        };
         ChangedProductRequest: {
             /** @description The version the page was read at (02 §1). */
             version: number;
@@ -2067,6 +2186,41 @@ export interface components {
             at: string;
             /** @description Who crossed it out, or none while it counts. */
             voided: components["schemas"]["VoidedCorrection"] | null;
+        };
+        CostOnADay: {
+            /**
+             * Format: date
+             * @description The shop's day it starts on.
+             */
+            effective_from: string;
+            /**
+             * Format: decimal
+             * @description Per base unit: 1,100 a kg.
+             */
+            cost: string;
+        };
+        CostRow: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description The shop's day it starts on.
+             */
+            effective_from: string;
+            /**
+             * Format: decimal
+             * @description Per base unit: 1,100 a kg.
+             */
+            cost: string;
+            /** @description manual, delivery, opening_count or import. */
+            came_from: string;
+            /** @description Who set it; null for the system (Mfumo). */
+            set_by: string | null;
+            /**
+             * Format: date-time
+             * @description When it was set.
+             */
+            created_at: string;
         };
         DayDecision: {
             status: components["schemas"]["DayDecisionStatusEnum"];
@@ -2549,6 +2703,50 @@ export interface components {
          * @enum {string}
          */
         MoneyVoidReasonEnum: "wrong_amount";
+        NewCostRequest: {
+            /**
+             * Format: uuid
+             * @description The buying price's new id, made by the app (ADR-0007).
+             */
+            id: string;
+            /**
+             * Format: decimal
+             * @description Per base unit: 1,180 a kg.
+             */
+            cost: string;
+            /**
+             * Format: date
+             * @description The shop's day it starts on: today or a day to come.
+             */
+            effective_from: string;
+        };
+        NewPriceRequest: {
+            /**
+             * Format: uuid
+             * @description Which kipimo of the product.
+             */
+            unit: string;
+            /**
+             * Format: uuid
+             * @description Its new price's id, made by the app (ADR-0007).
+             */
+            price_id: string;
+            /**
+             * Format: decimal
+             * @description Its retail price from the day.
+             */
+            retail: string;
+            /**
+             * Format: decimal
+             * @description Its jumla price from the day; none: no jumla price.
+             */
+            jumla?: string | null;
+            /**
+             * Format: decimal
+             * @description Its lowest price from the day; none: no bargaining.
+             */
+            floor?: string | null;
+        };
         NewProductRequest: {
             /**
              * Format: uuid
@@ -2818,6 +3016,19 @@ export interface components {
             voided: components["schemas"]["TapStamp"] | null;
             after_approval: boolean;
         };
+        PaginatedCostRowList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["CostRow"][];
+        };
         PaginatedDeviceList: {
             /**
              * Format: uri
@@ -2845,6 +3056,19 @@ export interface components {
             results: components["schemas"]["FlagLine"][];
             /** @description How many flags wait, under the filters asked. */
             waiting: number;
+        };
+        PaginatedPriceRowList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["PriceRow"][];
         };
         PaginatedProductLineList: {
             /**
@@ -3175,6 +3399,57 @@ export interface components {
             staff: string;
             pin: string;
         };
+        PriceRow: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description The shop's day it starts on.
+             */
+            effective_from: string;
+            /** @description Its kipimo: "Mfuko 50 kg". */
+            unit_name: string;
+            /** Format: decimal */
+            retail: string;
+            /**
+             * Format: decimal
+             * @description None: no jumla price.
+             */
+            jumla: string | null;
+            /**
+             * Format: decimal
+             * @description None: no bargaining.
+             */
+            floor: string | null;
+            /** @description Why it changed; empty for none. */
+            note: string;
+            /** @description Who set it; null for the system (Mfumo). */
+            set_by: string | null;
+            /**
+             * Format: date-time
+             * @description When it was set.
+             */
+            created_at: string;
+        };
+        PriceToCome: {
+            /**
+             * Format: date
+             * @description The shop's day it starts on.
+             */
+            effective_from: string;
+            /** Format: decimal */
+            retail: string;
+            /**
+             * Format: decimal
+             * @description None: no jumla price.
+             */
+            jumla: string | null;
+            /**
+             * Format: decimal
+             * @description None: no bargaining.
+             */
+            floor: string | null;
+        };
         Product: {
             /** Format: uuid */
             id: string;
@@ -3220,6 +3495,12 @@ export interface components {
              * @description The photo it shows, opened at products/{id}/photo/?photo=<this>; none for none.
              */
             photo: string | null;
+            /** @description Whether the person may change its prices: price.change on every side it is sold on (CAT-5). */
+            may_change_prices: boolean;
+            /** @description Its buying price, today's and to come; null without cost.view on every side. */
+            buying: components["schemas"]["Buying"] | null;
+            /** @description Whether the person may set its buying price: cost.view and price.change on every side (CAT-5). */
+            may_set_cost: boolean;
         };
         ProductLine: {
             /** Format: uuid */
@@ -3863,6 +4144,8 @@ export interface components {
              * @description Today's lowest price; none: no bargaining.
              */
             floor: string | null;
+            /** @description Its prices still to come, nearest day first (CAT-5). */
+            coming: components["schemas"]["PriceToCome"][];
         };
         VersionRequest: {
             /** @description The version the Sheet opened on (02 §1). */
@@ -4706,6 +4989,73 @@ export interface operations {
             };
         };
     };
+    catalog_products_cost_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCostRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_cost_history_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCostRowList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     catalog_products_photo_retrieve: {
         parameters: {
             query?: {
@@ -4759,6 +5109,73 @@ export interface operations {
             content: {
                 "image/jpeg": string;
                 "image/webp": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_price_history_list: {
+        parameters: {
+            query?: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPriceRowList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    catalog_products_prices_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangedPricesRequest"];
             };
         };
         responses: {

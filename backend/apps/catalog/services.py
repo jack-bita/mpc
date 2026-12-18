@@ -8,7 +8,8 @@ put_on_side and change_product_side; and the shop's tags, add_tag and change_tag
 add_selling_unit, change_selling_unit and make_default_unit; their dated prices, set_price; and the product's dated
 buying prices, set_cost. And Bidhaa mpya's one Hifadhi (CAT-4), add_product_with_units: a product with each kipimo and
 its price, saved together or not at all; and + Ongeza kipimo's (CAT-11), add_unit_with_price: one more kipimo with its
-price from today, the same way. A product's photo (CAT-8): set_product_photo and remove_product_photo. Who may is one
+price from today, the same way. Badilisha bei's (CAT-5), change_prices: new prices for several vipimo from one
+day, the same way. A product's photo (CAT-8): set_product_photo and remove_product_photo. Who may is one
 rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
 `product.manage` on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and
 `price.change` for a buying price.
@@ -21,6 +22,7 @@ rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
     add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
     add one with its price (Ongeza kipimo)           every side it is sold on, price.change too
     set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
+    change several vipimo's prices (Badilisha bei)   every side it is sold on, as a price (CAT-5)
     type a buying price (cost.view and price.change) every side it is sold on: seeing it and setting prices both
     put it on a new side                             the new side
     change one side's row (shelf, reorder, sold?)    that side
@@ -334,6 +336,104 @@ def add_unit_with_price(product: Product, new: NewUnit, *, by: StaffMember | Non
             # Raised inside the block, so the kipimo goes back too: never a kilo with no price.
             raise ValidationError(errors)
     return unit
+
+
+@dataclass(frozen=True)
+class NewPrice:
+    """One kipimo's row in Badilisha bei (CAT-5): its new prices from the Sheet's one day, the bag at 68,000 retail,
+    65,000 jumla and a floor of 63,000. `unit_id`: which kipimo; `price_id`: the client's (ADR-0007). `jumla` None: no
+    jumla price; `floor` None: no bargaining."""
+
+    unit_id: uuid.UUID
+    price_id: uuid.UUID
+    retail: Decimal
+    jumla: Decimal | None = None
+    floor: Decimal | None = None
+
+
+def change_prices(
+    product: Product,
+    *,
+    effective_from: dt.date,
+    prices: Sequence[NewPrice],
+    by: StaffMember | None,
+    note: str = "",
+) -> list[Price]:
+    """Badilisha bei's one Hifadhi (CAT-5): new prices for a product's vipimo, all from one day, all saved, or none.
+    The supplier raises pumba: the bag at 68,000 and the kilo at 1,450 from Monday, so the bag and the kilo never
+    disagree on any day. One set_price per kipimo, each with the Sheet's day and note. `by`: who sets them, with
+    price.change on every side the product is sold on, as one price serves every side (spec §6); None for the system or
+    the superuser. Refuses a stopped product (product.archived) and an empty list (price.none_sent); then, all
+    together: the Sheet's day and note, once each, beside their boxes (price.date_past, and on the demo
+    demo.prices_from_tomorrow and demo.no_note), and each kipimo's own mistakes under its place in the list, counted
+    from 0 (`prices.1.floor`): a kipimo not of this product (price.unit_unknown) or named twice (price.unit_twice), a
+    stopped one (selling_unit.archived, the kipimo's as a whole), its amounts (P2), an id taken (`prices.1.price_id`).
+    Returns the prices as saved, in the order sent."""
+    _check_person_of(product.shop_id, by, "change_prices")
+    with recording_changes(product.shop_id):
+        # The product's row first, as every action here, so the sides the key is asked on stay its sides until the
+        # commit; set_price locks it again, inside this same transaction, which waits for nothing. Who may first, so
+        # someone without the key learns nothing, not even that a kipimo is stopped.
+        fresh = _lock(product.pk)
+        require_on_every_side(by, fresh, keys=(Permission.PRICE_CHANGE,))
+        _check_active(fresh)
+        if not prices:
+            # The Sheet sends nothing when nothing changed: an empty list is a bug in the calling code, said plainly.
+            raise ValidationError({"prices": ValidationError("Send one price at least.", code="price.none_sent")})
+        # This product's vipimo, read under its lock: a kipimo of another product would get a price the person never
+        # saw on this page. Stopped ones too, so set_price says selling_unit.archived for one, not "unknown".
+        units = {unit.pk: unit for unit in SellingUnit.objects.filter(product_id=fresh.pk)}
+        errors: dict[str, list[ValidationError]] = {}
+        # The Sheet's day and note first, once: each set_price below asks them again, and finds what is already said
+        # here (setdefault), but a send whose every kipimo is refused before set_price would say none of them.
+        _check_price_day_and_note(fresh, by, effective_from=effective_from, note=note, errors=errors)
+        saved: list[Price] = []
+        seen: set[uuid.UUID] = set()
+        for place, new in enumerate(prices):
+            unit = units.get(new.unit_id)
+            if unit is None:
+                errors[f"prices.{place}.unit"] = [
+                    ValidationError("This kipimo is not this product's.", code="price.unit_unknown")
+                ]
+                continue
+            if new.unit_id in seen:
+                # Two rows for one kipimo on one day: which counts would hang on which was written last, a guess.
+                errors[f"prices.{place}.unit"] = [
+                    ValidationError("This kipimo is in the list twice.", code="price.unit_twice")
+                ]
+                continue
+            seen.add(new.unit_id)
+            # Each set_price opens its block inside this one, as its own savepoint (apps/core/changes.py): a kipimo
+            # refused goes back alone, and the next is still tried, so every kipimo's mistakes are said at once.
+            found: dict[str, list[ValidationError]] = {}
+            with _filed_under(found, "", own_id="price_id"):
+                saved.append(
+                    set_price(
+                        unit,
+                        price_id=new.price_id,
+                        retail=new.retail,
+                        jumla=new.jumla,
+                        floor=new.floor,
+                        effective_from=effective_from,
+                        note=note,
+                        by=by,
+                    )
+                )
+            for field, field_errors in found.items():
+                if field in ("effective_from", "note"):
+                    # The Sheet has one Kuanzia lini and one Sababu: each kipimo meets the same refusal of them, said
+                    # once, beside the box, never once per kipimo.
+                    errors.setdefault(field, field_errors)
+                elif field == NON_FIELD_ERRORS:
+                    # A refusal of no box (a stopped kipimo) is the kipimo's as a whole, as in Bidhaa mpya's list.
+                    errors.setdefault(f"prices.{place}", []).extend(field_errors)
+                else:
+                    errors.setdefault(f"prices.{place}.{field}", []).extend(field_errors)
+        if errors:
+            # Raised inside the block, so every price saved above goes back too: never the bag's raise without the
+            # kilo's.
+            raise ValidationError(errors)
+    return saved
 
 
 @contextmanager
@@ -892,7 +992,9 @@ def set_price(
     with price.change on every side the product is sold on, as one price serves every side (spec §6; Jack, CAT-1: B);
     None for the system or the superuser. Refuses an archived product (product.archived) or unit
     (selling_unit.archived); then, all together, each beside its box: a day before the shop's today (price.date_past),
-    an amount that isn't whole shillings above 0, and floor ≤ jumla ≤ retail broken (P2). Returns the price as saved."""
+    an amount that isn't whole shillings above 0, and floor ≤ jumla ≤ retail broken (P2); on the demo, a person's price
+    from today on a seed's product (demo.prices_from_tomorrow) and a person's note (demo.no_note), CAT-5. Returns the
+    price as saved."""
     # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
     if by is not None and by.shop_id != unit.shop_id:
         raise ShopMismatch("set_price was given a person of another shop.")
@@ -921,13 +1023,7 @@ def set_price(
         # The service's own rule, then the row's, so a person who made several mistakes sees them all at once, each
         # beside its box (ADR-0040), as set_setting does.
         errors: dict[str, list[ValidationError]] = {}
-        # Never before the shop's today: a row for a day gone by would say the bag cost what it never cost that day.
-        # The sales of that day kept their own price anyway (T4). Today is still open: a mistake made this morning is
-        # fixed with one more row for today, which wins (03 §9). The shop's today, not the server's, which runs in UTC.
-        if effective_from < shop_today(product.shop):
-            errors["effective_from"] = [
-                ValidationError("A new price can't start before today.", code="price.date_past")
-            ]
+        _check_price_day_and_note(product, by, effective_from=effective_from, note=note, errors=errors)
         try:
             # Price.clean() holds the amounts' own checks, which a plain save skips: only full_clean asks them.
             row.full_clean()
@@ -958,7 +1054,8 @@ def set_cost(
     seeing pay needs both keys (WAGE-1): typing what one can't see, or seeing without the key to set prices, is not
     enough; None for the system or the superuser. Refuses an archived product (product.archived); then, together,
     each beside its box: a day before the shop's today (product_cost.date_past), an amount that isn't whole shillings
-    above 0 (product_cost.amount_invalid). Returns the buying price as saved."""
+    above 0 (product_cost.amount_invalid); on the demo, a person's buying price from today on a seed's product
+    (demo.prices_from_tomorrow), CAT-5. Returns the buying price as saved."""
     # T1: a person of another shop is a bug in the calling code, never a person's mistake, as in add_product.
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("set_cost was given a person of another shop.")
@@ -983,10 +1080,13 @@ def set_cost(
         errors: dict[str, list[ValidationError]] = {}
         # Never before the shop's today: a buying price for a day gone by would change the profit of sales already
         # made, which copied theirs (SALE-2, T4), so a report would no longer match them.
-        if effective_from < shop_today(fresh.shop):
+        today = shop_today(fresh.shop)
+        if effective_from < today:
             errors["effective_from"] = [
                 ValidationError("A new buying price can't start before today.", code="product_cost.date_past")
             ]
+        else:
+            _check_demo_price_day(fresh, by, effective_from=effective_from, today=today, errors=errors)
         try:
             row.full_clean()
         except ValidationError as refused:
@@ -1096,6 +1196,55 @@ def _check_seed_product_fixed_on_demo(product: Product, by: StaffMember | None) 
     # (CAT-11): the five services that change them ask it too.
     if settings.DEMO_SEED and by is not None and product.created_by_id is None:
         raise ValidationError("On the demo, the products the seed made stay as they are.", code="demo.products_fixed")
+
+
+def _check_price_day_and_note(
+    product: Product,
+    by: StaffMember | None,
+    *,
+    effective_from: dt.date,
+    note: str,
+    errors: dict[str, list[ValidationError]],
+) -> None:
+    """A new price's day and note, the same for every kipimo: asked by set_price, and by change_prices once before its
+    vipimo, so a day gone by is said even when no kipimo gets as far as set_price (CAT-5's review). Added to
+    `errors`, beside their boxes."""
+    # Never before the shop's today: a row for a day gone by would say the bag cost what it never cost that day. The
+    # sales of that day kept their own price anyway (T4). Today is still open: a mistake made this morning is fixed
+    # with one more row for today, which wins (03 §9). The shop's today, not the server's, which runs in UTC.
+    today = shop_today(product.shop)
+    if effective_from < today:
+        errors["effective_from"] = [ValidationError("A new price can't start before today.", code="price.date_past")]
+    else:
+        _check_demo_price_day(product, by, effective_from=effective_from, today=today, errors=errors)
+    # On the demo a person's note isn't kept (CAT-5), as a setting's isn't: Historia ya bei shows it to every visitor,
+    # signed by the shared Meneja.
+    if settings.DEMO_SEED and by is not None and note.strip():
+        errors["note"] = [ValidationError("On the demo, a note isn't kept.", code="demo.no_note")]
+
+
+def _check_demo_price_day(
+    product: Product,
+    by: StaffMember | None,
+    *,
+    effective_from: dt.date,
+    today: dt.date,
+    errors: dict[str, list[ValidationError]],
+) -> None:
+    # Jack, CAT-5: the seed's prices start from tomorrow. On the demo every visitor is Meneja (OPS-3), with price.change
+    # and cost.view on every side: a visitor who set the seed's Pumba at 10 shillings from today would sell it at 10 to
+    # every visitor after them, on Bidhaa and on the demo's laptops, until the night's seed. From tomorrow it still
+    # shows under the kipimo and on Historia ya bei, so the visitor sees it work, and the night's seed makes the shop
+    # again within about the first hour of the day it starts: it runs at 00:30 in Arusha, and GitHub may start it up to
+    # an hour late (.github/workflows/deploy-demo.yml). For that short while, in the night, it is the price, a risk a
+    # rule's value takes too (demo.rules_from_tomorrow, SHOP-5). A product a visitor added is theirs:
+    # any day from today. The seed's products are those with no adder, as _check_seed_product_fixed_on_demo reads them;
+    # only a person acting, as the seed acts as the system. Added to `errors`, beside the day's box, so the person sees
+    # it with the rest of their mistakes, never alone first.
+    if settings.DEMO_SEED and by is not None and product.created_by_id is None and effective_from == today:
+        errors["effective_from"] = [
+            ValidationError("On the demo, a new price starts tomorrow or later.", code="demo.prices_from_tomorrow")
+        ]
 
 
 def _check_seed_tag_fixed_on_demo(tag: Tag, by: StaffMember | None) -> None:

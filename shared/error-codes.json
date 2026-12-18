@@ -155,6 +155,12 @@
       ]
     },
     {
+      "note": "And a visitor's price or buying price on a seed's product starts tomorrow or later, so every visitor today meets the seed's prices, and the night's seed, run soon after the shop's midnight, takes it away within about the first hour of its day; on a product a visitor added, any day from today. A price's note on the demo is demo.no_note above (CAT-5).",
+      "codes": [
+        "demo.prices_from_tomorrow"
+      ]
+    },
+    {
       "note": "And a visitor's closure, its cancel or its new last day touches only days from tomorrow on (ATT-8).",
       "codes": [
         "demo.closures_from_tomorrow"
@@ -633,6 +639,14 @@
         "demo.other_shop",
         "shop.no_sides",
         "password_incorrect"
+      ]
+    },
+    {
+      "note": "Badilisha bei's list (CAT-5, change_prices): the Sheet sends only this product's vipimo, each once, and nothing when nothing changed, so only a bug in the calling code sends an empty list, a kipimo of another product, or one kipimo twice.",
+      "codes": [
+        "price.none_sent",
+        "price.unit_twice",
+        "price.unit_unknown"
       ]
     }
   ]

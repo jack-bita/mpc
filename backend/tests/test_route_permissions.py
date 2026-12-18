@@ -554,6 +554,15 @@ def test_product_routes_name_their_permissions() -> None:
         "photo": Permission.PRODUCT_MANAGE,
         "remove_photo": Permission.PRODUCT_MANAGE,
         "photo_file": base.SEES_THE_SIDE,
+        # Its prices (CAT-5): price.change, on a side at least here and on every side it is sold on in the service.
+        # Its buying price behind cost.view, the key that sees it, with price.change too on a side at least here
+        # (_ASKED_ON_A_SIDE_AT_LEAST) and both on every side in the service (set_cost).
+        "prices": Permission.PRICE_CHANGE,
+        "cost": Permission.COST_VIEW,
+        # Historia ya bei (CAT-5): its prices for whoever sees the product; its buying prices behind cost.view, on a
+        # side at least here and on every side it is sold on in the read (cost_history).
+        "price_history": base.SEES_THE_SIDE,
+        "cost_history": Permission.COST_VIEW,
     }
     assert ProductViewSet.side_field is None
 
