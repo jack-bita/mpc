@@ -6,9 +6,11 @@
 //              → "Bei mpya za Pumba ya mahindi zitaanza 07/01/2030." · "Kuanzia 07/01/2030: TSh 68,000 · …" under the bag
 //
 // And: only the vipimo whose boxes changed are sent; nothing changed, nothing sent; the Sheet's own checks beside their
-// boxes; the server's beside each kipimo's boxes, by its place in what was sent, and beside the day; a coming price
-// taken back with today's numbers for its day; the same boxes tried again send the same ids; a product stopped
-// meanwhile closes the Sheet with the server's words; who may not, or a stopped product, has no button.
+// boxes; the server's beside each kipimo's boxes, by its place in what was sent, and beside the day; the boxes show the
+// chosen day's prices, so a kipimo left alone never takes back its price to come (CAT-5's review), and one typed back
+// to today's numbers on its day does; a page left open overnight opens at the price that started since; the same
+// boxes tried again send the same ids; a product stopped meanwhile closes the Sheet with the server's words; who may
+// not, or a stopped product, has no button.
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -241,15 +243,58 @@ describe("Badilisha bei", () => {
     ).not.toBe("true");
   });
 
-  it("takes a coming price back with today's numbers for its day", async () => {
-    // Monday's raise is on the page; Meneja picks Monday and leaves the bag's boxes at today's: that differs from
+  it("leaves a kipimo nobody typed in alone, its price to come too", async () => {
+    // Monday's raise is on the page. Meneja picks Monday and changes only the kilo: the bag's boxes show Monday's
+    // 68,000, and the bag is not sent, so the supplier's raise stays.
+    opened(RAISED);
+    answer("POST", PRICES, { status: 200, body: RAISED });
+
+    const sheet = await openSheet();
+    type(within(sheet).getByLabelText("Kuanzia lini"), MONDAY);
+    expect((box(sheet, "Mfuko 50 kg", RETAIL) as HTMLInputElement).value).toBe(
+      "68000",
+    );
+    type(box(sheet, "Kilo", RETAIL), "1500");
+    save(sheet);
+
+    await vi.waitFor(async () => expect(await posts()).toHaveLength(1));
+    const [body] = await posts();
+    expect(body?.prices).toEqual([
+      expect.objectContaining({ unit: KILO.id, retail: "1500" }),
+    ]);
+  });
+
+  it("shows the chosen day's prices in the boxes nobody typed in, and keeps what was typed", async () => {
+    opened(RAISED);
+
+    const sheet = await openSheet();
+    type(box(sheet, "Kilo", RETAIL), "1500");
+    type(within(sheet).getByLabelText("Kuanzia lini"), MONDAY);
+    expect((box(sheet, "Mfuko 50 kg", RETAIL) as HTMLInputElement).value).toBe(
+      "68000",
+    );
+    expect((box(sheet, "Mfuko 50 kg", JUMLA) as HTMLInputElement).value).toBe(
+      "65000",
+    );
+    expect((box(sheet, "Kilo", RETAIL) as HTMLInputElement).value).toBe("1500");
+    // Back to a day before Monday: today's again.
+    type(within(sheet).getByLabelText("Kuanzia lini"), "2029-12-31");
+    expect((box(sheet, "Mfuko 50 kg", RETAIL) as HTMLInputElement).value).toBe(
+      "65000",
+    );
+  });
+
+  it("takes a coming price back when today's numbers are typed for its day", async () => {
+    // Monday's raise is on the page; Meneja picks Monday and types the bag's old prices on purpose: they differ from
     // what Monday would bring, so the bag is sent, and its row, written last, counts on Monday.
     opened(RAISED);
     answer("POST", PRICES, { status: 200, body: PUMBA });
 
     const sheet = await openSheet();
     type(within(sheet).getByLabelText("Kuanzia lini"), MONDAY);
-    type(box(sheet, "Kilo", RETAIL), "1450");
+    type(box(sheet, "Mfuko 50 kg", RETAIL), "65000");
+    type(box(sheet, "Mfuko 50 kg", JUMLA), "62000");
+    type(box(sheet, "Mfuko 50 kg", FLOOR), "60000");
     save(sheet);
 
     await vi.waitFor(async () => expect(await posts()).toHaveLength(1));
@@ -262,6 +307,32 @@ describe("Badilisha bei", () => {
         floor: "60000",
       }),
     ]);
+  });
+
+  it("opens at a price that started since the page was read, as on a page left open overnight", async () => {
+    // The page read yesterday: the bag's 68,000 was still to come, from a day that has started by now.
+    opened({
+      ...PUMBA,
+      units: [
+        {
+          ...BAG,
+          coming: [
+            {
+              effective_from: "2020-01-06",
+              retail: "68000.00",
+              jumla: "65000.00",
+              floor: "63000.00",
+            },
+          ],
+        },
+        KILO,
+      ],
+    });
+
+    const sheet = await openSheet();
+    expect((box(sheet, "Mfuko 50 kg", RETAIL) as HTMLInputElement).value).toBe(
+      "68000",
+    );
   });
 
   it("sends the same ids for a try of the same boxes, and new ones once a box changed", async () => {

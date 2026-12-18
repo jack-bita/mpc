@@ -11,11 +11,14 @@
 //   → "Bei mpya za Pumba ya mahindi zitaanza 07/01/2030." · under each kipimo, "Kuanzia 07/01/2030: TSh 68,000 · …"
 //
 // One start day for every kipimo, so the bag and the kilo never disagree on any day; one Hifadhi saves every price or
-// none (change_prices). The boxes start at today's prices, and only the vipimo whose boxes differ from the price that
-// would count on the chosen day are sent: a kipimo left alone keeps its price, and a coming price is taken back by
-// picking its day and typing the numbers that should hold then, as the row written last on a day counts (CAT-2). With
-// nothing changed, the Sheet says so and sends nothing. A kipimo with no price yet may get its first here; its boxes
-// left empty, it is left alone. Stopped vipimo are not offered: they are off every counter.
+// none (change_prices). The boxes show the prices that would count on the chosen day, today's first, and follow the
+// day as it changes, those not typed in yet. Only a kipimo whose boxes the person typed in is sent, and only if what
+// was typed differs from that day's prices: a kipimo left alone keeps its price, a price to come included. Sending
+// the boxes as they were shown would write today's prices again on Monday, over the supplier's raise, with nobody
+// asking for it (CAT-5's review). A coming price is taken back on purpose: pick its day, and type the numbers that
+// should hold then, as the row written last on a day counts (CAT-2). With nothing changed, the Sheet says so and sends
+// nothing. A kipimo with no price yet may get its first here; its boxes left empty, it is left alone. Stopped vipimo
+// are not offered: they are off every counter.
 //
 // What the Sheet can see itself is said at once, beside its box, in the server's own sentences, and nothing is sent: a
 // day left empty, a retail price left empty or a price that isn't whole shillings (typedAmount). The server checks the
@@ -147,6 +150,16 @@ function asTyped(amount: string | null): string {
   return amount === null ? "" : new Decimal(amount).toFixed(0);
 }
 
+/** A kipimo's boxes as they open for `day`: the prices that would count then, or empty for a kipimo with none. */
+function boxesOn(unit: Unit, day: string): Boxes {
+  const prices = pricesOn(unit, day);
+  return {
+    retail: asTyped(prices?.retail ?? null),
+    jumla: asTyped(prices?.jumla ?? null),
+    floor: asTyped(prices?.floor ?? null),
+  };
+}
+
 /** The prices that would count for `unit` on `day`, a shop's day: the latest of those to come that has started by
  * then (they come nearest first), else today's; null for a kipimo with none. */
 function pricesOn(unit: Unit, day: string): Prices | null {
@@ -197,18 +210,13 @@ function PriceSheet({
   const [units] = useState(() => product.units);
   const [day, setDay] = useState(today);
   const [note, setNote] = useState("");
+  // Each kipimo's boxes, opened at the prices of the Sheet's today: on a page left open overnight, a price that has
+  // started since shows, not the one the page read yesterday.
   const [typed, setTyped] = useState<Record<string, Boxes>>(() =>
-    Object.fromEntries(
-      units.map((unit) => [
-        unit.id,
-        {
-          retail: asTyped(unit.retail),
-          jumla: asTyped(unit.jumla),
-          floor: asTyped(unit.floor),
-        },
-      ]),
-    ),
+    Object.fromEntries(units.map((unit) => [unit.id, boxesOn(unit, today)])),
   );
+  // The vipimo whose boxes the person typed in: only they are sent, and they keep what was typed as the day changes.
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [own, setOwn] = useState<Checks>({});
   const [nothing, setNothing] = useState(false);
   // The vipimo of the last send, in its order: the server names a kipimo's mistake by its place there (`prices.0`).
@@ -253,10 +261,26 @@ function PriceSheet({
   });
 
   function change(unitId: string, part: Partial<Boxes>) {
+    setTouched((all) => new Set(all).add(unitId));
     setTyped((all) => ({
       ...all,
       [unitId]: { ...(all[unitId] as Boxes), ...part },
     }));
+  }
+
+  /** A new start day: the boxes nobody typed in show that day's prices, so what the Sheet shows is what it keeps. */
+  function changeDay(next: string) {
+    setDay(next);
+    // An empty day box shows nothing new: it is said beside the box at Hifadhi.
+    if (next.trim() === "") return;
+    setTyped((all) =>
+      Object.fromEntries(
+        units.map((unit) => [
+          unit.id,
+          touched.has(unit.id) ? (all[unit.id] as Boxes) : boxesOn(unit, next),
+        ]),
+      ),
+    );
   }
 
   /** The Sheet's main button. */
@@ -268,6 +292,8 @@ function PriceSheet({
     if (day.trim() === "") checks.effective_from = "required";
     const rows: Omit<SentPrice, "price_id">[] = [];
     for (const unit of units) {
+      // Left alone: never sent, whatever day is picked, so a price to come is never taken back by accident.
+      if (!touched.has(unit.id)) continue;
       const boxes = typed[unit.id] as Boxes;
       const before = pricesOn(unit, day);
       const empty = PRICE_BOXES.every((name) => boxes[name].trim() === "");
@@ -286,7 +312,7 @@ function PriceSheet({
         checks[`${unit.id}.floor`] = "price.floor_invalid";
       if (retail === null) continue;
       const read = { retail, jumla, floor };
-      // The same as the day would bring anyway: left alone, so a kipimo nobody touched gets no row.
+      // Typed back to what the day would bring anyway: no row, as it would change nothing.
       if (before !== null && samePrices(read, before)) continue;
       rows.push({ unit: unit.id, ...read });
     }
@@ -358,7 +384,7 @@ function PriceSheet({
         // The phone's calendar offers nothing before the shop's today; the server refuses one anyway.
         min={today}
         value={day}
-        onChange={(event) => setDay(event.target.value)}
+        onChange={(event) => changeDay(event.target.value)}
         // The person just asked for this Sheet: the keyboard starts in its first box.
         autoFocus
       />
