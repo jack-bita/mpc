@@ -5,6 +5,7 @@
 //     no price     Sabuni ya mbwa / … / Kipande / Bado haina bei
 //     the search   typed "kupe" → one question, once the typing pauses, kept in the address (?q=kupe)
 //     close        "pmba" → "Hakuna inayolingana na “pmba”. Zinazokaribia:", then Pumba
+//     a photo      small, left of the name, from the product's own address, loaded as the box comes into view (CAT-8)
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -103,6 +104,58 @@ describe("Bidhaa", () => {
     // The slash before "?" as the built app writes it (trailingSlash); Next.js's link in a test leaves it out.
     expect(name.getAttribute("href")).toMatch(
       new RegExp(`^/products/view/?\\?id=${pumba.id}$`),
+    );
+  });
+
+  it("shows a product's photo small, left of its name, loaded only as its box comes into view (CAT-8; Jack: A)", async () => {
+    const photo = "019a8400-0000-7000-8000-0000000000b1";
+    const pumba = productLine({ photo });
+    theShopSells({ "": productsPage([pumba]) });
+
+    render(<ProductsScreen />);
+
+    const [box] = await boxes();
+    const shown = box!.querySelector("img");
+    if (shown === null) throw new Error("no photo on Pumba's box");
+    // From the product's own route, by the photo's id, which the browser may keep (productPhotoAddress).
+    const address = new URL(shown.src);
+    expect(address.pathname).toBe(`${PRODUCTS_ROUTE}${pumba.id}/photo/`);
+    expect(address.searchParams.get("photo")).toBe(photo);
+    // 50 boxes a page on a phone's bundle: each asks for its photo only as it comes into view.
+    expect(shown.getAttribute("loading")).toBe("lazy");
+    // The name stands beside it: a screen reader says it once, never "Picha ya Pumba ya mahindi, Pumba ya mahindi".
+    expect(shown.getAttribute("alt")).toBe("");
+    // Left of the name: before it in the box.
+    const name = within(box!).getByRole("heading");
+    expect(
+      shown.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("shows no photo on a box of a product with none (Jack, CAT-3: A)", async () => {
+    theShopSells({ "": productsPage([productLine()]) });
+
+    render(<ProductsScreen />);
+
+    const [box] = await boxes();
+    expect(box!.querySelector("img")).toBeNull();
+  });
+
+  it("takes away a photo that doesn't open, never a broken picture", async () => {
+    theShopSells({
+      "": productsPage([
+        productLine({ photo: "019a8400-0000-7000-8000-0000000000b2" }),
+      ]),
+    });
+
+    render(<ProductsScreen />);
+
+    const [box] = await boxes();
+    fireEvent.error(box!.querySelector("img")!);
+    await waitFor(() => expect(box!.querySelector("img")).toBeNull());
+    // The name stays, as with no photo.
+    expect(within(box!).getByRole("heading").textContent).toBe(
+      "Pumba ya mahindi",
     );
   });
 

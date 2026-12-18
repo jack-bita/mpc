@@ -63,7 +63,7 @@ export function TileFace({
     <span className="size-28 shrink-0 overflow-hidden rounded-lg">
       {address !== null && (
         <Image
-          // Not shrunk by Next.js, which a static app can't: the phone shrank it already (worker-photo.tsx).
+          // Not shrunk by Next.js, which a static app can't: the phone shrank it already (photos/photo-sheet.tsx).
           unoptimized
           src={address}
           // Hidden from a screen reader: the name beside it says who it is, and the face would only say it twice.

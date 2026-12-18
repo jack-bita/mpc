@@ -1,0 +1,23 @@
+<!-- layers-mash.svg — the demo's drawing of Layers mash (CAT-8): a green feed sack showing a hen and an egg.
+     Made up: no words, no brand, no real product (rule 10). Turned into layers-mash.jpg by
+     frontend/scripts/draw-demo-photos.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <rect width="800" height="800" fill="#e8f2e6"/>
+  <ellipse cx="400" cy="700" rx="260" ry="36" fill="#cfe0cb"/>
+  <!-- the sack, stitched shut at the top -->
+  <path d="M230 160 L570 160 Q590 420 575 690 Q400 720 225 690 Q210 420 230 160 Z" fill="#4f8a4b"/>
+  <rect x="225" y="140" width="350" height="40" rx="10" fill="#3d6f3a"/>
+  <g stroke="#e8f2e6" stroke-width="6" stroke-dasharray="14 12">
+    <line x1="240" y1="160" x2="560" y2="160"/>
+  </g>
+  <!-- a pale panel with a hen and an egg -->
+  <rect x="280" y="270" width="240" height="300" rx="24" fill="#f6f1e3"/>
+  <ellipse cx="390" cy="420" rx="80" ry="62" fill="#b5651d"/>
+  <circle cx="455" cy="360" r="36" fill="#b5651d"/>
+  <path d="M440 322 Q452 296 464 322 Q474 300 482 328 Z" fill="#d23a2b"/>
+  <path d="M488 360 L512 368 L488 376 Z" fill="#e8a317"/>
+  <circle cx="462" cy="352" r="5" fill="#2b2b2b"/>
+  <path d="M310 400 Q300 360 330 380 Q320 350 352 372 Z" fill="#8f4d14"/>
+  <rect x="375" y="478" width="8" height="34" fill="#e8a317"/><rect x="405" y="478" width="8" height="34" fill="#e8a317"/>
+  <ellipse cx="470" cy="520" rx="26" ry="34" fill="#f2e2c4" stroke="#d9c39a" stroke-width="4"/>
+</svg>

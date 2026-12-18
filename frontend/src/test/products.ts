@@ -29,6 +29,8 @@ export function productLine(fields: Partial<ProductLine> = {}): ProductLine {
     sides: ["Vyakula"],
     unit: "Mfuko 50 kg",
     retail: "65000.00",
+    // No photo yet (CAT-8): a box with none shows none.
+    photo: null,
     ...fields,
   };
 }
@@ -122,6 +124,8 @@ export function product(fields: Partial<Product> = {}): Product {
     // Sold today: no stop (CAT-9).
     stopped_at: null,
     stopped_reason: null,
+    // No photo yet (CAT-8): its Picha card says Hakuna picha.
+    photo: null,
     ...fields,
   };
 }

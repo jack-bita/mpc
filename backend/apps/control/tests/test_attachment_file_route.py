@@ -198,14 +198,17 @@ def test_who_sees_no_side_opens_nothing(staff_a: Any, staff_a2: Any) -> None:
 
 def test_kinds_are_opened_with_their_keys() -> None:
     # Written out in full, so a change to who may open a kind is a change to this test too (CTRL-3's card): a clock-in
-    # photo with `attendance.manage` on the whole shop, a worker's face by anyone working at the shop, and a worker's
-    # signature with the two keys of pay, never removed (WAGE-9).
+    # photo with `attendance.manage` on the whole shop, a worker's face by anyone working at the shop, a worker's
+    # signature with the two keys of pay, never removed (WAGE-9), and a product's photo never here: only through its
+    # product's own route, which asks the product's sides (CAT-8). It alone may be added by the system, as the demo's
+    # seed sets its drawn photos (CAT-8's review).
     assert {
         AttachmentKind.CLOCK_PHOTO: KindRule("attendance_event", frozenset({Permission.ATTENDANCE_MANAGE})),
         AttachmentKind.STAFF_PHOTO: KindRule("staff", frozenset()),
         AttachmentKind.SIGNATURE: KindRule(
             "payslip_payment", frozenset({Permission.SETTINGS_MANAGE, Permission.STAFF_MANAGE}), removable=False
         ),
+        AttachmentKind.PRODUCT_PHOTO: KindRule("product", frozenset(), own_route=True, added_by_the_system=True),
     } == ATTACHMENT_KINDS
 
 

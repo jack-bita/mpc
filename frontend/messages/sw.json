@@ -483,23 +483,6 @@
       "back": "{name} amerudi kazini.",
       "backLink": "Fungua ukurasa wake wa sasa"
     },
-    "photo": {
-      "title": "Picha",
-      "none": "Hakuna picha",
-      "take": "Piga picha",
-      "choose": "Chagua picha",
-      "alt": "Picha ya {name}",
-      "failed": "Picha haikufunguka. Jaribu tena baadaye.",
-      "sheetTitle": "Picha ya {name}",
-      "newAlt": "Picha mpya ya {name}, bado haijahifadhiwa",
-      "unreadable": "Picha hii haisomeki hapa. Chagua nyingine, au piga mpya.",
-      "save": "Hifadhi",
-      "done": "Picha ya {name} imehifadhiwa.",
-      "remove": "Ondoa picha",
-      "removeTitle": "Ondoa picha ya {name}",
-      "removed": "Picha ya {name} imeondolewa.",
-      "changedMeanwhile": "Picha ya {name} imebadilishwa na mtu mwingine tangu ulipoifungua. Angalia ilivyo sasa."
-    },
     "logins": {
       "title": "Kuingia",
       "pin": "PIN",
@@ -672,6 +655,25 @@
         "save": "Hifadhi malipo"
       }
     }
+  },
+  "photos": {
+    "title": "Picha",
+    "none": "Hakuna picha",
+    "take": "Piga picha",
+    "choose": "Chagua picha",
+    "alt": "Picha ya {name}",
+    "failed": "Picha haikufunguka. Jaribu tena baadaye.",
+    "sheetTitle": "Picha ya {name}",
+    "newAlt": "Picha mpya ya {name}, bado haijahifadhiwa",
+    "unreadable": "Picha hii haisomeki hapa. Chagua nyingine, au piga mpya.",
+    "save": "Hifadhi",
+    "done": "Picha ya {name} imehifadhiwa.",
+    "remove": "Ondoa picha",
+    "removeTitle": "Ondoa picha ya {name}",
+    "removed": "Picha ya {name} imeondolewa.",
+    "changedMeanwhile": "Picha ya {name} imebadilishwa na mtu mwingine tangu ulipoifungua. Angalia ilivyo sasa.",
+    "reason": "Sababu",
+    "reasonHint": "Itahifadhiwa pamoja na jina lako na muda."
   },
   "attendance": {
     "title": "Mahudhurio",
@@ -1851,6 +1853,7 @@
       "tags_fixed": "Kwenye demo, lebo za mwanzo hazibadilishwi, ili kila mgeni azikute kama zilivyo. Ongeza lebo mpya ujaribu.",
       "phones_fixed": "Kwenye demo, wafanyakazi hawawekewi namba ya simu, ili namba halisi ya mtu isionekane kwa kila mgeni.",
       "photos_fixed": "Kwenye demo, picha haihifadhiwi, ili uso wa mtu halisi usionekane kwa kila mgeni.",
+      "product_photos_fixed": "Kwenye demo, picha ya bidhaa haihifadhiwi, ili picha aliyochagua mgeni mmoja isionekane kwa kila mgeni.",
       "rules_from_tomorrow": "Kwenye demo, thamani mpya huanza kesho au baadaye, ili kila mgeni wa leo akute duka lilivyo.",
       "no_note": "Kwenye demo, maelezo hayahifadhiwi. Acha kisanduku hiki wazi.",
       "closures_from_tomorrow": "Kwenye demo, ni siku za kuanzia kesho tu zinazoweza kufungwa au kufunguliwa, ili kila mgeni wa leo akute duka lilivyo.",

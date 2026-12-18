@@ -1,38 +1,40 @@
-// photo-sheet.tsx — a worker's new photo, shown before it is saved (PPL-9): the photo the phone handed over, read and
-// shrunk here, on the phone, to about 150 KB (shrink-photo.ts, as a phone's own photo is 3 to 5 MB, and the server keeps
-// none over 1 MB), in a sheet over the worker's page (sheet.tsx), titled "Picha ya Asha", with Ghairi and Hifadhi.
+// photo-sheet.tsx — a new photo, shown before it is saved, for any page that keeps one (PPL-9's, shared at CAT-8): a
+// worker's face on their page, a product's photo on its own. The photo the phone handed over, read and shrunk here, on
+// the phone (shrink-photo.ts, as a phone's own photo is 3 to 5 MB, and the server keeps none over 1 MB), in a sheet
+// over the page (sheet.tsx), titled "Picha ya Asha" or "Picha ya Pumba ya mahindi", with Ghairi and Hifadhi.
 //
 // What shows is what goes: the small copy, never the phone's own file, whose hidden data (where it was taken, when) the
 // copy doesn't hold. Nothing is sent until Hifadhi: then the copy's bytes, as the request's whole body, with no form
-// around them, through PUT …/staff/{id}/photo/ (the server's check is by the bytes, apps/control/services.py).
+// around them, through the page's own PUT …/photo/ (`save`, photo-card.tsx; the server's check is by the bytes,
+// apps/control/services.py).
 //
 // The photo's id is made here as the sheet opens, once (ADR-0007): Hifadhi tapped again, after an answer the network
-// lost, sends the same photo under the same id, and the server answers with the worker as they are now: saved, when
-// they show this photo; else someone changed it since, and the card says that instead. A photo picked again is another
-// sheet, so another photo.
+// lost, sends the same photo under the same id, and the server answers with the worker or the product as it is now:
+// saved, when it shows this photo; else someone changed it since, and the card says that instead. A photo picked again
+// is another sheet, so another photo.
 //
 // A photo this browser can't read, as some can't an iPhone's HEIC, is said at once, and Hifadhi stays off.
 //
-// On the demo (Jack, PPL-9) the photo shows and Hifadhi is off, with demo.photos_fixed's own sentence: every visitor
-// there is Meneja, so one kept would show to every visitor after, maybe a real person's face. The server refuses one
-// too, for a page that doesn't know yet that it is the demo's.
+// On the demo (Jack, PPL-9 and CAT-8) the photo shows and Hifadhi is off, with the page's own code's sentence: every
+// visitor there is Meneja, so one kept would show to every visitor after, maybe a real person's face. The server
+// refuses one too, for a page that doesn't know yet that it is the demo's.
 //
 // It names the photo it replaces, the one that was on the screen as it was picked, or none: another one shows by now,
 // which nobody here saw, and the server refuses (409 version_conflict), as a replaced photo's file is gone for good
-// (Jack, PPL-9's review: A). Then, and at staff.left, as someone else marked them left meanwhile, the sheet closes, the
-// card says it, and the worker is read again, so the card shows the photo there now. Every other refusal shows above the sheet's buttons, the photo still there to try again: who may
-// (staff.own, staff.superuser_only, staff.more_keys), the demo's, the file's own (attachment.*), the id's.
+// (Jack, PPL-9's review: A). Then, and at the page's own codes that say the same (a worker who left,
+// `changedMeanwhile`), the sheet closes, the card says it, and the page is read again, so the card shows the photo
+// there now. Every other refusal shows above the sheet's buttons, the photo still there to try again: who may, the
+// demo's, the file's own (attachment.*), the id's.
 //
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { api } from "@/api/client";
-import { aboutTheChange, answerOf, ApiRefusal } from "@/api/refusal";
+import { aboutTheChange, ApiRefusal } from "@/api/refusal";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Alert, AlertDescription } from "@/components/design/alert";
 import { Sheet } from "@/components/design/sheet";
@@ -41,17 +43,14 @@ import { newId } from "@/lib/ids";
 import { shrinkFile } from "@/lib/shrink-photo";
 import { useOnline } from "@/offline/network";
 
-import { keepWorker, type Worker, WORKERS } from "./workers";
-
-/** The codes that say someone else changed the worker first: the sheet closes, and the card says it. */
-const CHANGED_MEANWHILE = new Set(["version_conflict", "staff.left"]);
+import { closesTheSheet, type PhotoOf } from "./photo-of";
 
 /** The photo as the sheet has it: still being read; the small copy, with the address an <img> shows it at; or none, as
  * this browser can't read it. */
 type Shot = "reading" | { photo: Blob; address: string } | "unreadable";
 
-export function PhotoSheet({
-  worker,
+export function PhotoSheet<T>({
+  of,
   file,
   insteadOf,
   demo,
@@ -60,28 +59,28 @@ export function PhotoSheet({
   onCancel,
   finalFocus,
 }: {
-  worker: Worker;
+  /** Whose photo, and the page's own calls and codes (photo-of.ts). */
+  of: PhotoOf<T>;
   /** What the phone's camera or gallery handed over. */
   file: File;
   /** The photo that was on the screen as this one was picked, by its id; none, null. */
   insteadOf: string | null;
-  /** This is the demo, where no worker's photo is kept. */
+  /** This is the demo, where no photo a visitor picks is kept. */
   demo: boolean;
-  /** Saved: the worker as the server answered. */
-  onDone: (worker: Worker) => void;
-  /** Someone else changed the worker first: what the server's code says. */
+  /** Saved: the server's answer. */
+  onDone: (answer: T) => void;
+  /** Someone else changed it first: what to say on the card. */
   onChangedMeanwhile: (sentence: string) => void;
   /** Ghairi or Esc. */
   onCancel: () => void;
   /** Where the keyboard goes as the sheet goes (sheet.tsx). */
   finalFocus: () => HTMLElement | null;
 }) {
-  const t = useTranslations("workers.photo");
+  const t = useTranslations("photos");
   // The PIN login's book, for its "Subiri kidogo…", which the office says the same way.
   const loginWords = useTranslations("login");
   const codes = useCodeWords();
   const online = useOnline();
-  const store = useQueryClient();
   const [id] = useState(newId);
   const [shot, setShot] = useState<Shot>("reading");
 
@@ -89,7 +88,11 @@ export function PhotoSheet({
     // Closed, or another photo picked, before this one was read: what comes then is no one's.
     let gone = false;
     let address: string | null = null;
-    shrinkFile(file).then(
+    // A face's size unless the page says another (a product's, CAT-8).
+    (of.shrink === undefined
+      ? shrinkFile(file)
+      : shrinkFile(file, of.shrink)
+    ).then(
       (photo) => {
         if (gone) return;
         address = URL.createObjectURL(photo);
@@ -106,52 +109,32 @@ export function PhotoSheet({
       // The copy's bytes live in the browser's memory at that address until it is freed.
       if (address !== null) URL.revokeObjectURL(address);
     };
-  }, [file]);
+  }, [file, of.shrink]);
 
   const save = useMutation({
-    mutationFn: async (photo: Blob) =>
-      answerOf(
-        api.PUT("/api/v1/people/staff/{id}/photo/", {
-          params: {
-            path: { id: worker.id },
-            // None is said by leaving it out.
-            query: { photo: id, instead_of: insteadOf ?? undefined },
-          },
-          // The photo's bytes alone, past the client's JSON, as the laptop's photos go (offline/sync/attachments.ts):
-          // the server's description names the body a string, as OpenAPI writes any file. fetch gives an ArrayBuffer
-          // its length, so the route never has to answer 411 for want of one.
-          body: (await photo.arrayBuffer()) as unknown as string,
-          bodySerializer: (body) => body,
-          headers: { "Content-Type": photo.type },
-        }),
-      ),
-    // Nothing of the face outlives the sheet in the store, which everyone on this phone shares (UI-4).
+    mutationFn: (photo: Blob) => of.save(photo, id, insteadOf),
+    // Nothing of the photo outlives the sheet in the store, which everyone on this phone shares (UI-4): a face above
+    // all.
     gcTime: 0,
     onSuccess: (changed) => {
-      // The worker as they are now, on their page and in the list at once, then both asked again (workers.ts).
-      keepWorker(store, changed);
-      void store.invalidateQueries({ queryKey: WORKERS });
-      // The server answers a photo sent again with the worker as they are now, whatever they show by now: kept the first
+      // As it is now, on its page and in its list at once, then both asked again.
+      of.keep(changed);
+      // The server answers a photo sent again with the page as it is now, whatever it shows by now: kept the first
       // time, its answer lost, and changed or taken off by someone else since. "Saved" would then stand beside another
-      // face, or beside Hakuna picha (PPL-9's review).
-      if (changed.photo === id) onDone(changed);
+      // photo, or beside Hakuna picha (PPL-9's review).
+      if (of.photoOf(changed) === id) onDone(changed);
       else
-        onChangedMeanwhile(
-          t("changedMeanwhile", { name: changed.display_name }),
-        );
+        onChangedMeanwhile(t("changedMeanwhile", { name: of.nameOf(changed) }));
     },
     onError: (error) => {
-      if (
-        !(error instanceof ApiRefusal) ||
-        !CHANGED_MEANWHILE.has(error.body.code)
-      )
-        return;
-      void store.invalidateQueries({ queryKey: WORKERS });
+      const code = error instanceof ApiRefusal ? error.body.code : undefined;
+      if (!closesTheSheet(of, code)) return;
+      of.refresh();
       onChangedMeanwhile(
-        error.body.code === "version_conflict"
+        code === "version_conflict"
           ? // Said of the photo, as the code's own sentence says only that something changed.
-            t("changedMeanwhile", { name: worker.display_name })
-          : codeMessage(codes, error.body.code),
+            t("changedMeanwhile", { name: of.name })
+          : codeMessage(codes, code),
       );
     },
   });
@@ -161,8 +144,7 @@ export function PhotoSheet({
     save.error instanceof ApiRefusal ? save.error.body.code : undefined;
   // A refusal that closes the sheet shows nothing here. A field's, as id.taken comes on `id`, has no box to sit beside,
   // so it shows above too, never nowhere (aboutTheChange).
-  const closes = code !== undefined && CHANGED_MEANWHILE.has(code);
-  const above = closes ? null : aboutTheChange(save.error);
+  const above = closesTheSheet(of, code) ? null : aboutTheChange(save.error);
 
   /** Hifadhi, or Enter: the sheet calls it only while Hifadhi is on (sheet.tsx). */
   function send() {
@@ -173,7 +155,7 @@ export function PhotoSheet({
     <Sheet
       open
       onClose={onCancel}
-      title={t("sheetTitle", { name: worker.display_name })}
+      title={t("sheetTitle", { name: of.name })}
       actionLabel={t("save")}
       onAction={send}
       // Held while it is sent, so a second tap sends nothing, and the sheet stays until its answer comes.
@@ -190,7 +172,7 @@ export function PhotoSheet({
         <Image
           unoptimized
           src={shot.address}
-          alt={t("newAlt", { name: worker.display_name })}
+          alt={t("newAlt", { name: of.name })}
           width={1200}
           height={1600}
           className="mx-auto h-auto w-56 rounded-lg"
@@ -201,7 +183,7 @@ export function PhotoSheet({
           <AlertDescription>{t("unreadable")}</AlertDescription>
         </Alert>
       ) : null}
-      {demo ? <p>{codeMessage(codes, "demo.photos_fixed")}</p> : null}
+      {demo ? <p>{codeMessage(codes, of.demoCode)}</p> : null}
       <ApiErrorAlert error={above} />
     </Sheet>
   );

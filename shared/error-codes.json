@@ -142,6 +142,12 @@
       ]
     },
     {
+      "note": "Nor any product's photo, set by a visitor, so no picture a stranger chose is shown to every visitor; the seed's own drawn photos stay (CAT-8).",
+      "codes": [
+        "demo.product_photos_fixed"
+      ]
+    },
+    {
       "note": "On the demo, a visitor's rule starts tomorrow or later, after the night's seed, and keeps no note, which every reader would see under the rule (SHOP-5's second review).",
       "codes": [
         "demo.rules_from_tomorrow",

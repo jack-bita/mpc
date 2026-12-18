@@ -483,23 +483,6 @@
       "back": "{name} is back at work.",
       "backLink": "Open their page now"
     },
-    "photo": {
-      "title": "Photo",
-      "none": "No photo",
-      "take": "Take a photo",
-      "choose": "Choose a photo",
-      "alt": "{name}'s photo",
-      "failed": "The photo didn't open. Try again later.",
-      "sheetTitle": "{name}'s photo",
-      "newAlt": "{name}'s new photo, not saved yet",
-      "unreadable": "This photo can't be read here. Choose another, or take a new one.",
-      "save": "Save",
-      "done": "{name}'s photo is saved.",
-      "remove": "Remove photo",
-      "removeTitle": "Remove {name}'s photo",
-      "removed": "{name}'s photo is removed.",
-      "changedMeanwhile": "Someone else has changed {name}'s photo since you opened it. See how it is now."
-    },
     "logins": {
       "title": "Logging in",
       "pin": "PIN",
@@ -672,6 +655,25 @@
         "save": "Save pay rate"
       }
     }
+  },
+  "photos": {
+    "title": "Photo",
+    "none": "No photo",
+    "take": "Take a photo",
+    "choose": "Choose a photo",
+    "alt": "{name}'s photo",
+    "failed": "The photo didn't open. Try again later.",
+    "sheetTitle": "{name}'s photo",
+    "newAlt": "{name}'s new photo, not saved yet",
+    "unreadable": "This photo can't be read here. Choose another, or take a new one.",
+    "save": "Save",
+    "done": "{name}'s photo is saved.",
+    "remove": "Remove photo",
+    "removeTitle": "Remove {name}'s photo",
+    "removed": "{name}'s photo is removed.",
+    "changedMeanwhile": "Someone else has changed {name}'s photo since you opened it. See how it is now.",
+    "reason": "Reason",
+    "reasonHint": "Kept with your name and the time."
   },
   "attendance": {
     "title": "Attendance",
@@ -1851,6 +1853,7 @@
       "tags_fixed": "On the demo, the first tags stay as they are, so every visitor finds them the same. Add a new tag to try this.",
       "phones_fixed": "On the demo, workers get no phone number, so nobody's real number is shown to every visitor.",
       "photos_fixed": "On the demo, the photo isn't kept, so nobody's real face is shown to every visitor.",
+      "product_photos_fixed": "On the demo, a product's photo isn't kept, so a picture one visitor chose isn't shown to every visitor.",
       "rules_from_tomorrow": "On the demo, a new value starts tomorrow or later, so every visitor today finds the shop as it is.",
       "no_note": "On the demo, notes aren't kept. Leave this box empty.",
       "closures_from_tomorrow": "On the demo, only days from tomorrow on can be closed or opened, so every visitor today finds the shop as it is.",

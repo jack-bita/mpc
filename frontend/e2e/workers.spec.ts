@@ -10,9 +10,9 @@
 // on Zawadi's page, Kuingia (PPL-12): on the demo, Weka PIN and Nenosiri la muda are both off, with the one line saying
 // why, as every visitor shares the seed's logins (Jack, PPL-12: A); a PIN or a password itself is checked by hand on
 // the laptop's own stack, as the demo can show neither. And Picha (PPL-9): a photo like a phone's own, big and lying on
-// its side, comes out small and upright in the sheet, holding none of the phone's hidden data, which only a real browser
-// can show (photo-sheet.tsx, shrink-photo.ts); Hifadhi is off, as the demo keeps no photo (Jack, PPL-9), so a photo saved
-// is checked by hand too.
+// its side, comes out small and upright in the sheet, holding none of the phone's hidden data, which only a real
+// browser can show (photos/photo-sheet.tsx, shrink-photo.ts); Hifadhi is off, as the demo keeps no photo (Jack, PPL-9),
+// so a photo saved is checked by hand too.
 //
 // Juma and Zawadi are the visitor's own workers, so the demo lets them change (demo.people_fixed guards only the seed's
 // people, their roles included, PPL-7). The tests share one database (the-shop.ts), made fresh for each run, and the one
@@ -33,6 +33,8 @@ import {
 } from "./the-shop";
 
 const WORKERS = sw.workers;
+// The photo's words, the photos' own since CAT-8 shared them with a product's page.
+const PHOTOS = sw.photos;
 
 /** A worker's link on the list: their nickname and full name, as the row writes them. */
 function rowLink(phone: Page, nickname: string, fullName: string) {
@@ -336,15 +338,13 @@ test("the demo's manager gives a role and takes it away", async ({
   });
 
   await test.step("Picha: a phone's photo comes out small and upright, and on the demo it isn't saved", async () => {
-    await expect(cardPart(phone, WORKERS.photo.title)).toContainText(
-      WORKERS.photo.none,
-    );
+    await expect(cardPart(phone, PHOTOS.title)).toContainText(PHOTOS.none);
     const photo = await aPhonesOwnPhoto(phone);
     // One the server would refuse as it is: it keeps none over 1 MB.
     expect(photo.length).toBeGreaterThan(1024 * 1024);
     const gallery = phone.waitForEvent("filechooser");
     await phone
-      .getByRole("button", { name: WORKERS.photo.choose, exact: true })
+      .getByRole("button", { name: PHOTOS.choose, exact: true })
       .click();
     await (
       await gallery
@@ -354,12 +354,9 @@ test("the demo's manager gives a role and takes it away", async ({
       buffer: photo,
     });
 
-    const showing = sheet(
-      phone,
-      words(WORKERS.photo.sheetTitle, { name: "Zawadi" }),
-    );
+    const showing = sheet(phone, words(PHOTOS.sheetTitle, { name: "Zawadi" }));
     const picture = showing.getByRole("img", {
-      name: words(WORKERS.photo.newAlt, { name: "Zawadi" }),
+      name: words(PHOTOS.newAlt, { name: "Zawadi" }),
     });
     await expect(picture).toBeVisible();
     // The copy that would go: standing, at most 1,600 px, a JPEG of about 150 KB (the card's box), and no Exif in it.
@@ -385,15 +382,13 @@ test("the demo's manager gives a role and takes it away", async ({
     // On the demo, shown and kept nowhere, with the one line saying why (Jack, PPL-9).
     await expect(showing.getByText(sw.errors.demo.photos_fixed)).toBeVisible();
     await expect(
-      showing.getByRole("button", { name: WORKERS.photo.save, exact: true }),
+      showing.getByRole("button", { name: PHOTOS.save, exact: true }),
     ).toBeDisabled();
     await showing
       .getByRole("button", { name: sw.sheet.cancel, exact: true })
       .click();
     await expect(showing).toBeHidden();
-    await expect(cardPart(phone, WORKERS.photo.title)).toContainText(
-      WORKERS.photo.none,
-    );
+    await expect(cardPart(phone, PHOTOS.title)).toContainText(PHOTOS.none);
   });
 
   await test.step("Ongeza kazi opens its own page: the Seller role on Dawa, and back on her page", async () => {

@@ -332,9 +332,10 @@ class RemovePhotoSerializer(StaffReasonSerializer):
 
 
 class PhotoQuery(serializers.Serializer[Any]):
-    # What a photo's address carries beside the worker's id (PPL-9): the photo's own, made on the phone as the photo is
-    # chosen (ADR-0007), a UUIDv7. Required: without one, a photo sent again after a lost answer would be a second one.
-    # And the photo it replaces, the one the page showed (set_worker_photo).
+    # What a photo's address carries beside its record's id, a worker's (PPL-9) or a product's (CAT-8, whose route
+    # takes it from here): the photo's own, made on the phone as the photo is chosen (ADR-0007), a UUIDv7. Required:
+    # without one, a photo sent again after a lost answer would be a second one. And the photo it replaces, the one the
+    # page showed (set_worker_photo, set_product_photo).
     photo = serializers.UUIDField(
         validators=[uuid7_only], help_text="The photo's id, a UUIDv7 made on the phone: sent again, it is one photo."
     )

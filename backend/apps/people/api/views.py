@@ -50,13 +50,10 @@ Thin: each one calls its service (apps/people/services.py), or reads its rows, a
 (ADR-0015).
 """
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Any, cast
 
 from django.contrib.auth import logout
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError
 from django.db.models import Model, QuerySet
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -76,7 +73,7 @@ from rest_framework.views import APIView
 from apps.control.api.uploads import PHOTO_BODY, photo_sent
 from apps.control.models import Attachment
 from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, EditMixin, ShopViewSet
-from apps.core.api.ids import id_taken
+from apps.core.api.ids import refusing_a_taken_id
 from apps.core.permissions import Permission
 from apps.people.api.authentication import set_key_cookie
 from apps.people.api.base import DeviceView
@@ -379,22 +376,9 @@ class StaffViewSet(
 
     def _given(self, model: type[Model], give: Callable[[], object], worker: StaffMember) -> Response:
         # The give, with the app's id. Sent before, the service answers with what the first send made (_given_before).
-        with self._refusing_a_taken_id(model):
+        with refusing_a_taken_id(model):
             give()
         return self._answer(worker)
-
-    @contextmanager
-    def _refusing_a_taken_id(self, model: type[Model]) -> Iterator[None]:
-        # A write that makes a row with the app's id: a role or a key given, a photo set. An id another shop's row holds
-        # is found only by the insert, which PostgreSQL refuses on the table's primary key: answered as the id taken,
-        # and nothing more about that row (03 §5.4), as CreateOnceMixin does. The service's block rolled back with the
-        # refusal, so nothing was written.
-        try:
-            yield
-        except IntegrityError as refusal:
-            if id_taken(refusal, model):
-                raise ValidationError({"id": ValidationError("This id is already in use.", code="id.taken")}) from None
-            raise
 
     def _sent(self, request: Request, form: type[Serializer[Any]]) -> dict[str, Any]:
         # What was sent, checked. Read after initial() has found the worker, so another shop's is "not found" first.
@@ -466,7 +450,7 @@ class StaffViewSet(
         asked = PhotoQuery(data=request.query_params)
         asked.is_valid(raise_exception=True)
         content = photo_sent(request)
-        with self._refusing_a_taken_id(Attachment):
+        with refusing_a_taken_id(Attachment):
             changed = set_worker_photo(
                 worker,
                 photo_id=asked.validated_data["photo"],

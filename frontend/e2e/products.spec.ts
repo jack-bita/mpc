@@ -24,6 +24,11 @@
 // and its may_ answers, and the demo's sign. Last, so no earlier test meets a lebo the seed has not; no product carries
 // Nguruwe, so neither search above finds it.
 //
+// And the photo (CAT-8): the seed's Pumba ya mahindi shows its drawn photo, small, on its box, and on its page's Picha
+// card; a product the seed drew none for shows none. Through the real server: picture_the_products, the photo kept in
+// the demo's database (DatabaseStorage), the product's own photo route, by the photo's id, which the browser may keep,
+// and the box's lazy load in a real Chromium.
+//
 // The add runs after the search, the change after the add, and the vipimo after the change, in this file, so the seed's list is what the search
 // sees; the tests share one database (the-shop.ts), and no other file reads the products. Its name keeps clear of
 // both searches: nothing in "Mtama mwekundu" holds "kupe", nor comes close to "pmba", and it sorts after the list's
@@ -98,6 +103,76 @@ test("Meneja finds the tick medicines on Bidhaa, and a misspelt pumba too", asyn
         exact: true,
       }),
     ).toBeVisible();
+  });
+});
+
+test("Pumba's drawn photo shows on its box on Bidhaa and on its page", async ({
+  managersPhone,
+}) => {
+  const phone = await managersPhone.newPage();
+  const box = (name: string) =>
+    phone.getByRole("listitem").filter({
+      has: phone.getByRole("heading", { name }),
+    });
+  /** Whether a picture has arrived and been drawn: a broken or missing one has no width. */
+  const drawnWidth = (picture: ReturnType<typeof phone.locator>) =>
+    picture.evaluate((element: HTMLImageElement) =>
+      element.complete ? element.naturalWidth : 0,
+    );
+
+  await test.step("Meneja logs in on the phone and opens Bidhaa", async () => {
+    await phone.goto("/login/");
+    await phone.getByLabel(sw.login.password.name).fill(MANAGER_EMAIL);
+    await phone
+      .getByLabel(sw.login.password.password, { exact: true })
+      .fill(MANAGER_PASSWORD);
+    await phone
+      .getByRole("button", { name: sw.login.password.send, exact: true })
+      .click();
+    await phone
+      .getByRole("link", { name: PRODUCTS.title, exact: true })
+      .click();
+    await expect(
+      phone.getByRole("heading", { name: PRODUCTS.title, level: 1 }),
+    ).toBeVisible();
+  });
+
+  await test.step("Pumba's box shows its photo, which the browser may keep; Albendazole's shows none", async () => {
+    const pumba = box("Pumba ya mahindi");
+    const picture = pumba.locator("img");
+    // Lazy: asked for only as its box comes into view on the phone's screen.
+    await expect(picture).toHaveAttribute("loading", "lazy");
+    await pumba.scrollIntoViewIfNeeded();
+    // The drawing, 800 pixels across, drawn in its small square.
+    await expect.poll(() => drawnWidth(picture)).toBe(800);
+    // From the product's own route, by the photo's id: asked again with the same login, the answer says this browser
+    // may keep it a year, as no person's data, and its bytes never change under that id.
+    // The browser gives the picture's whole address; its path and its query are what the page wrote.
+    const address = new URL(
+      await picture.evaluate((element: HTMLImageElement) => element.src),
+    );
+    expect(address.pathname).toMatch(
+      /^\/api\/v1\/catalog\/products\/[^/]+\/photo\/$/,
+    );
+    expect(address.searchParams.get("photo")).toBeTruthy();
+    const answer = await phone.context().request.get(address.href);
+    expect(answer.status()).toBe(200);
+    expect(answer.headers()["cache-control"]).toBe(
+      "private, max-age=31536000, immutable",
+    );
+    await expect(box("Albendazole 2.5% 1 L").locator("img")).toHaveCount(0);
+  });
+
+  await test.step("Pumba's page shows the same photo in its Picha card", async () => {
+    await box("Pumba ya mahindi")
+      .getByRole("link", { name: "Pumba ya mahindi" })
+      .click();
+    const card = phone.getByRole("region", { name: sw.photos.title });
+    const photo = card.getByRole("img", {
+      name: words(sw.photos.alt, { name: "Pumba ya mahindi" }),
+    });
+    await expect(photo).toBeVisible();
+    await expect.poll(() => drawnWidth(photo)).toBe(800);
   });
 });
 
@@ -229,6 +304,8 @@ test("Meneja renames Mtama mwekundu, stops selling it, and brings it back; the s
       .getByRole("link", { name: PRODUCTS.title, exact: true })
       .click();
     await phone.getByRole("searchbox", { name: PRODUCTS.search }).fill("mtama");
+    // Once the search has settled into the address, as below (Ongeza kipimo's test).
+    await expect(phone).toHaveURL(/\?q=mtama$/);
     await phone
       .getByRole("link", { name: "Mtama mwekundu", exact: true })
       .click();
@@ -386,6 +463,10 @@ test("Meneja adds Nusu kilo to Mtama, makes it first, and puts Mtama on Dawa; th
       .getByRole("link", { name: PRODUCTS.title, exact: true })
       .click();
     await phone.getByRole("searchbox", { name: PRODUCTS.search }).fill("mtama");
+    // Once the search has settled into the address, as a person taps once the list stops changing: the address's write
+    // replaces the page's, and one that lands just after a tap takes the page back to Bidhaa (see the issue named in
+    // CAT-8's Built).
+    await expect(phone).toHaveURL(/\?q=mtama$/);
     await phone
       .getByRole("link", { name: "Mtama mwekundu safi", exact: true })
       .click();

@@ -12,13 +12,16 @@ from tests.probe.api import (
     DeviceNoteFileView,
     DeviceNoteView,
     DeviceShopView,
+    DeviceShownNoteView,
     EndlessNoteViewSet,
     LeakyDeviceNoteView,
+    LeakyDeviceShownNoteView,
     LeakyDeviceView,
     LeakyDeviceViewSet,
     LeakyNoteTextViewSet,
     LeakyNoteViewSet,
     LeakyOpenDeviceView,
+    LeakyShownNoteViewSet,
     NoteBulkViewSet,
     NoteByTextViewSet,
     NoteDiaryViewSet,
@@ -26,6 +29,7 @@ from tests.probe.api import (
     NoteMakerViewSet,
     NoteReportViewSet,
     NoteViewSet,
+    ShownNoteViewSet,
     note_count,
 )
 
@@ -41,6 +45,9 @@ router.register("note-reports", NoteReportViewSet, basename="note-report")
 router.register("closed-notes", ClosedNoteViewSet, basename="closed-note")
 router.register("endless-notes", EndlessNoteViewSet, basename="endless-note")
 router.register("diary", NoteDiaryViewSet, basename="diary")
+# Two that open only some of their table's notes (CAT-8): guarded and leaky.
+router.register("shown-notes", ShownNoteViewSet, basename="shown-note")
+router.register("leaky-shown-notes", LeakyShownNoteViewSet, basename="leaky-shown-note")
 
 # Two apps whose routers happen to pick one name. config/urls.py mounts each app with no namespace, so their
 # names meet. The leaky one comes first: Django finds a name's last route, so a sweep that went by names
@@ -76,6 +83,13 @@ urlpatterns = [
     path("api/devices/v1/probe/notes/<uuid:pk>/", DeviceNoteView.as_view(), name="probe-device-note"),
     path("api/devices/v1/probe/leaky-notes/<uuid:pk>/", LeakyDeviceNoteView.as_view(), name="probe-device-leaky-note"),
     path("api/devices/v1/probe/note-files/<uuid:pk>/", DeviceNoteFileView.as_view(), name="probe-device-note-file"),
+    # Two that show only some of their table's notes (CAT-8): guarded and leaky.
+    path("api/devices/v1/probe/shown-notes/<uuid:pk>/", DeviceShownNoteView.as_view(), name="probe-device-shown-note"),
+    path(
+        "api/devices/v1/probe/leaky-shown-notes/<uuid:pk>/",
+        LeakyDeviceShownNoteView.as_view(),
+        name="probe-device-leaky-shown-note",
+    ),
     path(
         "api/devices/v1/probe/owners/<uuid:owner>/notes/",
         DeviceShopView.as_view(),

@@ -245,20 +245,21 @@ def expect_attachment(
     content_type: str,
     size: int,
     sha256: str,
-    by: Actor,
+    by: Actor | None,
     device: ShopScoped | None = None,
 ) -> Attachment:
-    """Write the row of a photo that is coming: its `id`, made where it was taken (ADR-0007); its `kind`; the record
-    it is pinned to (`subject`, a saved row of the open shop); its label, as the record declared it (`content_type`,
-    `size` in bytes, `sha256` in lower-case hex); who took it (`by`, a person); and the laptop it was taken on
-    (`device`), or None on an office screen. The file comes later, through the upload route (CTRL-3), and must match
-    the label. Call it inside the record's own transaction, so the row is kept with the record or not at all."""
+    """Write the row of a photo that is coming: its `id`, made where it was taken (ADR-0007); its `kind`; the record it
+    is pinned to (`subject`, a saved row of the open shop); its label, as the record declared it (`content_type`, `size`
+    in bytes, `sha256` in lower-case hex); who took it (`by`, a person, or None for the system, only for a kind whose
+    rule allows it, as the demo's seed's product photos); and the laptop it was taken on (`device`), or None on an
+    office screen. The file comes later, through the upload route (CTRL-3), and must match the label. Call it inside the
+    record's own transaction, so the row is kept with the record or not at all."""
     # The row belongs to its record's shop: shop A's clock-in gets a photo of shop A.
     shop_id = subject.shop_id
     _check_shop(shop_id, by)
-    # A photo is always taken by someone: a device alone has nobody to name, and the row's `created_by` is kept for
-    # good, as a flag's note is.
-    if by.staff_id is None:
+    # A photo is taken by someone: a device alone has nobody to name, and the row's `created_by` is kept for good, as a
+    # flag's note is. The system (None) only for a kind its rule allows, below.
+    if by is not None and by.staff_id is None:
         raise ValueError("An attachment is added by a person: a device alone is no person.")
     # A generic link has no foreign key, so the database can't check that it points at a row (as in raise_flag).
     if subject._state.adding:
@@ -271,6 +272,11 @@ def expect_attachment(
     if kind not in AttachmentKind.values:
         unknown = ValidationError("This kind of attachment is not known.", code="attachment.kind_unknown")
         raise ValidationError({"kind": unknown})
+    # The system adds only a kind its rule allows (ATTACHMENT_KINDS): a product's drawn photo from the demo's seed
+    # (CAT-8), whose row then names no one, as a seed's product names no adder. A face, a clock-in photo or a signature
+    # with nobody named would be a person's proof kept for good with no person in it: the calling code's bug.
+    if by is None and not ATTACHMENT_KINDS[AttachmentKind(kind)].added_by_the_system:
+        raise ValueError(f"A {kind} is added by a person: the system adds none.")
     # A file that isn't one of the photos a laptop makes. Asked here, not left to full_clean, whose choice check would
     # answer first with Django's general `invalid_choice`: the upload route refuses the same with this code (CTRL-3),
     # and the laptop sets the photo aside by it, so both say it one way.
@@ -295,7 +301,7 @@ def expect_attachment(
             size=size,
             sha256=sha256,
             device_id=None if device is None else device.pk,
-            created_by_id=by.staff_id,
+            created_by_id=None if by is None else by.staff_id,
         )
     )
 
@@ -338,7 +344,7 @@ def receive_attachment_file(attachment_id: uuid.UUID, *, content: bytes) -> Atta
 
 @contextmanager
 def adding_attachment(
-    *, id: uuid.UUID, kind: str, subject: ShopScoped, content: bytes, by: Actor
+    *, id: uuid.UUID, kind: str, subject: ShopScoped, content: bytes, by: Actor | None
 ) -> Iterator[Attachment]:
     """Add a photo that comes whole, its file in hand, as a worker's photo does from an office screen (PPL-9). The
     `with` block gets the photo's row, for the record that shows it to name; the file is kept as the block ends, so a

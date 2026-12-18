@@ -114,7 +114,7 @@ from apps.core.changes import recording_changes
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, LATE_FINE, SECOND_FINE, SettingKey
 from apps.core.tenancy import shop_context
-from apps.demo.products import holds_its_products, stock_the_shop
+from apps.demo.products import holds_its_products, picture_the_products, stock_the_shop
 from apps.people.models import Device, PermissionGrant, Role, StaffMember, User
 from apps.people.services import (
     add_staff,
@@ -580,11 +580,13 @@ def _make_the_shop() -> Shop:
     # The new shop's id first, so the shop can be opened before it exists: the services' checks read through the
     # tenancy guard (ADR-0042). One block for the whole shop (_the_shop_and_its_people), which every service there
     # joins, so all its lines (the sides, their drawers, the people) are numbered once, at its end (SYNC-15): a
-    # visitor's new laptop starts from them. Then the laptop and its taps, after that block, and all of it before
-    # _wipe_and_make's transaction commits.
+    # visitor's new laptop starts from them. Then the products' drawn photos, and the laptop and its taps, after that
+    # block, and all of it before _wipe_and_make's transaction commits.
     shop_id = uuid.uuid7()
     with shop_context(shop_id):
         shop, people, today = _the_shop_and_its_people(shop_id)
+        # The five drawn photos (CAT-8), each in a block of its own after the shop's, as the taps below are.
+        picture_the_products(shop)
         # The taps after the shop's block: its lines numbered first, all at once (SYNC-15), and each tap then numbered
         # as the push numbers any document, at the end of a block of its own, inside a transaction of its own (03 §5.5).
         # Inside the shop's block it would work too, as a block inside an atomic() part is one of its own

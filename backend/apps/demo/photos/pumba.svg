@@ -1,0 +1,29 @@
+<!-- pumba.svg — the demo's drawing of Pumba ya mahindi (CAT-8): a tied sack of maize bran with a heap of bran in front.
+     Made up: no words, no brand, no real product (rule 10). Turned into pumba.jpg by frontend/scripts/draw-demo-photos.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <rect width="800" height="800" fill="#f3ead8"/>
+  <ellipse cx="400" cy="690" rx="300" ry="40" fill="#e2d4b6"/>
+  <!-- the sack -->
+  <path d="M250 250 Q230 470 240 660 Q400 700 560 660 Q570 470 550 250 Q400 220 250 250 Z" fill="#c9a56b"/>
+  <path d="M250 250 Q400 220 550 250 L520 200 Q400 180 280 200 Z" fill="#b88f52"/>
+  <!-- its neck, tied -->
+  <path d="M330 200 Q400 120 470 200 Z" fill="#c9a56b"/>
+  <rect x="345" y="185" width="110" height="22" rx="10" fill="#7a5a2e"/>
+  <!-- the weave -->
+  <g stroke="#b48d55" stroke-width="5" opacity="0.6">
+    <line x1="260" y1="330" x2="540" y2="330"/>
+    <line x1="252" y1="420" x2="548" y2="420"/>
+    <line x1="248" y1="510" x2="552" y2="510"/>
+    <line x1="246" y1="600" x2="554" y2="600"/>
+  </g>
+  <!-- a plain label, with lines for words -->
+  <rect x="320" y="380" width="160" height="110" rx="12" fill="#fbf6ea"/>
+  <rect x="345" y="410" width="110" height="12" rx="6" fill="#9c7a45"/>
+  <rect x="345" y="440" width="80" height="12" rx="6" fill="#c9a56b"/>
+  <!-- the heap of bran in front -->
+  <path d="M470 690 Q560 560 660 690 Z" fill="#d8b46e"/>
+  <g fill="#b88f52">
+    <circle cx="540" cy="660" r="6"/><circle cx="575" cy="640" r="5"/><circle cx="600" cy="670" r="6"/>
+    <circle cx="560" cy="615" r="4"/><circle cx="620" cy="655" r="4"/>
+  </g>
+</svg>

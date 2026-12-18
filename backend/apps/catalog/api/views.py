@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any, cast
 
 from django.db.models import QuerySet
+from django.http import FileResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, serializers
 from rest_framework.decorators import action
@@ -30,9 +31,11 @@ from apps.catalog.api.serializers import (
     NewProductSideSerializer,
     NewTagSerializer,
     ProductLineSerializer,
+    ProductPhotoQuery,
     ProductReasonSerializer,
     ProductSerializer,
     ProductsQuery,
+    RemoveProductPhotoSerializer,
     ShopTagSerializer,
     ShopTagsSerializer,
     StoppedLineSerializer,
@@ -65,9 +68,16 @@ from apps.catalog.services import (
     change_tag,
     make_default_unit,
     put_on_side,
+    remove_product_photo,
+    set_product_photo,
 )
+from apps.control.api.downloads import PHOTO_ANSWER, photo_answer
+from apps.control.api.uploads import PHOTO_BODY, photo_sent
+from apps.control.models import Attachment
 from apps.core.api.base import SEES_THE_SIDE, CreateOnceMixin, EditMixin, ShopViewSet
+from apps.core.api.ids import refusing_a_taken_id
 from apps.core.permissions import Permission
+from apps.people.api.serializers import PhotoQuery
 from apps.people.models import StaffMember
 from apps.shops.models import Shop
 from apps.shops.selectors import shop_today
@@ -78,6 +88,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
     # (CAT-4). POST products/: Bidhaa mpya's one Hifadhi, answered with the new product's page (CAT-4). PATCH
     # products/{id}/: Badilisha's one Hifadhi, by the version its page was read at, answered with its page (CAT-9).
     # POST products/{id}/archive/ and bring-back/: Acha kuuza and Rudisha, each with why, answered with its page.
+    # PUT and GET products/{id}/photo/, POST products/{id}/remove-photo/: its photo set, opened and taken off (CAT-8).
     # GET products/stopped/: Zisizouzwa tena, the stopped products, newest stop first, 50 at a time (CAT-9).
     model = Product
     # A product has no one side: it is the whole shop's, sold on one side or more (ProductSide). So the base keeps none
@@ -96,6 +107,11 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         "archive": Permission.PRODUCT_MANAGE,
         "bring_back": Permission.PRODUCT_MANAGE,
         "stopped": SEES_THE_SIDE,
+        # A product's photo (CAT-8): set and taken off with product.manage, on a side at least here and on every side it
+        # is sold on in the service, as Badilisha; opened by whoever sees the product, as its box shows it to them.
+        "photo": Permission.PRODUCT_MANAGE,
+        "remove_photo": Permission.PRODUCT_MANAGE,
+        "photo_file": SEES_THE_SIDE,
     }
     create_serializer_class = NewProductSerializer
     edit_serializer_class = ChangedProductSerializer
@@ -233,6 +249,61 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         # Rudisha: back on the sides it was sold on; a name an active product took since is refused beside the name.
         return self._acted(request, bring_back_product)
 
+    # Piga picha and Chagua picha (CAT-8): the body is the photo itself, as the phone shrank it, with no form around it,
+    # as a worker's (PPL-9). PUT, as a photo sent twice is one photo: its id, made on the phone, is in the address after
+    # the ?, as the tenancy sweep calls a route whose path names one row, and no more; beside it, the photo it replaces,
+    # the one the page showed: a newer one is 409 version_conflict, and stays. Who may, the demo, a stopped product and
+    # the old photo's end are set_product_photo's. Answers with the product's page, its photo included.
+    @extend_schema(parameters=[PhotoQuery], request=PHOTO_BODY, responses=ProductSerializer)
+    @action(detail=True, methods=["put"])
+    def photo(self, request: Request, pk: str | None = None) -> Response:
+        # The product first, among those sold on a side the person sees, so another shop's, or one on a side they don't
+        # see, is "not found" before anything sent is read; then the id; the body last, its length before a byte of it
+        # (photo_sent).
+        product = self.get_object()
+        asked = PhotoQuery(data=request.query_params)
+        asked.is_valid(raise_exception=True)
+        content = photo_sent(request)
+        with refusing_a_taken_id(Attachment):
+            changed = set_product_photo(
+                product,
+                photo_id=asked.validated_data["photo"],
+                instead_of=asked.validated_data["instead_of"],
+                content=content,
+                by=self._by(),
+            )
+        return Response(self.get_serializer(changed).data)
+
+    # The photo itself, for the page's Picha card and the box on Bidhaa (CAT-8): the GET of the same address. Kept to
+    # the products the person sees (get_object), as the general file route can't be (control's own_route), so a Vyakula
+    # seller never opens a Dawa product's photo. Asked by its id, as the screens ask, only while the product still
+    # shows that photo, which the browser may then keep; with no id, the photo it shows now, never kept.
+    @extend_schema(parameters=[ProductPhotoQuery], responses=PHOTO_ANSWER)
+    @photo.mapping.get
+    def photo_file(self, request: Request, pk: str | None = None) -> FileResponse:
+        product = self.get_object()
+        asked = ProductPhotoQuery(data=request.query_params)
+        asked.is_valid(raise_exception=True)
+        wanted = asked.validated_data["photo"]
+        photo = product.photo
+        # A photo it no longer shows is not handed out, even by its own id: a page read before a newer one would get
+        # the newer one under the old id, kept for a year. Said as for a photo no shop has.
+        if photo is None or (wanted is not None and photo.pk != wanted):
+            raise exceptions.NotFound("No photo with this id here.", code="attachment.not_found")
+        return photo_answer(photo, may_keep=wanted is not None)
+
+    # Ondoa picha (CAT-8), of the photo the page shows: a newer one is 409 version_conflict, and stays.
+    @extend_schema(request=RemoveProductPhotoSerializer, responses=ProductSerializer)
+    @action(detail=True, methods=["post"], url_path="remove-photo")
+    def remove_photo(self, request: Request, pk: str | None = None) -> Response:
+        product = self.get_object()
+        sent = RemoveProductPhotoSerializer(data=request.data)
+        sent.is_valid(raise_exception=True)
+        done = remove_product_photo(
+            product, photo_id=sent.validated_data["photo"], reason=sent.validated_data["reason"], by=self._by()
+        )
+        return Response(self.get_serializer(done).data)
+
     def _acted(self, request: Request, act: Callable[..., Product]) -> Response:
         # The product, found among those sold on a side the person sees (get_object): another is "not found", read
         # before the form, so it tells nothing of another shop's.
@@ -252,7 +323,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
 
 # The changes to a product a person may start with product.manage on one side, as a product has no one side; the
 # service then asks it on every side the product starts on or is sold on (Jack, CAT-1: B).
-_ASKED_ON_A_SIDE_AT_LEAST = frozenset({"create", "partial_update", "archive", "bring_back"})
+_ASKED_ON_A_SIDE_AT_LEAST = frozenset({"create", "partial_update", "archive", "bring_back", "photo", "remove_photo"})
 
 
 def _manage_on_a_side_at_least(view: ShopViewSet[Any]) -> None:
