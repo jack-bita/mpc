@@ -1360,7 +1360,8 @@
       "no": "No",
       "units": "Selling units and today's prices",
       "jumla": "wholesale {amount}",
-      "floor": "lowest {amount}"
+      "floor": "lowest {amount}",
+      "coming": "From {day}: {prices}"
     },
     "units": {
       "kg": "kg",
@@ -1499,6 +1500,19 @@
       },
       "firstMark": "first",
       "stoppedTitle": "Stopped"
+    },
+    "priceSheet": {
+      "button": "Change prices",
+      "title": "Change the prices of {name}",
+      "description": "Type the new prices of the vipimo you change. The others stay as they are.",
+      "day": "Starting",
+      "dayHint": "Today, or a day to come. Until that day, the current prices go on.",
+      "note": "Reason",
+      "noteHint": "Optional. For example: the supplier's new price.",
+      "save": "Save",
+      "nothing": "You haven't changed any price.",
+      "doneToday": "The new prices of {name} start today.",
+      "doneLater": "The new prices of {name} start on {day}."
     },
     "sideSheet": {
       "title": "Sides",

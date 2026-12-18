@@ -13,8 +13,9 @@
 //     Lebo:               Ng'ombe
 //     Bechi na tarehe:    Hapana
 //     Cheti cha daktari:  Hapana
-//   Vipimo na bei za leo                                        [Ongeza kipimo]
+//   Vipimo na bei za leo                          [Badilisha bei] [Ongeza kipimo]
 //     Mfuko 50 kg cha kwanza   TSh 65,000 · jumla 62,000 · chini 60,000   [Badilisha]
+//                              Kuanzia 07/01/2030: TSh 68,000 · jumla 65,000 · chini 63,000
 //     Kilo                     TSh 1,400                                 [Badilisha]
 //   Pande                                                         [Weka upande]
 //     Vyakula   Rafu 2 · Agiza ikifika kg 5                       [Badilisha]
@@ -32,13 +33,16 @@
 // Ongeza kipimo, on Vipimo's heading row, adds a kipimo with its price from today in a Sheet, and each kipimo's own
 // Badilisha changes its words, makes it the counter's first pick, or stops it; a stopped one shows under Vilivyoachwa,
 // its Badilisha bringing it back (unit-sheets.tsx, CAT-11).
+// Badilisha bei, on Vipimo's heading row, sets new prices for its vipimo from one day in one Sheet, and each kipimo
+// shows its prices still to come under today's, "Kuanzia 07/01/2030: …", nearest day first (price-sheet.tsx, CAT-5).
 // Pande lists the product's row on each side the person sees, its shelf and when to buy more, switched off ones as
 // Haiuzwi hapa; Weka upande puts it on one more side, and each side's Badilisha changes its row (side-sheets.tsx);
 // an Ondoa that takes it off the last side the person sees moves them to Bidhaa, with its line (CAT-11's review).
 // Picha (CAT-8), at the top, above Taarifa zake (Jack: A): the photo, set, replaced and taken off in Sheets, by whoever
 // may change it, while it is sold (product-photo.tsx).
 // Every Sheet's done line shows in one place, the page's line (news-line.tsx).
-// Never a buying price: the server sends none (CAT-2). Opened from outside the app, the arrow leads to Bidhaa.
+// No buying price on this card: Bei ya kununua is a card of its own, for whoever holds cost.view (CAT-5). Opened from
+// outside the app, the arrow leads to Bidhaa.
 //
 // An office screen: it asks the server through the store of server answers (rule 5). The server keeps it to the sides
 // the product is sold on: one sold on no side the person sees is "not found", said as any refusal is.
@@ -56,11 +60,17 @@ import { PageHeader } from "@/components/design/page-header";
 import { CardHeading } from "@/features/workers/card-heading";
 import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
-import { formatAmount, formatMoney, formatQuantity } from "@/lib/format";
+import {
+  formatAmount,
+  formatDay,
+  formatMoney,
+  formatQuantity,
+} from "@/lib/format";
 
 import { Arrived, useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
 import { type SideRow, useSideSheets } from "./side-sheets";
+import { usePriceSheet } from "./price-sheet";
 import { ProductPhoto } from "./product-photo";
 import { useProductStatus } from "./product-status";
 import {
@@ -139,6 +149,7 @@ function Loaded({
   const line = useNewsLine();
   const status = useProductStatus(product, timezone, line);
   const units = useUnitSheets(product, line);
+  const prices = usePriceSheet(product, timezone, line);
   const sides = useSideSheets(product, line);
   return (
     <>
@@ -148,7 +159,13 @@ function Loaded({
       <ProductPhoto product={product} line={line} />
       <Details product={product} />
       <Units product={product} changeButton={units.changeButton}>
-        {units.addButton}
+        {prices.button || units.addButton ? (
+          // Both on the heading's row, wrapping under it on a narrow phone, as CardHeading's one button does.
+          <div className="flex flex-wrap gap-2">
+            {prices.button}
+            {units.addButton}
+          </div>
+        ) : null}
       </Units>
       <Sides product={product} changeButton={sides.changeButton}>
         {sides.putButton}
@@ -156,6 +173,7 @@ function Loaded({
       {status.stopButton}
       {status.sheet}
       {units.sheet}
+      {prices.sheet}
       {sides.sheet}
     </>
   );
@@ -213,8 +231,9 @@ function Details({ product }: { product: Product }) {
   );
 }
 
-/** Vipimo na bei za leo: each way it is sold, the counter's first pick first and marked so, with today's three prices
- * and its Badilisha; Ongeza kipimo on its heading's row (`children`); then the stopped ones, Vilivyoachwa (CAT-11). */
+/** Vipimo na bei za leo: each way it is sold, the counter's first pick first and marked so, with today's three prices,
+ * those to come under them (CAT-5), and its Badilisha; Badilisha bei and Ongeza kipimo on its heading's row
+ * (`children`); then the stopped ones, Vilivyoachwa (CAT-11). */
 function Units({
   product,
   changeButton,
@@ -265,6 +284,18 @@ function Units({
                       floor={unit.floor}
                     />
                   )}
+                  {/* Its prices still to come, nearest day first (CAT-5): "Kuanzia 07/01/2030: TSh 68,000 · …". */}
+                  {unit.coming.map((coming) => (
+                    <span
+                      key={coming.effective_from}
+                      className="block text-muted-foreground"
+                    >
+                      {t("page.coming", {
+                        day: formatDay(coming.effective_from),
+                        prices: pricesLine(t, coming),
+                      })}
+                    </span>
+                  ))}
                 </span>
                 <span>{changeButton(unit)}</span>
               </li>
@@ -364,12 +395,24 @@ function Prices({
   floor: string | null;
 }) {
   const t = useTranslations("products");
+  return <>{pricesLine(t, { retail, jumla, floor })}</>;
+}
+
+/** The words of Prices, for a line that holds them among others, as a price to come (CAT-5). */
+function pricesLine(
+  t: ReturnType<typeof useTranslations<"products">>,
+  {
+    retail,
+    jumla,
+    floor,
+  }: { retail: string; jumla: string | null; floor: string | null },
+): string {
   const parts = [formatMoney(new Decimal(retail))];
   if (jumla !== null)
     parts.push(t("page.jumla", { amount: formatAmount(new Decimal(jumla)) }));
   if (floor !== null)
     parts.push(t("page.floor", { amount: formatAmount(new Decimal(floor)) }));
-  return <>{parts.join(" · ")}</>;
+  return parts.join(" · ");
 }
 
 function Pair({ label, children }: { label: string; children: ReactNode }) {

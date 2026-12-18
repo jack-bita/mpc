@@ -1360,7 +1360,8 @@
       "no": "Hapana",
       "units": "Vipimo na bei za leo",
       "jumla": "jumla {amount}",
-      "floor": "chini {amount}"
+      "floor": "chini {amount}",
+      "coming": "Kuanzia {day}: {prices}"
     },
     "units": {
       "kg": "kg",
@@ -1499,6 +1500,19 @@
       },
       "firstMark": "cha kwanza",
       "stoppedTitle": "Vilivyoachwa"
+    },
+    "priceSheet": {
+      "button": "Badilisha bei",
+      "title": "Badilisha bei za {name}",
+      "description": "Andika bei mpya za vipimo unavyobadilisha. Vingine vitabaki kama vilivyo.",
+      "day": "Kuanzia lini",
+      "dayHint": "Leo, au siku ijayo. Mpaka siku hiyo, bei za sasa zinaendelea.",
+      "note": "Sababu",
+      "noteHint": "Si lazima. Kwa mfano: Bei mpya ya msambazaji.",
+      "save": "Hifadhi",
+      "nothing": "Hujabadilisha bei yoyote.",
+      "doneToday": "Bei mpya za {name} zimeanza leo.",
+      "doneLater": "Bei mpya za {name} zitaanza {day}."
     },
     "sideSheet": {
       "title": "Pande",
