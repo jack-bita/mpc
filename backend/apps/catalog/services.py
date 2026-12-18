@@ -485,9 +485,9 @@ def set_product_photo(
     acting saw, None for none; another one shows by now, or none does: refused (VersionConflict, 409
     version_conflict), as nobody replaces a photo they never saw (PPL-9's rule). `content`: the file itself, a JPEG or
     a WebP of 1 MB at most. `by`: who sets it, with product.manage on every side it is sold on, as Badilisha (Jack,
-    CAT-8); None for the system, as the demo's seed sets its drawn photos. Refuses a stopped product
-    (product.archived), and every person on the demo (demo.product_photos_fixed). The product's version stays as it
-    is. Returns the product as saved."""
+    CAT-8); None for the system, as the demo's seed sets its drawn photos. Refuses a new photo of a stopped product
+    (product.archived), and every person on the demo (demo.product_photos_fixed). The product's version stays as it is.
+    Returns the product as saved."""
     _check_person_of(product.shop_id, by, "set_product_photo")
     # One transaction for the photo's row, its file, the product that names it and the laptops' line: all, or none.
     # A plain atomic() around the blocks, as a worker's photo's (PPL-9): the line's block must sit inside the photo's,
@@ -498,10 +498,11 @@ def set_product_photo(
         # Who may first, so someone without the key learns nothing about the product, not even that it is stopped.
         require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
         _check_photos_kept_on_demo(by)
-        _check_active(fresh)
-        # Sent before? Read with the product locked: of two copies of one photo sent at the same moment, the second
-        # waits for the first, then finds its row here. Through the guarded manager, so another shop's row is not seen:
-        # its id clashes at the insert, and the route answers id.taken, as for this shop's own below.
+        # Sent before? Asked before whether the product is still sold: a copy sent again after a lost answer is the
+        # photo already kept, so it is answered as the first was, even if the product was stopped meanwhile (ADR-0007).
+        # Read with the product locked: of two copies of one photo sent at the same moment, the second waits for the
+        # first, then finds its row here. Through the guarded manager, so another shop's row is not seen: its id clashes
+        # at the insert, and the route answers id.taken, as for this shop's own below.
         sent_before = Attachment.objects.filter(pk=photo_id).first()
         if sent_before is not None:
             if sent_before.kind != AttachmentKind.PRODUCT_PHOTO or sent_before.subject_id != fresh.pk:
@@ -513,6 +514,8 @@ def set_product_photo(
             # arrive after a newer photo took its place, or after it was taken off, and must never bring it back.
             receive_attachment_file(photo_id, content=content)
             return fresh
+        # A new photo, though, is a change: a stopped product gets none (CAT-9), as it shows on no screen.
+        _check_active(fresh)
         # After the repeat's answer above, as a photo sent again still names the one its page showed, which it replaced
         # itself the first time. Asked under the product's lock: the replaced photo's file would be gone for good, so a
         # copy held up by a slow network must never reach a newer photo.

@@ -366,6 +366,22 @@ def test_a_stopped_product_gets_no_photo(pumba: Product, baba: StaffMember) -> N
     assert photo_of(pumba) == photo_id
 
 
+def test_a_photo_sent_again_after_a_stop_is_the_same_photo(
+    pumba: Product, baba: StaffMember, django_capture_on_commit_callbacks: CommitSteps
+) -> None:
+    # Meneja's phone lost the answer to Pumba's photo, and Baba stopped Pumba meanwhile. The copy sent again is the
+    # photo already kept, so it is answered as the first was, never "stopped": the photo was saved (ADR-0007).
+    photo_id = set_photo(pumba, by=baba)
+    with shop_context(pumba.shop_id):
+        archive_product(pumba, version=pumba.version, reason="Haiuzwi tena", by=baba)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        set_photo(pumba, by=baba, photo_id=photo_id, instead_of=None)
+
+    assert photo_of(pumba) == photo_id
+    assert stored_bytes(row_of(pumba, photo_id)) == BAG
+
+
 def test_no_photo_is_kept_on_the_demo(
     shop_a: Model, pumba: Product, baba: StaffMember, foods_a: Side, settings: Settings
 ) -> None:
