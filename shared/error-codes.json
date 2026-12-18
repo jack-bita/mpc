@@ -640,6 +640,14 @@
         "shop.no_sides",
         "password_incorrect"
       ]
+    },
+    {
+      "note": "Badilisha bei's list (CAT-5, change_prices): the Sheet sends only this product's vipimo, each once, and nothing when nothing changed, so only a bug in the calling code sends an empty list, a kipimo of another product, or one kipimo twice.",
+      "codes": [
+        "price.none_sent",
+        "price.unit_twice",
+        "price.unit_unknown"
+      ]
     }
   ]
 }

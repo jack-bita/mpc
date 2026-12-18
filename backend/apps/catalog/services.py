@@ -8,7 +8,8 @@ put_on_side and change_product_side; and the shop's tags, add_tag and change_tag
 add_selling_unit, change_selling_unit and make_default_unit; their dated prices, set_price; and the product's dated
 buying prices, set_cost. And Bidhaa mpya's one Hifadhi (CAT-4), add_product_with_units: a product with each kipimo and
 its price, saved together or not at all; and + Ongeza kipimo's (CAT-11), add_unit_with_price: one more kipimo with its
-price from today, the same way. A product's photo (CAT-8): set_product_photo and remove_product_photo. Who may is one
+price from today, the same way. Badilisha bei's (CAT-5), change_prices: new prices for several vipimo from one
+day, the same way. A product's photo (CAT-8): set_product_photo and remove_product_photo. Who may is one
 rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
 `product.manage` on the product's sides, never on the whole shop; `price.change` for a price; both `cost.view` and
 `price.change` for a buying price.
@@ -21,6 +22,7 @@ rule, 02 §6 (Jack, CAT-1: B), in apps/catalog/permissions.py:
     add, change or archive a selling unit            every side it is sold on: the bag is sold on each of them
     add one with its price (Ongeza kipimo)           every side it is sold on, price.change too
     set a price (price.change)                       every side it is sold on: one price for every side (spec §6)
+    change several vipimo's prices (Badilisha bei)   every side it is sold on, as a price (CAT-5)
     type a buying price (cost.view and price.change) every side it is sold on: seeing it and setting prices both
     put it on a new side                             the new side
     change one side's row (shelf, reorder, sold?)    that side
@@ -334,6 +336,101 @@ def add_unit_with_price(product: Product, new: NewUnit, *, by: StaffMember | Non
             # Raised inside the block, so the kipimo goes back too: never a kilo with no price.
             raise ValidationError(errors)
     return unit
+
+
+@dataclass(frozen=True)
+class NewPrice:
+    """One kipimo's row in Badilisha bei (CAT-5): its new prices from the Sheet's one day, the bag at 68,000 retail,
+    65,000 jumla and a floor of 63,000. `unit_id`: which kipimo; `price_id`: the client's (ADR-0007). `jumla` None: no
+    jumla price; `floor` None: no bargaining."""
+
+    unit_id: uuid.UUID
+    price_id: uuid.UUID
+    retail: Decimal
+    jumla: Decimal | None = None
+    floor: Decimal | None = None
+
+
+def change_prices(
+    product: Product,
+    *,
+    effective_from: dt.date,
+    prices: Sequence[NewPrice],
+    by: StaffMember | None,
+    note: str = "",
+) -> list[Price]:
+    """Badilisha bei's one Hifadhi (CAT-5): new prices for a product's vipimo, all from one day, all saved, or none.
+    The supplier raises pumba: the bag at 68,000 and the kilo at 1,450 from Monday, so the bag and the kilo never
+    disagree on any day. One set_price per kipimo, each with the Sheet's day and note. `by`: who sets them, with
+    price.change on every side the product is sold on, as one price serves every side (spec §6); None for the system or
+    the superuser. Refuses a stopped product (product.archived) and an empty list (price.none_sent); then, all
+    together: the Sheet's day and note, once each, beside their boxes (price.date_past, and on the demo
+    demo.prices_from_tomorrow and demo.no_note), and each kipimo's own mistakes under its place in the list, counted
+    from 0 (`prices.1.floor`): a kipimo not of this product (price.unit_unknown) or named twice (price.unit_twice), a
+    stopped one (selling_unit.archived, the kipimo's as a whole), its amounts (P2), an id taken (`prices.1.price_id`).
+    Returns the prices as saved, in the order sent."""
+    _check_person_of(product.shop_id, by, "change_prices")
+    with recording_changes(product.shop_id):
+        # The product's row first, as every action here, so the sides the key is asked on stay its sides until the
+        # commit; set_price locks it again, inside this same transaction, which waits for nothing. Who may first, so
+        # someone without the key learns nothing, not even that a kipimo is stopped.
+        fresh = _lock(product.pk)
+        require_on_every_side(by, fresh, keys=(Permission.PRICE_CHANGE,))
+        _check_active(fresh)
+        if not prices:
+            # The Sheet sends nothing when nothing changed: an empty list is a bug in the calling code, said plainly.
+            raise ValidationError({"prices": ValidationError("Send one price at least.", code="price.none_sent")})
+        # This product's vipimo, read under its lock: a kipimo of another product would get a price the person never
+        # saw on this page. Stopped ones too, so set_price says selling_unit.archived for one, not "unknown".
+        units = {unit.pk: unit for unit in SellingUnit.objects.filter(product_id=fresh.pk)}
+        errors: dict[str, list[ValidationError]] = {}
+        saved: list[Price] = []
+        seen: set[uuid.UUID] = set()
+        for place, new in enumerate(prices):
+            unit = units.get(new.unit_id)
+            if unit is None:
+                errors[f"prices.{place}.unit"] = [
+                    ValidationError("This kipimo is not this product's.", code="price.unit_unknown")
+                ]
+                continue
+            if new.unit_id in seen:
+                # Two rows for one kipimo on one day: which counts would hang on which was written last, a guess.
+                errors[f"prices.{place}.unit"] = [
+                    ValidationError("This kipimo is in the list twice.", code="price.unit_twice")
+                ]
+                continue
+            seen.add(new.unit_id)
+            # Each set_price opens its block inside this one, as its own savepoint (apps/core/changes.py): a kipimo
+            # refused goes back alone, and the next is still tried, so every kipimo's mistakes are said at once.
+            found: dict[str, list[ValidationError]] = {}
+            with _filed_under(found, "", own_id="price_id"):
+                saved.append(
+                    set_price(
+                        unit,
+                        price_id=new.price_id,
+                        retail=new.retail,
+                        jumla=new.jumla,
+                        floor=new.floor,
+                        effective_from=effective_from,
+                        note=note,
+                        by=by,
+                    )
+                )
+            for field, field_errors in found.items():
+                if field in ("effective_from", "note"):
+                    # The Sheet has one Kuanzia lini and one Sababu: each kipimo meets the same refusal of them, said
+                    # once, beside the box, never once per kipimo.
+                    errors.setdefault(field, field_errors)
+                elif field == NON_FIELD_ERRORS:
+                    # A refusal of no box (a stopped kipimo) is the kipimo's as a whole, as in Bidhaa mpya's list.
+                    errors.setdefault(f"prices.{place}", []).extend(field_errors)
+                else:
+                    errors.setdefault(f"prices.{place}.{field}", []).extend(field_errors)
+        if errors:
+            # Raised inside the block, so every price saved above goes back too: never the bag's raise without the
+            # kilo's.
+            raise ValidationError(errors)
+    return saved
 
 
 @contextmanager
