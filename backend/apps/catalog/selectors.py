@@ -25,6 +25,8 @@ its Sheets (CAT-11), each kipimo's version and the stopped ones apart, its rows 
 whether they may change it, the sides they may put it on, and whether they may add a kipimo; and for its prices
 (CAT-5), each kipimo's prices still to come, whether the person may change them, and the buying price, today's and
 those to come, only to whoever holds cost.view, with whether they may set one.
+price_history(product) and cost_history(product, by): Historia ya bei's two lists (CAT-5), every price of its vipimo
+and every buying price, the second behind cost.view.
 base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
 """
 
@@ -462,6 +464,23 @@ class ProductInFull:
     buying: Buying | None
     # CAT-5: whether the card's Badilisha shows: cost.view and price.change on every side, as set_cost asks.
     may_set_cost: bool
+
+
+def price_history(product: Product) -> QuerySet[Price]:
+    """Every price row of `product`'s vipimo, stopped ones too, for Historia ya bei (CAT-5): what the bag cost on any
+    day, who set it and why. Unordered: the route's pages put them newest day first (HistoryPage). Each row with its
+    kipimo and its setter loaded, so a page of 50 costs one query. Prices are no secret: whoever sees the product sees
+    them, as today's are on Bidhaa. Read inside the product's shop."""
+    return Price.objects.filter(selling_unit__product_id=product.pk).select_related("selling_unit", "created_by")
+
+
+def cost_history(product: Product, *, by: StaffMember | None) -> QuerySet[ProductCost]:
+    """Every buying price of `product`, for Historia ya bei's second list (CAT-5), with where it came from and who set
+    it. `by`: who asks, with cost.view on every side the product is sold on, as buying_price asks: PermissionDenied
+    without it, before any row is read (02 §17); None for the system. Unordered, as price_history. Read inside the
+    product's shop."""
+    require_on_every_side(by, product, keys=(Permission.COST_VIEW,))
+    return ProductCost.objects.filter(product_id=product.pk).select_related("created_by")
 
 
 def base_unit_fixed(product: Product) -> bool:

@@ -23,7 +23,7 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from apps.catalog.api.pagination import ProductPage, StoppedPage
+from apps.catalog.api.pagination import HistoryPage, ProductPage, StoppedPage
 from apps.catalog.api.serializers import (
     AddedUnitSerializer,
     ChangedPricesSerializer,
@@ -31,10 +31,12 @@ from apps.catalog.api.serializers import (
     ChangedProductSideSerializer,
     ChangedTagSerializer,
     ChangedUnitSerializer,
+    CostRowSerializer,
     NewCostSerializer,
     NewProductSerializer,
     NewProductSideSerializer,
     NewTagSerializer,
+    PriceRowSerializer,
     ProductLineSerializer,
     ProductPhotoQuery,
     ProductReasonSerializer,
@@ -50,7 +52,9 @@ from apps.catalog.models import Price, Product, ProductCost, ProductSide, Sellin
 from apps.catalog.permissions import require_on_a_side_at_least
 from apps.catalog.selectors import (
     ProductInFull,
+    cost_history,
     on_the_list,
+    price_history,
     product_in_full,
     product_lines,
     products_found,
@@ -99,6 +103,7 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
     # PUT and GET products/{id}/photo/, POST products/{id}/remove-photo/: its photo set, opened and taken off (CAT-8).
     # GET products/stopped/: Zisizouzwa tena, the stopped products, newest stop first, 50 at a time (CAT-9).
     # POST products/{id}/prices/ and cost/: Badilisha bei and Bei ya kununua, each answered with its page (CAT-5).
+    # GET products/{id}/price-history/ and cost-history/: Historia ya bei's two lists, newest day first (CAT-5).
     model = Product
     # A product has no one side: it is the whole shop's, sold on one side or more (ProductSide). So the base keeps none
     # of its rows by a side link, and base_rows below keeps them to the sides they are sold on instead (CAT-1's note).
@@ -126,6 +131,10 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
         # price.change too, both on a side at least here and on every side in the service (set_cost).
         "prices": Permission.PRICE_CHANGE,
         "cost": Permission.COST_VIEW,
+        # Historia ya bei (CAT-5): its prices for whoever sees the product, as today's are on Bidhaa; its buying
+        # prices behind cost.view, on a side at least here, before any row is read, and on every side in the read.
+        "price_history": SEES_THE_SIDE,
+        "cost_history": Permission.COST_VIEW,
     }
     create_serializer_class = NewProductSerializer
     edit_serializer_class = ChangedProductSerializer
@@ -385,6 +394,24 @@ class ProductViewSet(CreateOnceMixin[Product], EditMixin[Product]):
 
         return self._once(product, sent_before, act)
 
+    # Historia ya bei's prices (CAT-5): every price of the product's vipimo, newest day first, 50 at a time.
+    @extend_schema(responses=PriceRowSerializer(many=True))
+    @action(detail=True, methods=["get"], url_path="price-history", pagination_class=HistoryPage)
+    def price_history(self, request: Request, pk: str | None = None) -> Response:
+        # The page class itself: DRF's helper is typed for the route's own rows, products, and these are prices.
+        pages = cast(HistoryPage, self.paginator)
+        page = pages.paginate_queryset(price_history(self.get_object()), request, view=self)
+        return self.get_paginated_response(PriceRowSerializer(page, many=True).data)
+
+    # Historia ya bei's buying prices (CAT-5): the same way, only to whoever holds cost.view on every side the product
+    # is sold on (cost_history asks), so a seller never reads what the shop paid (spec §6, 02 §17).
+    @extend_schema(responses=CostRowSerializer(many=True))
+    @action(detail=True, methods=["get"], url_path="cost-history", pagination_class=HistoryPage)
+    def cost_history(self, request: Request, pk: str | None = None) -> Response:
+        pages = cast(HistoryPage, self.paginator)
+        page = pages.paginate_queryset(cost_history(self.get_object(), by=self._by()), request, view=self)
+        return self.get_paginated_response(CostRowSerializer(page, many=True).data)
+
     def _once(self, product: Product, sent_before: Callable[[], bool], act: Callable[[], None]) -> Response:
         # Saves once however often the same send arrives, and answers with the page either way, as CreateOnceMixin
         # does for a create. Looked for first; then, if the save is refused, looked for again: another copy of this
@@ -428,6 +455,7 @@ _ASKED_ON_A_SIDE_AT_LEAST: dict[str, tuple[Permission, ...]] = {
     "remove_photo": (Permission.PRODUCT_MANAGE,),
     "prices": (Permission.PRICE_CHANGE,),
     "cost": (Permission.COST_VIEW, Permission.PRICE_CHANGE),
+    "cost_history": (Permission.COST_VIEW,),
 }
 
 

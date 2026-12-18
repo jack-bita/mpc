@@ -1,5 +1,6 @@
 """apps/catalog/api/pagination.py — how the list of products comes in pages (CAT-3): 50 at a time, as every long list,
-but A to Z by name, not newest first, and saying whether the search only came close (products_found).
+but A to Z by name, not newest first, and saying whether the search only came close (products_found). The stopped
+products, newest stop first (CAT-9); and a product's prices and buying prices, newest day first (CAT-5).
 """
 
 from collections.abc import Sequence
@@ -72,3 +73,11 @@ class StoppedPage(CursorPage):
     # field alone (ProductPage's note). The server's clock, as for every newest-first list (CursorPage); `-id` keeps
     # two stops of the same microsecond in one order. `updated_at` is never empty here: a stop is an edit.
     ordering = ("-updated_at", "-id")
+
+
+class HistoryPage(CursorPage):
+    # Historia ya bei (CAT-5): newest day first, and on one day the row written last first, as it is the one that
+    # counts (LATEST_FIRST, apps/catalog/selectors.py): a raise for Monday above today's price, a same-day fix above
+    # what it fixed. A day is no unique place, so the cursor passes rows of the same day by counting them, as DRF does;
+    # `-created_at` and `-id` keep one order inside a day. The server's clock, as every newest-first list (CursorPage).
+    ordering = ("-effective_from", "-created_at", "-id")

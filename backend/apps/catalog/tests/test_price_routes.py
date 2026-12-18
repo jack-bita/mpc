@@ -409,3 +409,94 @@ def test_a_product_on_a_side_not_seen_takes_no_price(
     sent = _prices_sent(stock, today, ("Kilo", "1450", None, None))
     assert client.post(_prices_route(PUMBA, stock), sent, format="json").status_code == 404
     assert client.post(_cost_route(PUMBA, stock), _cost_sent(today), format="json").status_code == 404
+
+
+# --- Historia ya bei through the route (CAT-5)
+#
+#     GET /api/v1/catalog/products/{id}/price-history/   every price of its vipimo, newest day first, 50 at a time
+#     GET /api/v1/catalog/products/{id}/cost-history/    every buying price, the same way, only with cost.view
+#
+# Two lists, each with its own pages: the prices for whoever sees the product, as today's are on Bidhaa; the buying
+# prices behind cost.view on every side it is sold on, as buying_price asks, refused before any row is read.
+
+
+def _history(client: APIClient, name: str, shop: Shop, which: str = "price-history", **query: str) -> Any:
+    return client.get(f"{PRODUCTS}{_id(name, shop)}/{which}/", query)
+
+
+def test_price_history_lists_every_price_newest_day_first(
+    stock: Shop, baba: StaffMember, asha: StaffMember, today: dt.date
+) -> None:
+    # Today's first prices, set by the system (the seed's way: by Mfumo), then Monday's raise, by Baba, with his note.
+    # Newest day first, and on one day the row written last first, as it is the one that counts. A seller sees it too:
+    # prices are no secret at the counter.
+    monday = today + dt.timedelta(days=3)
+    sent = _prices_sent(stock, monday, ("Mfuko 50 kg", "68000", "65000", "63000"), note="Bei mpya ya msambazaji")
+    assert client_for(baba).post(_prices_route(PUMBA, stock), sent, format="json").status_code == 200
+
+    answer = _history(client_for(asha), PUMBA, stock)
+
+    assert answer.status_code == 200, answer.json()
+    assert [
+        (row["effective_from"], row["unit_name"], row["retail"], row["jumla"], row["floor"], row["note"], row["set_by"])
+        for row in answer.json()["results"]
+    ] == [
+        (monday.isoformat(), "Mfuko 50 kg", "68000.00", "65000.00", "63000.00", "Bei mpya ya msambazaji", "Staff A2"),
+        (today.isoformat(), "Kilo", "1400.00", None, None, "", None),
+        (today.isoformat(), "Mfuko 50 kg", "65000.00", "62000.00", "60000.00", "", None),
+    ]
+    assert answer.json()["next"] is None
+    assert "1100" not in answer.content.decode()
+
+
+def test_price_history_comes_fifty_at_a_time(stock: Shop, baba: StaffMember, today: dt.date) -> None:
+    # A product priced every week for a year has 52 rows and more: the page holds 50, and names the next.
+    kilo = _units(PUMBA, stock)["Kilo"]
+    for week in range(1, 50):
+        _price(kilo, str(1400 + week), today + dt.timedelta(days=7 * week))
+    client = client_for(baba)
+
+    first = _history(client, PUMBA, stock).json()
+    rest = client.get(first["next"]).json()
+
+    assert (len(first["results"]), len(rest["results"])) == (50, 1)
+    assert rest["results"][0]["retail"] == "65000.00"
+
+
+def test_cost_history_only_with_cost_view(
+    stock: Shop, baba: StaffMember, writer: StaffMember, asha: StaffMember, today: dt.date
+) -> None:
+    # The owner sees each buying price, where it came from and who set it. The writer, who sets prices, and the seller
+    # are refused before any row is read, and the refusal holds no amount.
+    assert client_for(baba).post(_cost_route(PUMBA, stock), _cost_sent(today, "1150"), format="json").status_code == 200
+
+    answer = _history(client_for(baba), PUMBA, stock, "cost-history")
+    assert answer.status_code == 200, answer.json()
+    assert [(row["cost"], row["came_from"], row["set_by"]) for row in answer.json()["results"]] == [
+        ("1150.00", "manual", "Staff A2"),
+        ("1100.00", "manual", None),
+    ]
+    for staff in (writer, asha):
+        refused = _history(client_for(staff), PUMBA, stock, "cost-history")
+        assert refused.status_code == 403
+        assert "1100" not in refused.content.decode() and "1150" not in refused.content.decode()
+
+
+def test_cost_history_needs_cost_view_on_every_side(stock: Shop, foods: Side, writer: StaffMember) -> None:
+    # Given cost.view on Vyakula, the writer sees Pumba's buying prices, Vyakula's alone, and not the lick's, which
+    # Dawa sells too (Jack, CAT-1: B).
+    with shop_context(stock):
+        grant_permission(writer, Permission.COST_VIEW, side=foods, by=None)
+    assert _history(client_for(writer), PUMBA, stock, "cost-history").status_code == 200
+    assert _history(client_for(writer), LICK, stock, "cost-history").status_code == 403
+
+
+def test_a_product_on_a_side_not_seen_has_no_history(
+    stock: Shop, side_a: Side, today: dt.date, give_role: GiveRole
+) -> None:
+    with shop_context(stock):
+        user = User.objects.create_user(full_name="Juma Mfano")
+        juma = add_staff(shop=stock, user=user, display_name="Juma", by=None)
+    give_role(juma, RoleTemplate.MANAGER, side_a)
+    assert _history(client_for(juma), PUMBA, stock).status_code == 404
+    assert _history(client_for(juma), PUMBA, stock, "cost-history").status_code == 404

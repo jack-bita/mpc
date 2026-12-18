@@ -43,6 +43,7 @@ from apps.catalog.services import (
     add_selling_unit,
     add_tag,
     archive_product,
+    set_cost,
     set_price,
     set_product_photo,
 )
@@ -462,6 +463,9 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
                 by=None,
             )
             set_price(unit, price_id=uuid.uuid7(), retail=Decimal(retail), effective_from=shop_today(shop), by=None)
+            # And its buying price (CAT-5), one shilling under its price, so each shop's is its own: the sweep reads
+            # Historia ya bei's buying prices as A's owner, and asks for them about A's product as shop B.
+            set_cost(item, cost_id=uuid.uuid7(), cost=Decimal(retail) - 1, effective_from=shop_today(shop), by=None)
             stopped = add_product(
                 shop, product_id=uuid.uuid7(), name=gone, base_unit="kg", sides=[StartingSide(side)], by=None
             )

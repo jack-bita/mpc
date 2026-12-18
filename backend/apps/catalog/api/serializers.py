@@ -437,6 +437,38 @@ class NewCostSerializer(serializers.Serializer[Any]):
     effective_from = serializers.DateField(help_text="The shop's day it starts on: today or a day to come.")
 
 
+class PriceRowSerializer(serializers.Serializer[Any]):
+    # One row of Historia ya bei's prices (CAT-5): a Price, with its kipimo's name and its setter's, as the page shows
+    # them. The setter null for the system (the seed, an import): the page says Mfumo. Money as strings (ADR-0024).
+    id = serializers.UUIDField()
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    unit_name = serializers.CharField(source="selling_unit.name", help_text='Its kipimo: "Mfuko 50 kg".')
+    retail = serializers.DecimalField(max_digits=14, decimal_places=2)
+    jumla = serializers.DecimalField(
+        max_digits=14, decimal_places=2, allow_null=True, help_text="None: no jumla price."
+    )
+    floor = serializers.DecimalField(max_digits=14, decimal_places=2, allow_null=True, help_text="None: no bargaining.")
+    note = serializers.CharField(allow_blank=True, help_text="Why it changed; empty for none.")
+    set_by = serializers.CharField(
+        source="created_by.display_name", allow_null=True, help_text="Who set it; null for the system (Mfumo)."
+    )
+    created_at = serializers.DateTimeField(help_text="When it was set.")
+
+
+class CostRowSerializer(serializers.Serializer[Any]):
+    # One row of Historia ya bei's buying prices (CAT-5), sent only to someone with cost.view: a ProductCost, with
+    # where it came from (typed, a delivery, the opening count, the import) and its setter's name.
+    id = serializers.UUIDField()
+    effective_from = serializers.DateField(help_text="The shop's day it starts on.")
+    cost = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Per base unit: 1,100 a kg.")
+    # Not named `source`, which would hide DRF's own setting of that name on the serializer.
+    came_from = serializers.CharField(source="source", help_text="manual, delivery, opening_count or import.")
+    set_by = serializers.CharField(
+        source="created_by.display_name", allow_null=True, help_text="Who set it; null for the system (Mfumo)."
+    )
+    created_at = serializers.DateTimeField(help_text="When it was set.")
+
+
 class ProductReasonSerializer(serializers.Serializer[Any]):
     # What Acha kuuza and Rudisha send (CAT-9): the version the page was read at (02 §1), a stale one refused 409, and
     # why (T3), kept in the action's audit line. A blank reason is let through, so the service refuses it with its own
