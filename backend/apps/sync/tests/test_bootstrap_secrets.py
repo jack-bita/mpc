@@ -9,7 +9,8 @@ byte of it. So these never travel:
     a password's hash              the same, for the owner's and managers' own logins
     the device's key, or its hash  the key is the laptop's login; its hash finds the device (AUTH-1, AUTH-2)
     a phone, an email              a person's own, not the next person's at the laptop (UI-4)
-    a buying price                 not every seller may see it (02 §7); no table holds one yet, so the names catch it
+    a buying price                 not every seller may see it (02 §7): a product's (ProductCost) is on no list, and
+                                   Pumba's, set beside its price, is looked for in both answers (CAT-6)
     a pay rate, a payslip          a worker's pay never sits on a shared device (03 §6.1, WAGE-1): no table sends one,
                                    so the names catch it
     the meal money, a meal share   part of a worker's pay (WAGE-7): no table sends one, so the names catch it
@@ -31,21 +32,27 @@ written on its card (TRAVELS_BY_DECISION). Fake data only: the repo is public (0
 
 import json
 import re
+import uuid
 from collections.abc import Callable, Iterator
+from decimal import Decimal
 from typing import Any
 
 import pytest
 from rest_framework import serializers
 from rest_framework.test import APIClient
 
+from apps.catalog.models import Product
+from apps.catalog.services import set_cost
 from apps.core.permissions import RoleTemplate
 from apps.core.tenancy import shop_context
 from apps.people.models import Device, StaffMember, User
 from apps.people.services import add_staff, confirm_pairing, set_pin, start_pairing
 from apps.shops.models import Shop, Side
+from apps.shops.selectors import shop_today
 from apps.shops.services import add_side
 from apps.sync.api.serializers import CHANGE_RECORDS, PullAnswer
 from apps.sync.registry import REGISTRY
+from apps.sync.tests.products import sold_product
 from tests.change_log import last_line
 
 pytestmark = pytest.mark.django_db
@@ -168,9 +175,23 @@ def hire_asha(shop: Shop, give_role: GiveRole) -> StaffMember:
     return asha
 
 
+# Pumba's buying price, as the API writes money: "1180.00", never "1180" alone, which a random id's hex can hold.
+BUYING_PRICE = "1180.00"
+
+
+def pumba_with_a_buying_price(shop: Shop, side: Side) -> Product:
+    # Pumba, sold by the kilo at 1,400, which cost the shop 1,180 a kilo from today (CAT-5's Bei ya kununua).
+    pumba = sold_product(shop, side, "Pumba ya mahindi", retail=1400)
+    with shop_context(shop):
+        set_cost(pumba, cost_id=uuid.uuid7(), cost=Decimal(BUYING_PRICE), effective_from=shop_today(shop), by=None)
+    return pumba
+
+
 def assert_holds_no_secret(sent: str, asha: StaffMember, device: Device, key: str) -> None:
-    # An answer, as sent, holds none of Asha's secrets, nor the laptop's, and no name in it looks secret.
+    # An answer, as sent, holds none of Asha's secrets, nor the laptop's, nor Pumba's buying price, and no name in it
+    # looks secret.
     secrets = {
+        "the buying price": BUYING_PRICE,
         "the PIN's hash": asha.pin_hash,
         "the password's hash": asha.user.password,
         "the phone": "+255712345678",
@@ -195,25 +216,31 @@ def test_bootstrap_never_sends_costs_or_pins(shop_a: Shop, paired: tuple[Device,
     # Done when: a test proves that no buying price, PIN hash or password ever leaves the server.
     asha = hire_asha(shop_a, give_role)
     device, key = paired
+    pumba = pumba_with_a_buying_price(shop_a, device.home_side)
     response = a_browser(key).get(BOOTSTRAP)
     assert response.status_code == 200
-    # Her row is there: the check looks at a copy that holds her, not an empty one.
+    # Her row is there, and Pumba with its price: the check looks at a copy that holds them, not an empty one.
     assert str(asha.pk) in [person["id"] for person in response.json()["staff"]]
+    assert [product["id"] for product in response.json()["product"]] == [str(pumba.pk)]
+    assert [price["retail"] for price in response.json()["price"]] == ["1400.00"]
     assert_holds_no_secret(response.content.decode(), asha, device, key)
 
 
 def test_pull_never_sends_costs_or_pins(shop_a: Shop, paired: tuple[Device, str], give_role: GiveRole) -> None:
     # The same for a pull (SYNC-3): a page wraps each record in a change of its own, so what it adds around the record
     # must hold no secret either. Asha joins after the laptop's mark, so her joining, her PIN and her keys are all on
-    # the page, each with her whole row.
+    # the page, each with her whole row; and Pumba is added, priced, and given its buying price.
     device, key = paired
     start = last_line(shop_a)
     asha = hire_asha(shop_a, give_role)
+    pumba = pumba_with_a_buying_price(shop_a, device.home_side)
     response = a_browser(key).get(PULL, {"cursor": start})
     assert response.status_code == 200
     page = response.json()
     rows = [change["data"] for change in page["changes"] if change["id"] == str(asha.pk)]
     assert rows and all(rows)  # her row, sent, not an archive with none
+    assert {change["entity"] for change in page["changes"] if change["id"] == str(pumba.pk)} == {"product"}
+    assert "1400.00" in [change["data"]["retail"] for change in page["changes"] if change["entity"] == "price"]
     assert_holds_no_secret(response.content.decode(), asha, device, key)
     # The page, and each change on it, holds the fields its schema names, and no other: the page is built by hand
     # (apps/sync/pull.py), so a field added there alone would pass every check of the schema's fields below
