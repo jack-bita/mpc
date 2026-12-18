@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.81 · 1 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.82 · 18 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.82** (18 Dec 2026, CAT-8's review): §6, a product keeps one photo (`photo`); §13, a fourth kind of attachment, a product's photo, opened only through its product's own route, by the product's sides, never by keys on the whole shop; and only it may be added by the system, with no person named, as the demo's seed does (04 v1.263). Marked **(v1.82)**.
 
 **Changes in v1.81** (1 Dec 2026, CAT-2's review): §6, a product's base unit is kept once a selling unit or a buying price counts in it, as switching Pumba from kg to litres would make its 50 kg bag 50 litres (Jack: A); P1 reads "frozen from the moment it is saved" (04 v1.240). Marked **(v1.81)**.
 
@@ -403,6 +405,7 @@ A full diagram for GitHub is in Appendix A.
 - `base_unit` is kept once a selling unit (archived ones too) or a buying price counts in it: switched from kg to litres, Pumba's "Mfuko 50 kg" would be 50 litres and its buying price a price per litre (Jack, CAT-2's review: A) **(v1.81)**.
 - `tags`, `barcodes` (scanning Later), `tracks_batches` (drugs), `prescription_only`
 - `status`: `active` ⇄ `archived` (with a reason and a name)
+- `photo` **(v1.82)**: the one photo it shows, on its page and its box on *Bidhaa*, an `Attachment` (§13), or none (CAT-8). Set or taken off by whoever holds `product.manage` on every side it is sold on, as any change of it; a new one takes the old one's place, whose file goes and whose row stays. Its version stays as it is, so a *Badilisha* half-typed on another screen still saves. None for a stopped product.
 
 **Tag** [R1] → Shop — `group` (`animal` | `use` | `brand` | `type`), `name`, `synonyms`. Powers searches like "dawa ya kupe".
 
@@ -707,7 +710,7 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 **EditEvent** [R1] — one change to an office record (a staff member, a side, a payment account, a stock location; later products, contacts, roles and devices), written by the database itself, so no change can skip it: who (`created_by`), from which device (`device`, as an AuditEvent's) **(v1.18)**, when (`created_at`), the record (`subject`), and the fields that changed, `before` and `after`. No reason: an action that needs one also writes an AuditEvent. A PIN hash is never copied. Append-only **(v1.9)**.
 
 **Attachment** [R1] — a photo or file on any record: supplier paper, expense receipt, clock-in photo. Photos taken offline upload later, Wi-Fi first.
-- **(v1.34)** Its `kind` (a clock-in photo, a worker's photo, a payment's signature **(v1.72)**; a later kind comes with its record's card) names the table of the record it is pinned to (`subject`: a type code + UUID) and the key that opens it, on the whole shop. Its label, as the record brought it: `content_type` (JPEG or WebP), `size` (1 byte to 1 MB) and `sha256`; with `device` and `created_by`. Its file only moves forward: waiting → kept (`received_at`) → removed (`file_removed_at`, `file_removed_by`, `file_removed_reason`, always with a reason); a photo that never came may be removed too. The row is never deleted (rule 7): a removed photo's row says there was one, and who removed it. A signature is never removed: it is the proof that a worker was paid (§12) **(v1.72)**.
+- **(v1.34)** Its `kind` (a clock-in photo, a worker's photo, a payment's signature **(v1.72)**, a product's photo **(v1.82)**; a later kind comes with its record's card) names the table of the record it is pinned to (`subject`: a type code + UUID) and the key that opens it, on the whole shop. A product's photo is the exception **(v1.82)**: a product is sold on sides, so only its product's own route opens it, for whoever sees a side it is sold on, as the product itself (CAT-8). Its label, as the record brought it: `content_type` (JPEG or WebP), `size` (1 byte to 1 MB) and `sha256`; with `device` and `created_by`, the person who added it; empty only for a product's photo the system added, as the demo's seed does, as every other kind is a person's proof **(v1.82)**. Its file only moves forward: waiting → kept (`received_at`) → removed (`file_removed_at`, `file_removed_by`, `file_removed_reason`, always with a reason); a photo that never came may be removed too. The row is never deleted (rule 7): a removed photo's row says there was one, and who removed it. A signature is never removed: it is the proof that a worker was paid (§12) **(v1.72)**.
 
 **ImportJob** [R1] — products and selling units, opening stock, contacts, open debts. `status`: `uploaded` → `checked` → `applied`; errors per row; created records point back at the import.
 
