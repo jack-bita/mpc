@@ -2,10 +2,17 @@
 // The TypeScript twin of split_into_units in backend/apps/core/numbers.py: both pass
 // shared/test-vectors/units.json, so a device and the server show the same stock.
 //
-// format.ts writes the result as words: "mifuko 26 + kilo 35.5".
+// format.ts writes the result as words: "mifuko 26 + kilo 35.5". And the four units' codes, which the office's
+// product screens and the counter's stock (src/offline/stock.ts) both name.
 import type Big from "big.js";
 
 import { Decimal, fit, QUANTITY_PLACES } from "./decimal";
+
+/** The four units a product is counted in (02 §6), by their codes: their words come from the books (ADR-0040). Shared by
+ * the product's page, Bidhaa mpya and CAT-9's change of a product, and by the counter's stock words (STK-2): here, not
+ * in an office screen's module, so the laptop's code names no office code. */
+export const UNIT_CODES = ["kg", "L", "pcs", "m"] as const;
+export type UnitCode = (typeof UNIT_CODES)[number];
 
 export interface Split {
   /** How many whole units of each size, biggest first, in the order of the factors. */

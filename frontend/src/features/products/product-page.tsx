@@ -67,6 +67,7 @@ import { CardHeading } from "@/features/workers/card-heading";
 import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import { formatDay, formatQuantity } from "@/lib/format";
+import type { UnitCode } from "@/lib/units";
 
 import { Arrived, useNewsLine } from "./news-line";
 import { forgetNews, peekNews } from "./page-news";
@@ -81,7 +82,6 @@ import {
   type Product,
   priceHistoryPage,
   PRODUCTS_PAGE,
-  type UnitCode,
   useProduct,
 } from "./products";
 import { type Unit, useUnitSheets } from "./unit-sheets";

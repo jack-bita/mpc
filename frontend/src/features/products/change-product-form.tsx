@@ -47,17 +47,11 @@ import { Choice } from "@/components/design/choice";
 import { Field } from "@/components/design/field";
 import { Tick } from "@/components/design/ticks";
 import { codeMessage, useCodeWords } from "@/i18n/codes";
+import { UNIT_CODES, type UnitCode } from "@/lib/units";
 import { useOnline } from "@/offline/network";
 
 import { otherNamesOf, TagBoxes } from "./product-form";
-import {
-  keepProduct,
-  type Product,
-  PRODUCTS,
-  type Tag,
-  UNIT_CODES,
-  type UnitCode,
-} from "./products";
+import { keepProduct, type Product, PRODUCTS, type Tag } from "./products";
 
 type ChangedProduct = components["schemas"]["ChangedProductRequest"];
 

@@ -10,10 +10,9 @@
 import type { Big } from "big.js";
 
 import type { components } from "@/api/schema";
-// A type alone, gone from the built code: the four units' codes, as the office's product screens name them.
-import type { UnitCode } from "@/features/products/products";
 import { Decimal } from "@/lib/decimal";
 import type { UnitName, UnitWords } from "@/lib/format";
+import type { UnitCode } from "@/lib/units";
 
 import type { ShopDatabase } from "./db";
 

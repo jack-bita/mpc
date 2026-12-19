@@ -50,17 +50,12 @@ import { codeMessage, useCodeWords } from "@/i18n/codes";
 import { Decimal } from "@/lib/decimal";
 import { newId } from "@/lib/ids";
 import { typedLevel } from "@/lib/typed-size";
+import type { UnitCode } from "@/lib/units";
 import { useOnline } from "@/offline/network";
 
 import type { NewsLine } from "./news-line";
 import { leaveNews } from "./page-news";
-import {
-  keepProduct,
-  type Product,
-  PRODUCTS,
-  PRODUCTS_PAGE,
-  type UnitCode,
-} from "./products";
+import { keepProduct, type Product, PRODUCTS, PRODUCTS_PAGE } from "./products";
 
 type NewRow = components["schemas"]["NewProductSideRequest"];
 type ChangedRow = components["schemas"]["ChangedProductSideRequest"];
