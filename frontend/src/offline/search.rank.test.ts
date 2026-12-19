@@ -103,6 +103,27 @@ describe("the counter's search order", () => {
     ]);
   });
 
+  it("lets a far better match on another side's product beat this side's lebo match", () => {
+    // On the Dawa laptop, "lambo" is the name of a Vyakula product, and only a lebo of a Dawa one: the
+    // name is what the seller asked for, so it comes first, side or not.
+    const named = product(358, "Lambo ya ng'ombe wa maziwa kilo tano", {
+      other_names: ["jiwe la chumvi", "madini"],
+    });
+    const mixed: Catalog = {
+      product: [named, BY_TAG],
+      tag: [LICK],
+      product_tag: [tagged(361, BY_TAG, LICK)],
+      product_side: [
+        onSide(381, named, VYAKULA.id, ""),
+        onSide(382, BY_TAG, DAWA.id, ""),
+      ],
+    };
+    expect(ids(findProducts(searchIndex(mixed, DAWA.id), "lambo"))).toEqual([
+      named.id,
+      BY_TAG.id,
+    ]);
+  });
+
   it("lets the side count for more than a few sales", () => {
     // A product of the other side sold a few times here never climbs above this side's own.
     const often = new Map([[ON_VYAKULA.id, 3]]);
