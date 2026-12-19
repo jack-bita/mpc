@@ -678,6 +678,13 @@
         "stock.wrong_sign",
         "stock_balance.taken"
       ]
+    },
+    {
+      "note": "Payments (MONEY-1, apps/money/models.py): the table's own rules, the last guard behind take_cash_payment, which checks first: a method we don't know, and an amount that isn't whole shillings above 0. No screen sends them yet: SALE-2 moves to sentences the ones a sale's answer can carry.",
+      "codes": [
+        "payment.amount_invalid",
+        "payment.method_unknown"
+      ]
     }
   ]
 }
