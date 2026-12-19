@@ -128,6 +128,19 @@ def test_a_reversal_records_its_total(shop_a: Shop, pumba: Product, shelf: Stock
         assert lines == [("stock_balance", _total_id(shelf, pumba), "upsert")]
 
 
+def test_a_refused_reversal_records_nothing(
+    shop_a: Shop, pumba: Product, shelf: StockLocation, staff_a: StaffMember
+) -> None:
+    # A line fixed already can't be fixed again (stock.reversed_already): refused after the product's lock, inside the
+    # block, so nothing is written, and the log gets no line for a total that didn't move.
+    with shop_context(shop_a):
+        [wrong] = _post(MovementType.SALE, StockLine(shelf, pumba, Decimal("-150")))
+        reverse_movement(wrong, reason="mteja hakuchukua", by=staff_a)
+    with shop_context(shop_a), lines_written(shop_a) as lines, pytest.raises(ValidationError):
+        reverse_movement(wrong, reason="tena", by=staff_a)
+    assert lines == []
+
+
 def test_a_new_batch_is_recorded_once(shop_a: Shop, dip: Product) -> None:
     # The first delivery of lot LT-1 adds it, and the laptops hear of it; the second finds it, and writes nothing.
     with lines_written(shop_a) as first:
@@ -136,6 +149,25 @@ def test_a_new_batch_is_recorded_once(shop_a: Shop, dip: Product) -> None:
     with lines_written(shop_a) as again:
         assert _batch(dip, " lt-1 ") == added
     assert again == []
+
+
+def test_a_deliverys_block_numbers_its_new_lot_and_total_once(shop_a: Shop, dip: Product, shelf: StockLocation) -> None:
+    # A delivery (STK-3) adds a new lot, then posts its litres, inside its own block: both services join it, so the lot
+    # and its total are numbered together at the block's end, the lot first, as it was named first.
+    with shop_context(shop_a):
+        with recording_changes(shop_a):
+            lot = find_or_add_batch(
+                dip, lot_number="LT-9", expiry_date=dt.date(2027, 6, 30), received_at=timezone.now(), by=None
+            )
+            _post(MovementType.RECEIPT, StockLine(shelf, dip, Decimal("12"), batch=lot))
+            # Joined, not numbered yet.
+            assert not Change.objects.filter(entity__in=["batch", "stock_balance"]).exists()
+        lines = list(
+            Change.objects.filter(entity__in=["batch", "stock_balance"])
+            .order_by("seq")
+            .values_list("entity", "record_id")
+        )
+        assert lines == [("batch", lot.pk), ("stock_balance", _total_id(shelf, dip, lot))]
 
 
 def test_a_sales_block_numbers_its_stock_once(shop_a: Shop, pumba: Product, shelf: StockLocation) -> None:

@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from apps.catalog.models import Product
 from apps.catalog.services import StartingSide, add_product, change_product, write_units
+from apps.core.changes import recording_changes
 from apps.core.links import link_type_of
 from apps.core.tenancy import ShopMismatch, shop_context
 from apps.inventory import services
@@ -28,6 +29,7 @@ from apps.inventory.models import Batch
 from apps.inventory.services import find_or_add_batch
 from apps.people.models import StaffMember
 from apps.shops.models import Shop, Side
+from tests.change_log import lines_written
 from tests.concurrency import in_another_transaction, wait_until_someone_waits_for_me
 
 pytestmark = pytest.mark.django_db
@@ -225,23 +227,26 @@ def test_batch_has_a_type_code(dip: Product) -> None:
 @pytest.mark.django_db(transaction=True)
 def test_one_lot_added_twice_at_once_is_one_batch(shop_a: Shop, side_a: Side) -> None:
     # Two deliveries of the same new lot, saved at the same second on two laptops. The second waits on the product's
-    # lock until the first commits, then finds the first one's row: one batch, never two, and never an error.
+    # lock until the first commits, then finds the first one's row: one batch, never two, and never an error. And one
+    # line in the change log, the first's: the lot found again changed nothing, so the laptops hear of it once (STK-2).
     write_units()  # a transaction test runs after tests that empty every table, units included (write_units)
     dip = _product(shop_a, side_a)
 
     def second() -> object:
         return _find(dip)
 
-    with shop_context(shop_a), transaction.atomic():
-        first = _find(dip)
-        thread, ended = in_another_transaction(second)
-        # The first holds the product's lock until it commits: the second must be waiting for it now.
-        wait_until_someone_waits_for_me()
-    thread.join()
+    with lines_written(shop_a) as lines:
+        with shop_context(shop_a), recording_changes(shop_a):
+            first = _find(dip)
+            thread, ended = in_another_transaction(second)
+            # The first holds the product's lock until it commits: the second must be waiting for it now.
+            wait_until_someone_waits_for_me()
+        thread.join()
     assert isinstance(ended[0], Batch), ended[0]
     assert ended[0].pk == first.pk
     with shop_context(shop_a):
         assert Batch.objects.count() == 1
+    assert lines == [("batch", first.pk, "upsert")]
 
 
 def test_lot_met_at_the_insert_is_given_back(dip: Product, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -257,12 +262,15 @@ def test_lot_met_at_the_insert_is_given_back(dip: Product, monkeypatch: pytest.M
         return None if len(calls) == 1 else real(batch)
 
     monkeypatch.setattr(services, "_existing", misses_once)
-    with shop_context(dip.shop), transaction.atomic():
+    with lines_written(dip.shop) as lines, shop_context(dip.shop), recording_changes(dip.shop):
         again = _find(dip)
         # The transaction still works after the savepoint went back.
         assert Batch.objects.count() == 1
     assert again.pk == first.pk
     assert len(calls) == 2
+    # The lot met at the insert was there already: nothing changed, so no line for the laptops (STK-2), though the
+    # insert was tried (its savepoint went back, and record_change comes only after it).
+    assert lines == []
 
 
 def test_another_rule_at_the_insert_is_raised(dip: Product, monkeypatch: pytest.MonkeyPatch) -> None:
