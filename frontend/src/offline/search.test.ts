@@ -98,10 +98,30 @@ describe("the counter's search finds a product", () => {
     ]);
   });
 
-  it("with or without the apostrophe of ng'ombe, curly or plain", () => {
-    // Pumba's lebo is "Chakula cha ng'ombe": a seller types ngombe, ng'ombe, or ng’ombe on a phone.
-    for (const typed of ["ngombe", "ng'ombe", "ng’ombe"])
-      expect(names(findProducts(dawa, typed))).toEqual([PUMBA.name]);
+  it("with or without the apostrophe of ng'ombe, curly, plain or an accent sign", () => {
+    // Pumba's lebo is "Chakula cha ng'ombe": a seller types ngombe, ng'ombe, ng’ombe on a phone, or
+    // ng´ombe and ng`ombe when the apostrophe key is missed. Each a sure match, never a close one.
+    for (const typed of ["ngombe", "ng'ombe", "ng’ombe", "ng´ombe", "ng`ombe"])
+      expect(findProducts(dawa, typed)).toEqual({
+        products: [PUMBA],
+        close: false,
+      });
+  });
+
+  it("by a word a sign joins to another: 'kill' finds 'Ultra+Kill'", () => {
+    const ultra = product(401, "Ultra+Kill 1 L");
+    const joined = searchIndex(
+      { ...shopCatalog(), product: [...shopCatalog().product, ultra] },
+      DAWA.id,
+    );
+    expect(findProducts(joined, "kill")).toEqual({
+      products: [ultra],
+      close: false,
+    });
+    expect(findProducts(joined, "ultra kill")).toEqual({
+      products: [ultra],
+      close: false,
+    });
   });
 });
 

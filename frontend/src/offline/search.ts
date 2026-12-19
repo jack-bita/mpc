@@ -83,13 +83,16 @@ const PER_DOUBLING = 0.05;
 
 const NOTHING: Found = { products: [], close: false };
 
-// Where words end: spaces and punctuation, as MiniSearch's own splitter; "Ultra-kill" is "ultra" and
-// "kill". \p{Z} is any space, \p{P} any punctuation.
-const BETWEEN_WORDS = /[\n\r\p{Z}\p{P}]+/u;
+// Where words end: spaces, punctuation and signs; "Ultra-kill" is "ultra" and "kill", and so is
+// "Ultra+Kill". \p{Z} is any space, \p{P} any punctuation, \p{S} any sign (+, =, °, $), which
+// MiniSearch's own splitter leaves inside a word, so "kill" would never find "Ultra+Kill".
+const BETWEEN_WORDS = /[\n\r\p{Z}\p{P}\p{S}]+/u;
 // An apostrophe inside a word is taken out first, so "ng'ombe" is one word, "ngombe", and meets the
-// "ngombe" a seller types without it; the curly ones too, as a phone types them. This is the splitter's
-// rule, not fold's: fold keeps the apostrophe, as the server's core_fold does (fold.json).
-const APOSTROPHES = /['’‘]/g;
+// "ngombe" a seller types without it; the curly ones too, as a phone types them, and the two accent
+// signs a keyboard gives when the apostrophe key is missed (´ and `), which are signs, not apostrophes,
+// and would cut "ng´ombe" in two. This is the splitter's rule, not fold's: fold keeps the apostrophe,
+// as the server's core_fold does (fold.json).
+const APOSTROPHES = /['’‘´`]/g;
 // A size is a number and its unit, written together or apart: "25kg" and "25 kg", "1L" and "1 L".
 // Where a number is followed by a letter, the two are cut apart, so both ways give "25" and "kg" and
 // meet. Only a number then a letter: a shelf label is a letter then a number ("B7", "A12"), and cut, its
