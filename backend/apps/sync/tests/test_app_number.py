@@ -31,6 +31,19 @@ LISTS_BY_APP_NUMBER = {
     1: ["side", "payment_account", "staff", "setting"],
     # ATT-3: no new list, only the clock-in's version 2, which older apps never write.
     2: ["side", "payment_account", "staff", "setting"],
+    # CAT-6: the product list, in six lists.
+    3: [
+        "side",
+        "payment_account",
+        "staff",
+        "setting",
+        "tag",
+        "product",
+        "product_side",
+        "product_tag",
+        "selling_unit",
+        "price",
+    ],
 }
 
 
@@ -77,9 +90,9 @@ def test_the_registry_keeps_the_lists_of_the_apps_number() -> None:
 
 def test_the_lowest_app_served_keeps_every_list() -> None:
     # The server's minimum: every app it still serves has a drawer for every list. A release that added "product" and
-    # raised the app's number alone would leave the minimum at 1: an app-1 tab, its cursor removed by the new version's
-    # database upgrade, would fill the database with the old code, which drops the products, and set the cursor past
-    # their lines for good (the very hole the bootstrap's min_app_version closes).
+    # raised the app's number alone would leave the minimum at 1: an app-1 tab on a laptop with no copy yet would fill
+    # the database with the old code, which drops the products, and set the cursor past their lines for good (the very
+    # hole the bootstrap's min_app_version closes).
     assert _lists_out_of_step(list(REGISTRY), settings.MIN_APP_VERSION) is None
 
 

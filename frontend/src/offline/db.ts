@@ -5,7 +5,8 @@
 // and writes through it: the pull fills the server's drawers (SYNC-7), saveDocument() writes a document
 // and its outbox row (SYNC-8), the offline PIN check keeps its values here (SYNC-10), the laptop its
 // offline periods until a push takes them (SYNC-14), and its photos until each goes up after its record
-// (CTRL-6); and the workers' photos come down to it, for their tiles (PPL-14).
+// (CTRL-6); and the workers' photos come down to it, for their tiles (PPL-14); and the shop's product list,
+// which the counter sells from (CAT-6).
 //
 // One database per shop, named after the shop's id, so the practice shop or the demo never mixes with
 // the live shop on one laptop. Which shop this device belongs to lives outside, in mpc.device
@@ -18,6 +19,8 @@
 import Dexie, { type EntityTable, type Transaction } from "dexie";
 
 import type { components } from "@/api/schema";
+
+import { REFILL_NEEDED } from "./sync/meta";
 
 // The shapes the server sends (SYNC-2): its drawers keep each record exactly as it came.
 type Schemas = components["schemas"];
@@ -278,6 +281,32 @@ export const VERSIONS: readonly Version[] = [
       staff_photos: "id",
     },
   },
+  {
+    // CAT-6: the shop's product list, in six drawers, one per list the server adds, each named by its code
+    // (pull.ts). New lists, unlike PPL-14's photos: this laptop's cursor may already be past their rows' change
+    // lines, which the pull passed over while no laptop kept them, so they would never come. The upgrade leaves
+    // a note (REFILL_NEEDED, sync/meta.ts), and the laptop bootstraps again at its next sync, which brings every
+    // list whole, products and all (SYNC-13); its unsent work stays, as a bootstrap empties only the server's
+    // lists. It keeps its cursor: a laptop with none shows no PIN tiles (staff-picker.tsx), and one updated
+    // overnight and opened with no internet would let nobody clock in (CAT-6's review). Until that sync it
+    // works from its old copy, with no products yet.
+    //
+    // Searched by: a product by any of its barcodes (`*`: one entry per barcode); where a product is sold and
+    // its tags, by product; a kipimo by product and by barcode; a price by kipimo, for a day's price
+    // (prices.ts) and a same-day fix (pull.ts).
+    version: 5,
+    stores: {
+      tag: "id",
+      product: "id, *barcodes",
+      product_side: "id, product",
+      product_tag: "id, product, tag",
+      selling_unit: "id, product, barcode",
+      price: "id, selling_unit",
+    },
+    upgrade: async (tx: Transaction) => {
+      await tx.table("meta").put({ key: REFILL_NEEDED, value: 5 });
+    },
+  },
 ];
 
 /** Every drawer, typed: TypeScript knows the staff drawer holds staff rows, keyed by id. */
@@ -288,6 +317,12 @@ export type ShopDatabase = Dexie & {
   staff: EntityTable<Schemas["StaffRecord"], "id">;
   setting: EntityTable<Schemas["SettingRecord"], "id">;
   setting_keys: EntityTable<Schemas["SettingKeyRecord"], "key">;
+  tag: EntityTable<Schemas["TagRecord"], "id">;
+  product: EntityTable<Schemas["ProductRecord"], "id">;
+  product_side: EntityTable<Schemas["ProductSideRecord"], "id">;
+  product_tag: EntityTable<Schemas["ProductTagRecord"], "id">;
+  selling_unit: EntityTable<Schemas["SellingUnitRecord"], "id">;
+  price: EntityTable<Schemas["PriceRecord"], "id">;
   pin_checks: EntityTable<PinCheckRow, "staff_id">;
   documents: EntityTable<DocumentRow, "id">;
   outbox: EntityTable<OutboxRow, "id">;

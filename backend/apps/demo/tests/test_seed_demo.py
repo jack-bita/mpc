@@ -1074,7 +1074,7 @@ def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
     # through the services, and the seed numbers them all once, at the end of its one block (SYNC-15). The demo shop's
     # two sides, their two drawers, its three rules (ATT-2) and its three people: ten lines, from 1; and what it sells
     # (CAT-3), each tag, product, product on a side, tag on a product, selling unit and price, a line each, as the
-    # catalog's services record every row from the first (CAT-1), for the laptops' copy to come (CAT-6). Then each of
+    # catalog's services record every row from the first (CAT-1), for the laptops' copy (CAT-6). Then each of
     # the five drawn photos (CAT-8), a line for its product, numbered at the end of its own block, as a photo is set in
     # a transaction of its own (picture_the_products). Then the demo laptop's taps (DATA-8), each numbered as the push
     # numbers any document, at the end of its own (SYNC-4): its line is the tap's posted_seq. No laptop is sent a tap,
@@ -1101,13 +1101,15 @@ def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
     lines = lines_after(shop, 0)
     assert [number for number, *_ in lines] == list(range(1, 11 + len(goods) + len(PICTURED) + len(taps)))
     assert all(op == ChangeOp.UPSERT for *_, op in lines)
-    # One line for each record a laptop is sent, each tap, and each of the catalog's rows, which no laptop is sent until
-    # CAT-6 adds them to the registry, and none for anything else: the registry's rows (apps/sync/registry.py).
+    # One line for each record a laptop is sent, and each tap, and none for anything else: the registry's rows
+    # (apps/sync/registry.py). Every catalog row the seed makes is among them since CAT-6, so a visitor's laptop holds
+    # the demo's whole product list.
     with shop_context(shop):
         sent = {(code, row.pk) for code, entry in REGISTRY.items() for row in entry.rows(shop)}
-    assert {(entity, record_id) for _number, entity, record_id, _op in lines} == sent | goods | {
+    assert {(entity, record_id) for _number, entity, record_id, _op in lines} == sent | {
         ("attendance_event", tap) for tap in taps
     }
+    assert goods == {(code, pk) for code, pk in sent if code in dict(catalog)}
 
 
 def test_seed_demo_gives_three_weeks_of_taps(three_weeks: None) -> None:

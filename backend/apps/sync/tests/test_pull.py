@@ -23,17 +23,31 @@ import json
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from functools import partial
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from django.db import connection
+from django.db.models import Model
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from pytest_django import Settings
 from rest_framework.renderers import JSONRenderer
 
+from apps.catalog.models import ProductTag, SellingUnit, SellingUnitStatus, Tag
+from apps.catalog.services import (
+    add_selling_unit,
+    archive_product,
+    bring_back_product,
+    change_product,
+    change_product_side,
+    change_selling_unit,
+    change_tag,
+    put_on_side,
+    set_price,
+)
 from apps.core.changes import record_change, recording_changes
 from apps.core.permissions import ROLE_TEMPLATES, RoleTemplate
 from apps.core.settings_registry import LATE_FINE
@@ -56,6 +70,7 @@ from apps.shops.selectors import shop_today
 from apps.shops.services import add_side, rename_side, set_setting
 from apps.sync import pull
 from apps.sync.registry import REGISTRY
+from apps.sync.tests.products import sold_product
 from tests.change_log import last_line
 from tests.concurrency import in_another_transaction
 
@@ -501,3 +516,143 @@ def test_every_page_carries_the_server_time_and_the_oldest_app_allowed(
     assert page["min_app_version"] == shipped
     settings.MIN_APP_VERSION = shipped + 1
     assert pulled(shop_a, 0)["min_app_version"] == shipped + 1
+
+
+# The product list (CAT-6): Meneja's changes, made through the catalog's services as the office makes them, reach the
+# laptop at its next pull, each as the record is now: an upsert while a laptop keeps it, an archive once it doesn't.
+
+
+def _fresh[M: Model](shop: Shop, row: M) -> M:
+    # The row as it is now, with its version, for a service that changes it. Inside its shop.
+    with shop_context(shop):
+        return type(row)._default_manager.get(pk=row.pk)
+
+
+def test_an_archived_product_goes_and_comes_back_at_the_next_pulls(shop_a: Shop, dawa: Side) -> None:
+    pumba = sold_product(shop_a, dawa, "Pumba ya mahindi")
+    start = last_line(shop_a)
+    with shop_context(shop_a):
+        archive_product(_fresh(shop_a, pumba), version=_fresh(shop_a, pumba).version, reason="Haiuzwi tena", by=None)
+    assert each_change(pulled(shop_a, start)) == [(start + 1, "product", str(pumba.pk), "archive")]
+
+    with shop_context(shop_a):
+        bring_back_product(_fresh(shop_a, pumba), version=_fresh(shop_a, pumba).version, reason="Imerudi", by=None)
+    page = pulled(shop_a, start + 1)
+    assert each_change(page) == [(start + 2, "product", str(pumba.pk), "upsert")]
+    assert page["changes"][0]["data"] == sent_by_the_bootstrap("product", shop_a, str(pumba.pk))
+
+
+def test_a_side_switched_off_goes_and_switched_on_again_comes_back(shop_a: Shop, dawa: Side) -> None:
+    # Pumba, sold on Dawa and Vyakula, stops on Vyakula: the Vyakula counter stops offering it; then it is sold there
+    # again. A product stays on one side at least, so Dawa keeps it.
+    pumba = sold_product(shop_a, dawa, "Pumba ya mahindi")
+    with shop_context(shop_a):
+        vyakula = add_side(shop=shop_a, code="F", name="Vyakula", by=None)
+        on_vyakula = put_on_side(_fresh(shop_a, pumba), vyakula, row_id=uuid.uuid7(), by=None)
+    start = last_line(shop_a)
+    for sold_here, op in ((False, "archive"), (True, "upsert")):
+        row = _fresh(shop_a, on_vyakula)
+        with shop_context(shop_a):
+            change_product_side(
+                row,
+                version=row.version,
+                sold_here=sold_here,
+                shelf_label="",
+                reorder_level=None,
+                reorder_qty=None,
+                by=None,
+            )
+        page = pulled(shop_a, start)
+        assert [(entity, record, change_op) for _seq, entity, record, change_op in each_change(page)] == [
+            ("product_side", str(on_vyakula.pk), op)
+        ]
+        start = page["cursor"]
+
+
+def test_a_stopped_kipimo_goes_and_brought_back_comes_back(shop_a: Shop, dawa: Side) -> None:
+    # Pumba's bag is stopped, then sold again. Not the kilo: the default kipimo can't be stopped.
+    pumba = sold_product(shop_a, dawa, "Pumba ya mahindi")
+    with shop_context(shop_a):
+        bag = add_selling_unit(
+            _fresh(shop_a, pumba),
+            unit_id=uuid.uuid7(),
+            name="Mfuko 50 kg",
+            word_one="mfuko",
+            word_many="mifuko",
+            factor=Decimal(50),
+            by=None,
+        )
+    start = last_line(shop_a)
+    for status, op in ((SellingUnitStatus.ARCHIVED, "archive"), (SellingUnitStatus.ACTIVE, "upsert")):
+        row = _fresh(shop_a, bag)
+        with shop_context(shop_a):
+            change_selling_unit(
+                row,
+                version=row.version,
+                name=row.name,
+                word_one=row.word_one,
+                word_many=row.word_many,
+                is_weighed=row.is_weighed,
+                barcode=row.barcode,
+                status=status,
+                by=None,
+            )
+        page = pulled(shop_a, start)
+        assert [(entity, record, change_op) for _seq, entity, record, change_op in each_change(page)] == [
+            ("selling_unit", str(bag.pk), op)
+        ]
+        start = page["cursor"]
+
+
+def test_a_same_day_price_fix_sends_the_fix_and_takes_the_typo_away(shop_a: Shop, dawa: Side) -> None:
+    # Meneja types the kilo at 1,500 from tomorrow, then fixes it to 1,450 the same day: the laptop gets the fix, and
+    # the typo leaves it, as the server reads the fix alone for that day.
+    pumba = sold_product(shop_a, dawa, "Pumba ya mahindi")
+    with shop_context(shop_a):
+        kilo = SellingUnit.objects.get(product=pumba)
+        tomorrow = shop_today(shop_a) + timedelta(days=1)
+    start = last_line(shop_a)
+    with shop_context(shop_a):
+        typo = set_price(kilo, price_id=uuid.uuid7(), retail=Decimal(1500), effective_from=tomorrow, by=None)
+        fix = set_price(kilo, price_id=uuid.uuid7(), retail=Decimal(1450), effective_from=tomorrow, by=None)
+    page = pulled(shop_a, start)
+    assert each_change(page) == [
+        (start + 1, "price", str(typo.pk), "archive"),
+        (start + 2, "price", str(fix.pk), "upsert"),
+    ]
+    assert page["changes"][1]["data"]["retail"] == "1450.00"
+
+
+def test_a_renamed_tag_and_a_tag_taken_off_reach_the_laptop(shop_a: Shop, dawa: Side) -> None:
+    pumba = sold_product(shop_a, dawa, "Pumba ya mahindi")
+    with shop_context(shop_a):
+        link = ProductTag.objects.get(product=pumba)
+        tag = Tag.objects.get(pk=link.tag_id)
+    start = last_line(shop_a)
+    with shop_context(shop_a):
+        change_tag(
+            _fresh(shop_a, tag),
+            version=_fresh(shop_a, tag).version,
+            name="Chakula cha mifugo",
+            synonyms=["lishe"],
+            by=None,
+        )
+        now = _fresh(shop_a, pumba)
+        change_product(
+            now,
+            version=now.version,
+            name=now.name,
+            other_names=now.other_names,
+            base_unit=now.base_unit_id,
+            barcodes=now.barcodes,
+            tracks_batches=now.tracks_batches,
+            prescription_only=now.prescription_only,
+            tags=[],
+            by=None,
+        )
+    changes = pulled(shop_a, start)["changes"]
+    renamed = [change for change in changes if change["entity"] == "tag"]
+    assert [(change["op"], change["data"]["name"]) for change in renamed] == [("upsert", "Chakula cha mifugo")]
+    assert [(change["id"], change["op"]) for change in changes if change["entity"] == "product_tag"] == [
+        (str(link.pk), "archive")
+    ]

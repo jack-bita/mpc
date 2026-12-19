@@ -19,6 +19,7 @@ import {
 import { saveDevice } from "@/features/devices/this-device";
 import { setLanguage } from "@/i18n/language";
 import { shopDatabase } from "@/offline/this-shop";
+import { REFILL_NEEDED } from "@/offline/sync/meta";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { sent } from "@/test/fake-server";
 import { swahiliIn } from "@/test/language";
@@ -222,6 +223,17 @@ describe("the staff picker", () => {
       ),
     ).toBeDefined();
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("shows the tiles while the laptop waits to be filled again, with no network", async () => {
+    // CAT-6's review: the Dawa laptop moved up to database version 5 overnight, which asks for a refill at
+    // the next sync. Opened in the morning with no internet, its old copy still lets Asha and Juma in.
+    await theLaptopKnows(ASHA, JUMA);
+    await db().meta.put({ key: REFILL_NEEDED, value: 5 });
+    render(<StaffPicker onPick={vi.fn()} />);
+
+    expect(await tiles()).toHaveLength(2);
+    expect(sent).toEqual([]);
   });
 
   it("waits for the first sync on a laptop just registered", async () => {

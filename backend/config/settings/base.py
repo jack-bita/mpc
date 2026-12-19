@@ -405,5 +405,6 @@ APP_VERSION = env("APP_VERSION", "dev")
 # APP_VERSION, a git commit, which can't say whether it is older or newer than another; nor the release number, as
 # every merge deploys before its release exists. In the code, not the environment: it belongs to the code a release
 # ships. 2 since ATT-3: its apps write the clock-in's version 2, with its photo, so older ones, with no camera, update;
-# the server still takes version 1 from what they send first (apps/sync/document_types.py).
-MIN_APP_VERSION = 2
+# the server still takes version 1 from what they send first (apps/sync/document_types.py). 3 since CAT-6: the registry
+# gains the product list's six tables, which an app below 3 has no drawer for.
+MIN_APP_VERSION = 3

@@ -37,8 +37,9 @@ jobs:
   backend:
     # Pinned like the images (ops rule): `ubuntu-latest` moves to a new Ubuntu on GitHub's schedule.
     runs-on: ubuntu-24.04
-    # A hung test would otherwise hold the runner for GitHub's default of 6 hours.
-    timeout-minutes: 15
+    # A hung test would otherwise hold the runner for GitHub's default of 6 hours. 25, not 15: by CAT-6 the suite took
+    # 11 to 15 minutes on GitHub's runners, and half the runs on main were stopped at 15 with every test passed.
+    timeout-minutes: 25
 
     # A service container: GitHub starts it before the first step and removes it after the last.
     # Tests run on real PostgreSQL, never SQLite (03 §11).

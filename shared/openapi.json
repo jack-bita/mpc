@@ -5788,6 +5788,42 @@
                             "$ref": "#/components/schemas/SettingRecord"
                         }
                     },
+                    "tag": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TagRecord"
+                        }
+                    },
+                    "product": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductRecord"
+                        }
+                    },
+                    "product_side": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductSideRecord"
+                        }
+                    },
+                    "product_tag": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductTagRecord"
+                        }
+                    },
+                    "selling_unit": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SellingUnitRecord"
+                        }
+                    },
+                    "price": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PriceRecord"
+                        }
+                    },
                     "setting_keys": {
                         "type": "array",
                         "items": {
@@ -5800,11 +5836,17 @@
                     "last_device_seq",
                     "min_app_version",
                     "payment_account",
+                    "price",
+                    "product",
+                    "product_side",
+                    "product_tag",
+                    "selling_unit",
                     "setting",
                     "setting_keys",
                     "shop",
                     "side",
-                    "staff"
+                    "staff",
+                    "tag"
                 ]
             },
             "Buying": {
@@ -5872,6 +5914,24 @@
                     },
                     {
                         "$ref": "#/components/schemas/SettingChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/TagChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ProductChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ProductSideChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ProductTagChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/SellingUnitChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PriceChange"
                     }
                 ],
                 "discriminator": {
@@ -5880,7 +5940,13 @@
                         "side": "#/components/schemas/SideChange",
                         "payment_account": "#/components/schemas/PaymentAccountChange",
                         "staff": "#/components/schemas/StaffChange",
-                        "setting": "#/components/schemas/SettingChange"
+                        "setting": "#/components/schemas/SettingChange",
+                        "tag": "#/components/schemas/TagChange",
+                        "product": "#/components/schemas/ProductChange",
+                        "product_side": "#/components/schemas/ProductSideChange",
+                        "product_tag": "#/components/schemas/ProductTagChange",
+                        "selling_unit": "#/components/schemas/SellingUnitChange",
+                        "price": "#/components/schemas/PriceChange"
                     }
                 }
             },
@@ -9437,6 +9503,88 @@
                     "staff"
                 ]
             },
+            "PriceChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PriceRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "PriceRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "selling_unit": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "retail": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "jumla": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "floor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "effective_from": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "effective_from",
+                    "floor",
+                    "id",
+                    "jumla",
+                    "retail",
+                    "selling_unit"
+                ]
+            },
             "PriceRow": {
                 "type": "object",
                 "properties": {
@@ -9685,6 +9833,40 @@
                     "version"
                 ]
             },
+            "ProductChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProductRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
             "ProductLine": {
                 "type": "object",
                 "properties": {
@@ -9753,6 +9935,187 @@
                 "required": [
                     "reason",
                     "version"
+                ]
+            },
+            "ProductRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "other_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 100
+                        },
+                        "readOnly": true
+                    },
+                    "base_unit": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "barcodes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 40
+                        },
+                        "readOnly": true
+                    },
+                    "tracks_batches": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "prescription_only": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "photo": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "barcodes",
+                    "base_unit",
+                    "id",
+                    "name",
+                    "other_names",
+                    "photo",
+                    "prescription_only",
+                    "tracks_batches"
+                ]
+            },
+            "ProductSideChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProductSideRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "ProductSideRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "side": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "shelf_label": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "product",
+                    "shelf_label",
+                    "side"
+                ]
+            },
+            "ProductTagChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProductTagRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "ProductTagRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "tag": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "product",
+                    "tag"
                 ]
             },
             "PullAnswer": {
@@ -10259,6 +10622,96 @@
                 "required": [
                     "staff",
                     "total"
+                ]
+            },
+            "SellingUnitChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SellingUnitRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "SellingUnitRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "word_one": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "word_many": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "factor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "readOnly": true
+                    },
+                    "is_weighed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "barcode": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "is_default": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "barcode",
+                    "factor",
+                    "id",
+                    "is_default",
+                    "is_weighed",
+                    "name",
+                    "product",
+                    "word_many",
+                    "word_one"
                 ]
             },
             "SetPinRequest": {
@@ -11296,6 +11749,76 @@
                     "group",
                     "id",
                     "name"
+                ]
+            },
+            "TagChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TagRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "TagRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "group": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GroupEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "synonyms": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 40
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "group",
+                    "id",
+                    "name",
+                    "synonyms"
                 ]
             },
             "TapAnswer": {

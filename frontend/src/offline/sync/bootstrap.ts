@@ -20,7 +20,13 @@ import { dropOutdatedChecks } from "../pin";
 import { syncAnswer, syncCallLimit } from "./answer";
 import { keepOnThisPage } from "./page-place";
 import { AppTooOld } from "./pull";
-import { CURSOR, LAST_DEVICE_SEQ, readCursor, readLastDeviceSeq } from "./meta";
+import {
+  CURSOR,
+  LAST_DEVICE_SEQ,
+  readCursor,
+  readLastDeviceSeq,
+  REFILL_NEEDED,
+} from "./meta";
 
 /** The server's copy is of another shop than this database's: the laptop was paired to another shop
  * since it last learned its own. Not the server's answer to a bad ask, and nothing the shop can put right,
@@ -32,13 +38,16 @@ export class WrongShop extends Error {
   }
 }
 
-/** Whether this database still needs a copy: it has no cursor yet, or no number of its own. A laptop
- * filled before the bootstrap named its last number (SYNC-7's) has a cursor but no number, and could
- * never save a document (outbox.ts): it is filled again, once, which is safe, as a bootstrap empties
- * each list before it fills it and keeps the larger number. */
+/** Whether this database still needs a copy: it has no cursor yet, or no number of its own, or a
+ * database version asked for it to be filled again (REFILL_NEEDED, CAT-6). A laptop filled before the
+ * bootstrap named its last number (SYNC-7's) has a cursor but no number, and could never save a document
+ * (outbox.ts): it is filled again, once, which is safe, as a bootstrap empties each list before it fills
+ * it and keeps the larger number. */
 export async function needsBootstrap(db: ShopDatabase): Promise<boolean> {
   return (
-    (await readCursor(db)) === null || (await readLastDeviceSeq(db)) === null
+    (await readCursor(db)) === null ||
+    (await readLastDeviceSeq(db)) === null ||
+    (await db.meta.get(REFILL_NEEDED)) !== undefined
   );
 }
 
@@ -57,9 +66,8 @@ export async function needsBootstrap(db: ShopDatabase): Promise<boolean> {
  *
  * An app below the server's lowest app number is thrown too (AppTooOld, as a pull throws it), and
  * changes nothing: the sync tells it, and the app updates first (too-old.ts). An old tab's sync can reach
- * the bootstrap before its update, after a release whose new database version removed the cursor to fill
- * again; the old code has no drawer for the list that release added, and would set the cursor past its
- * lines for good.
+ * the bootstrap before its update, on a laptop with no copy yet; the old code has no drawer for the list a
+ * newer release added, and would set the cursor past its lines for good.
  *
  * A copy of another shop is thrown too (WrongShop), and changes nothing. The answer is the shop of the
  * device key the browser sends now; this database is the shop the device's saved copy names (mpc.device,
@@ -91,6 +99,12 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       db.staff,
       db.setting,
       db.setting_keys,
+      db.tag,
+      db.product,
+      db.product_side,
+      db.product_tag,
+      db.selling_unit,
+      db.price,
       db.meta,
       db.pin_checks,
     ],
@@ -109,6 +123,19 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       await db.setting.bulkPut(copy.setting);
       await db.setting_keys.clear();
       await db.setting_keys.bulkPut(copy.setting_keys);
+      // The product list (CAT-6).
+      await db.tag.clear();
+      await db.tag.bulkPut(copy.tag);
+      await db.product.clear();
+      await db.product.bulkPut(copy.product);
+      await db.product_side.clear();
+      await db.product_side.bulkPut(copy.product_side);
+      await db.product_tag.clear();
+      await db.product_tag.bulkPut(copy.product_tag);
+      await db.selling_unit.clear();
+      await db.selling_unit.bulkPut(copy.selling_unit);
+      await db.price.clear();
+      await db.price.bulkPut(copy.price);
       // The laptop's own count: the server's, unless this laptop is ahead of it. Filled again (SYNC-13)
       // with records still waiting in its outbox, it has numbered past what the server has seen, and the
       // server's number would hand one of them out a second time.
@@ -117,8 +144,9 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
         key: LAST_DEVICE_SEQ,
         value: Math.max(mine, copy.last_device_seq),
       });
-      // Last, inside the same transaction: the cursor says the copy is whole.
+      // Last, inside the same transaction: the cursor says the copy is whole, and no refill waits any more.
       await db.meta.put({ key: CURSOR, value: copy.cursor });
+      await db.meta.delete(REFILL_NEEDED);
     },
   );
 }

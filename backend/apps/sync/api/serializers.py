@@ -2,7 +2,8 @@
 bootstrap's answer (SYNC-2; 03 §6.1, §6.4), and the pull's question and answer (SYNC-3).
 
 One serializer per table the registry sends (apps/sync/registry.py): a side, a payment account, a person at work, a
-dated rule's row. Each names its fields one by one, never `__all__`, so a column a later card adds stays on the server
+dated rule's row; and the product list's six: a tag, a product, where it is sold, its tags, a kipimo and its price
+(CAT-6). Each names its fields one by one, never `__all__`, so a column a later card adds stays on the server
 until someone decides it travels. What must never travel, buying prices, PIN hashes and passwords above all (03 §6.1,
 the sync rules), is checked against these lists by test_bootstrap_secrets.py. Read-only: devices never write through
 them; what a device makes travels as a document (SYNC-4). Then the bootstrap's answer, and the pull's question and
@@ -17,6 +18,7 @@ from typing import Any
 from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema_field
 from rest_framework import serializers
 
+from apps.catalog.models import Price, Product, ProductSide, ProductTag, SellingUnit, Tag
 from apps.control.models import FlagKind
 from apps.core.api.ids import uuid7_only
 from apps.core.api.times import ZonedDateTimeField
@@ -128,6 +130,63 @@ class SettingRecord(serializers.ModelSerializer[Setting]):
         read_only_fields = fields
 
 
+class TagRecord(serializers.ModelSerializer[Tag]):
+    # A tag, such as Kupe, with its synonyms: the counter's search finds a product by its tags' words too (CAT-7).
+    class Meta:
+        model = Tag
+        fields = ["id", "group", "name", "synonyms"]
+        read_only_fields = fields
+
+
+class ProductRecord(serializers.ModelSerializer[Product]):
+    # A product as the counter needs it: the words it is found by (its name, other names and barcodes), the unit its
+    # stock counts in (by code: the four units are code, their words in the word books, ADR-0040), whether a sale asks
+    # for a batch or a prescription, and its photo's id. Only the id (Jack, CAT-6: A): the laptop downloads no product
+    # photo yet, and the card that first shows one at the counter asks for it by this id, as PPL-14's faces are; a new
+    # field on this list then needs no new app number. Not its status: only products on sale are sent. Never a buying
+    # price: it isn't on this row, and no field here reads one (test_bootstrap_secrets.py).
+    class Meta:
+        model = Product
+        fields = ["id", "name", "other_names", "base_unit", "barcodes", "tracks_batches", "prescription_only", "photo"]
+        read_only_fields = fields
+
+
+class ProductSideRecord(serializers.ModelSerializer[ProductSide]):
+    # A product on one side: which counter offers it, and the shelf label that side prints for it. Not the reorder
+    # amounts: when to buy more is the office's and stock's (STK).
+    class Meta:
+        model = ProductSide
+        fields = ["id", "product", "side", "shelf_label"]
+        read_only_fields = fields
+
+
+class ProductTagRecord(serializers.ModelSerializer[ProductTag]):
+    # A tag on a product, as a link of two ids: a renamed tag is one row to change on the laptop, not every product's.
+    class Meta:
+        model = ProductTag
+        fields = ["id", "product", "tag"]
+        read_only_fields = fields
+
+
+class SellingUnitRecord(serializers.ModelSerializer[SellingUnit]):
+    # A kipimo, such as "Mfuko 50 kg": its name, its two words for a count ("mfuko 1", "mifuko 26"), how many base units
+    # it holds (a string, never a float, ADR-0024), whether it is weighed, its barcode, and whether a sale offers it
+    # first.
+    class Meta:
+        model = SellingUnit
+        fields = ["id", "product", "name", "word_one", "word_many", "factor", "is_weighed", "barcode", "is_default"]
+        read_only_fields = fields
+
+
+class PriceRecord(serializers.ModelSerializer[Price]):
+    # A kipimo's price from a day: retail, jumla and the floor a seller may bargain down to (SALE-5), as strings
+    # (ADR-0024). Not its note, nor who set it: the office's, on Historia ya bei (CAT-5).
+    class Meta:
+        model = Price
+        fields = ["id", "selling_unit", "retail", "jumla", "floor", "effective_from"]
+        read_only_fields = fields
+
+
 # A rule's scopes, as the choices of its `scope` below: by value alone, as Scope is a plain enum, not Django's choices.
 # The schema names this very list (SettingScopeEnum, ENUM_NAME_OVERRIDES in config/settings/base.py), as it matches a
 # name by each choice's value and label: Scope itself would give the labels "SHOP" and "SIDE", and match nothing.
@@ -167,6 +226,12 @@ class BootstrapAnswer(serializers.Serializer[Any]):
     payment_account = PaymentAccountRecord(many=True)
     staff = StaffRecord(many=True)
     setting = SettingRecord(many=True)
+    tag = TagRecord(many=True)
+    product = ProductRecord(many=True)
+    product_side = ProductSideRecord(many=True)
+    product_tag = ProductTagRecord(many=True)
+    selling_unit = SellingUnitRecord(many=True)
+    price = PriceRecord(many=True)
     setting_keys = SettingKeyRecord(many=True)
 
 
@@ -237,6 +302,30 @@ class SettingChange(ChangeRecord):
     record = SettingRecord
 
 
+class TagChange(ChangeRecord):
+    record = TagRecord
+
+
+class ProductChange(ChangeRecord):
+    record = ProductRecord
+
+
+class ProductSideChange(ChangeRecord):
+    record = ProductSideRecord
+
+
+class ProductTagChange(ChangeRecord):
+    record = ProductTagRecord
+
+
+class SellingUnitChange(ChangeRecord):
+    record = SellingUnitRecord
+
+
+class PriceChange(ChangeRecord):
+    record = PriceRecord
+
+
 # Each table's change, by its code, in the registry's order: the schema then says which record a change of each table
 # carries, so the app's types know a "staff" change holds a person.
 CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
@@ -244,6 +333,12 @@ CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
     "payment_account": PaymentAccountChange,
     "staff": StaffChange,
     "setting": SettingChange,
+    "tag": TagChange,
+    "product": ProductChange,
+    "product_side": ProductSideChange,
+    "product_tag": ProductTagChange,
+    "selling_unit": SellingUnitChange,
+    "price": PriceChange,
 }
 
 

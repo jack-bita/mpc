@@ -13,12 +13,18 @@ import {
 import { APP_NUMBER } from "@/lib/version";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA, BOOTSTRAP, DAWA_SIDE } from "@/test/shop-lists";
+import { ASHA, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { bootstrap, needsBootstrap, WrongShop } from "./bootstrap";
 import { AppTooOld } from "./pull";
-import { CURSOR, LAST_DEVICE_SEQ, readCursor, readLastDeviceSeq } from "./meta";
+import {
+  CURSOR,
+  LAST_DEVICE_SEQ,
+  readCursor,
+  readLastDeviceSeq,
+  REFILL_NEEDED,
+} from "./meta";
 
 vi.mock("@/api/client", async (importOriginal) =>
   (await import("@/test/fake-server")).withFakeServer(await importOriginal()),
@@ -87,6 +93,13 @@ describe("the bootstrap", () => {
     expect(await db.staff.toArray()).toEqual(BOOTSTRAP.staff);
     expect(await db.setting.toArray()).toEqual(BOOTSTRAP.setting);
     expect(await db.setting_keys.toArray()).toEqual(BOOTSTRAP.setting_keys);
+    // The product list (CAT-6): Pumba, its tag, its side, its kilo and the kilo's price.
+    expect(await db.tag.toArray()).toEqual(BOOTSTRAP.tag);
+    expect(await db.product.toArray()).toEqual(BOOTSTRAP.product);
+    expect(await db.product_side.toArray()).toEqual(BOOTSTRAP.product_side);
+    expect(await db.product_tag.toArray()).toEqual(BOOTSTRAP.product_tag);
+    expect(await db.selling_unit.toArray()).toEqual(BOOTSTRAP.selling_unit);
+    expect(await db.price.toArray()).toEqual(BOOTSTRAP.price);
     expect(await readCursor(db)).toBe(120);
     // Filled now: the next sync pulls instead.
     expect(await needsBootstrap(db)).toBe(false);
@@ -151,6 +164,37 @@ describe("the bootstrap", () => {
     await bootstrap(db);
 
     expect(await db.staff.toArray()).toEqual([ASHA]);
+  });
+
+  it("is needed again while a database version asks for a refill, and takes the note away", async () => {
+    // A laptop moved up to version 5 (CAT-6): a cursor and a number, and the note. The next sync fills it
+    // again, and the note goes with the same transaction, so the sync after pulls.
+    freshDatabase();
+    await db.meta.bulkPut([
+      { key: CURSOR, value: 90 },
+      { key: LAST_DEVICE_SEQ, value: 57 },
+      { key: REFILL_NEEDED, value: 5 },
+    ]);
+    expect(await needsBootstrap(db)).toBe(true);
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await db.meta.get(REFILL_NEEDED)).toBeUndefined();
+    expect(await readCursor(db)).toBe(120);
+    expect(await needsBootstrap(db)).toBe(false);
+  });
+
+  it("keeps no product the server no longer sends, when filled again", async () => {
+    // Filled again after version 5's upgrade (CAT-6): a product archived since, still on the laptop, goes.
+    freshDatabase();
+    const archived = { ...PUMBA, id: "019a5e00-0000-7000-8000-0000000002f1" };
+    await db.product.put(archived);
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await db.product.toArray()).toEqual([PUMBA]);
   });
 
   it("saves nothing when it fails halfway", async () => {
