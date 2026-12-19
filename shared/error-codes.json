@@ -648,6 +648,15 @@
         "price.unit_twice",
         "price.unit_unknown"
       ]
+    },
+    {
+      "note": "A drug's batches (STK-1, apps/inventory/services.py): a lot left blank, a buying price that isn't whole shillings above 0, a batch for a product that tracks none, and the same lot and expiry twice, which find_or_add_batch gives back instead. No screen sends them yet: STK-3's delivery form moves the ones a person can meet to sentences.",
+      "codes": [
+        "batch.cost_invalid",
+        "batch.lot_blank",
+        "batch.product_without_batches",
+        "batch.taken"
+      ]
     }
   ]
 }
