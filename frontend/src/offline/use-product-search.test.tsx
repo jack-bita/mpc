@@ -14,7 +14,8 @@ import {
   theLaptopSells,
   TIKIMALIZA,
 } from "@/test/catalog";
-import { DAWA_LAPTOP } from "@/test/devices";
+import { DAWA_LAPTOP, VYAKULA } from "@/test/devices";
+import { PUMBA } from "@/test/shop-lists";
 
 import { databaseName } from "./db";
 import { findProducts, type ProductSearch } from "./search";
@@ -55,6 +56,25 @@ describe("the counter's search", () => {
     await waitFor(() =>
       expect(namesFor(result.current, "tikimaliza")).toEqual([TIKIMALIZA.name]),
     );
+  });
+
+  it("reads this laptop's own side: its shelves, never another side's", async () => {
+    // On the Dawa laptop, B7 is Tikimaliza's Dawa shelf; F9 is Pumba's shelf on Vyakula, which means
+    // nothing here. A hook that built the index for no side, or the wrong one, would miss both.
+    const { result } = renderHook(() => useProductSearch());
+    await waitFor(() =>
+      expect(namesFor(result.current, "b7")).toEqual([TIKIMALIZA.name]),
+    );
+    expect(namesFor(result.current, "f9")).toEqual([]);
+  });
+
+  it("follows the device to its side: on Vyakula's laptop, Vyakula's shelves", async () => {
+    saveDevice({ ...DAWA_LAPTOP, homeSide: VYAKULA });
+    const { result } = renderHook(() => useProductSearch());
+    await waitFor(() =>
+      expect(namesFor(result.current, "f9")).toEqual([PUMBA.name]),
+    );
+    expect(namesFor(result.current, "b7")).toEqual([]);
   });
 
   it("finds a product a pull adds, with no reload", async () => {
