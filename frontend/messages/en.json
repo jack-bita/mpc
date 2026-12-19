@@ -1624,7 +1624,13 @@
     }
   },
   "stock": {
-    "part": "{count} {unit}"
+    "part": "{count} {unit}",
+    "base": {
+      "kg": { "one": "kg", "many": "kg" },
+      "L": { "one": "litre", "many": "litres" },
+      "pcs": { "one": "piece", "many": "pieces" },
+      "m": { "one": "metre", "many": "metres" }
+    }
   },
   "slip": {
     "saleNumber": "Sale number: {number}",

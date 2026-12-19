@@ -101,10 +101,22 @@ export function formatQuantity(quantity: Big): string {
   );
 }
 
-/** A selling unit, for writing stock: its size in the base unit, and the word the catalog gives it. */
-export interface UnitName {
+/** A unit's two words: one for a count of exactly 1 ("mfuko 1", "kipande 1"), one for any other count
+ * ("mifuko 26", "vipande 3", "vipande 1.5", "vipande 0"), as Swahili changes the word, not only its ending
+ * (CAT-2's word_one and word_many; a base unit's from the word books, STK-2). */
+export interface UnitWords {
+  one: string;
+  many: string;
+}
+
+/** A selling unit, for writing stock: its size in the base unit, and the words the catalog gives it. */
+export interface UnitName extends UnitWords {
   factor: Big;
-  name: string;
+}
+
+/** The word for `count`: one for exactly 1, many for anything else. */
+function wordFor(words: UnitWords, count: Big): string {
+  return count.eq("1") ? words.one : words.many;
 }
 
 /**
@@ -116,28 +128,33 @@ export type WritePart = (part: { count: string; unit: string }) => string;
 
 /**
  * Stock as people count it: 1,335.5 kg in bags of 50 is "mifuko 26 + kilo 35.5". Units go biggest
- * first; `base` is the base unit's word ("kilo"). A part that is zero is left out ("kilo 35.5",
+ * first; `base` is the base unit's two words ("kilo", or "kipande" and "vipande"). Each part takes its
+ * word for one or for many by its count: "mfuko 1 + kilo 35.5". A part that is zero is left out ("kilo 35.5",
  * "mifuko 20"); nothing at all is "kilo 0". Below zero (ADR-0010) the minus is written once, before
  * the whole: "-(mifuko 2 + kilo 20)", as a minus on each part would read as a sum.
  */
 export function formatStock(
   quantity: Big,
   units: readonly UnitName[],
-  base: string,
+  base: UnitWords,
   writePart: WritePart,
 ): string {
   const { counts, rest } = splitIntoUnits(
     quantity.abs(),
     units.map((unit) => unit.factor),
   );
-  const parts = counts
-    .map((count, at) => ({ count, unit: units[at]?.name ?? "" }))
-    .filter((part) => !part.count.eq("0"))
-    .map((part) =>
-      writePart({ count: formatQuantity(part.count), unit: part.unit }),
-    );
+  // One part per unit with a count above 0; splitIntoUnits gives one count per unit, in the same order.
+  const parts = counts.flatMap((count, at) => {
+    const unit = units[at];
+    if (unit === undefined || count.eq("0")) return [];
+    return [
+      writePart({ count: formatQuantity(count), unit: wordFor(unit, count) }),
+    ];
+  });
   if (!rest.eq("0") || parts.length === 0)
-    parts.push(writePart({ count: formatQuantity(rest), unit: base }));
+    parts.push(
+      writePart({ count: formatQuantity(rest), unit: wordFor(base, rest) }),
+    );
   const stock = parts.join(" + ");
   return quantity.lt("0") ? `${MINUS}(${stock})` : stock;
 }
