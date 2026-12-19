@@ -106,6 +106,29 @@ describe("stockOf", () => {
   });
 });
 
+describe("a lot's stock", () => {
+  it("is found by the lot, for a sale that picks the soonest expiry (SALE-8)", async () => {
+    // The drawer is searched by batch, so a sale asks for one lot's totals without reading the product's.
+    await db().stock_balance.bulkPut([
+      PUMBA_STOCK,
+      {
+        ...PUMBA_STOCK,
+        id: "019a5e00-0000-7000-8000-0000000003c1",
+        product: DIP.id,
+        batch: DIP_LOT.id,
+        quantity: "12.000",
+      },
+    ]);
+
+    const totals = await db()
+      .stock_balance.where("batch")
+      .equals(DIP_LOT.id)
+      .toArray();
+
+    expect(totals.map((total) => total.quantity)).toEqual(["12.000"]);
+  });
+});
+
 describe("the words stock is written in", () => {
   const sw = createTranslator({ locale: "sw", messages: MESSAGES.sw });
   const en = createTranslator({ locale: "en", messages: MESSAGES.en });

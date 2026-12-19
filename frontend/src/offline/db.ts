@@ -314,11 +314,12 @@ export const VERSIONS: readonly Version[] = [
     // CAT-6's review).
     //
     // Searched by: a batch by product, for a sale's lots (SALE-8); a total by product and side together, as
-    // the counter asks "how much pumba is on this side's shelf?" (stock.ts).
+    // the counter asks "how much pumba is on this side's shelf?" (stock.ts); and a total by its lot, as a sale
+    // that picks the soonest expiry asks how much of that lot is left (SALE-8).
     version: 6,
     stores: {
       batch: "id, product",
-      stock_balance: "id, [product+side]",
+      stock_balance: "id, [product+side], batch",
     },
     upgrade: async (tx: Transaction) => {
       await tx.table("meta").put({ key: REFILL_NEEDED, value: 6 });

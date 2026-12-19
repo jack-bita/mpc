@@ -133,7 +133,7 @@ describe("the device database's versions", () => {
     expect(VERSIONS[5]?.version).toBe(6);
     expect(VERSIONS[5]?.stores).toEqual({
       batch: "id, product",
-      stock_balance: "id, [product+side]",
+      stock_balance: "id, [product+side], batch",
     });
   });
 
