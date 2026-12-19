@@ -7,13 +7,16 @@ to its total, in one transaction, so the two never disagree (S1). reverse_moveme
 undoes it, as a line is never changed (T2, S4).
 
 No route calls these yet, so none asks a permission key: each document's card asks who may (a delivery's
-stock.receive) before it calls them, inside its own transaction. Each still checks that every row it links to is the
-shop's (T1), as a bug in the calling code must fail loudly, never write across shops.
+stock.receive) before it calls them. Each still checks that every row it links to is the shop's (T1), as a bug in the
+calling code must fail loudly, never write across shops.
 
 The laptops keep a copy of the totals and the batches (STK-2), and learn what changed from the shop's change log
 (apps/core/changes.py). So each service saves inside recording_changes(shop) and names every total and batch it changes
-(record_change); a document's own block (a sale's, SALE-2) is joined, so all its numbers come once, at its end, the last
-lock of the posting (03 §5.5).
+(record_change). A document that calls them opens its own recording_changes(shop) block around all of them (a sale's,
+SALE-2; a delivery's find_or_add_batch then post_movements, STK-3), which they join, so its numbers come once, at its
+end, the last lock of the posting (03 §5.5). Never a plain transaction.atomic() around them: inside one, each service's
+block would take the shop's change counter at its own end and hold it until the outer commit, while the next service
+waits for a product's lock that a sale holds, and that sale waits for the counter: a deadlock.
 """
 
 import datetime as dt
@@ -60,7 +63,8 @@ def find_or_add_batch(
     Found whatever the lot's letter case and the spaces around it; an unknown expiry (None) is one batch too. Added the
     first time, with `supplier`, `unit_cost` (per base unit, whole shillings; None: unknown) and `received_at` as its
     first facts; found again, it comes back as first written, and the later values are not used. `by`: who brings it,
-    None for the system. Read inside the product's shop. Refuses a product that tracks no batches
+    None for the system. Read inside the product's shop; joins the caller's recording_changes(shop) block, never a
+    plain atomic() (see above). Refuses a product that tracks no batches
     (batch.product_without_batches), no lot (batch.lot_blank) and a cost that isn't whole shillings above 0
     (batch.cost_invalid); a product or a person of another shop is a server error (T1)."""
     # T1 first, before anything is read: a row of another shop here is a bug in the calling code.
@@ -156,7 +160,8 @@ def post_movements(
     of pumba, −150 kg from Vyakula's shelf. One type for every line, as a document is one kind of action. `source_type`
     and `source_id`: the document, by its type code (apps/core/links.py) and its id. `occurred_at`: when it happened,
     which may be before now. `by`: who records it, None for the system. `reason`: why, for a loss and an adjustment
-    (S4). Read inside the shop; joins the caller's transaction. Refuses, each with its code, a quantity that isn't a
+    (S4). Read inside the shop; joins the caller's recording_changes(shop) block, never a plain atomic() (see above).
+    Refuses, each with its code, a quantity that isn't a
     Decimal with at most 3 places (stock.quantity_invalid), a quantity of 0 (stock.quantity_zero), a sign the type
     doesn't take (stock.wrong_sign), a loss or an adjustment with no reason or no name (stock.reason_required), a
     buying price that isn't whole shillings above 0 (stock.cost_invalid), a drug's line with no lot
@@ -211,12 +216,13 @@ def post_movements(
 
 def reverse_movement(movement: StockMovement, *, reason: str, by: StaffMember | None) -> StockMovement:
     """Fix a wrong line of the stock book (S4, T2): a new `reversal` line with the opposite quantity, at the same place,
-    product and lot, with the same buying price and document, that points at it (`reverses`), and its total put back,
-    in one transaction. 3 bags of pumba booked sold by mistake (−150 kg) get +150 kg. Dated now, when the fix is made,
-    so a day already reported keeps its numbers. `reason`: why; `by`: who fixes it, never the system alone (S4). Read
-    inside the line's shop; joins the caller's transaction. Refuses no reason or no name (stock.reason_required), a line
-    reversed already (stock.reversed_already) and a reversal (stock.reversal_reversed): the right line is posted again
-    instead. A line or a person of another shop is a server error (T1). Returns the reversal as saved."""
+    product and lot, with the same buying price and document, that points at it (`reverses`), and its total put back, in
+    one transaction. 3 bags of pumba booked sold by mistake (−150 kg) get +150 kg. Dated now, when the fix is made, so a
+    day already reported keeps its numbers. `reason`: why; `by`: who fixes it, never the system alone (S4). Read inside
+    the line's shop; joins the caller's recording_changes(shop) block, never a plain atomic() (see above). Refuses no
+    reason or no name (stock.reason_required), a line reversed already (stock.reversed_already) and a reversal
+    (stock.reversal_reversed): the right line is posted again instead. A line or a person of another shop is a server
+    error (T1). Returns the reversal as saved."""
     # T1 first: a line or a person of another shop here is a bug in the calling code.
     if movement.shop_id != current_shop():
         raise ShopMismatch("reverse_movement was given a line of another shop.")
