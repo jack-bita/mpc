@@ -6,8 +6,9 @@ are written once, in JSON files, and both languages must pass the very same file
 UI-1 on. Each case's `name` becomes its test id, so a failure names the case.
 
 This runner lives in backend/tests/, outside `apps`: later files will hold other apps' calculations (sales,
-from SALE-1), and a test inside apps/core/tests may import only core (ADR-0035). No database: the
-calculations are pure.
+from SALE-1), and a test inside apps/core/tests may import only core (ADR-0035). No database for the
+calculations, which are pure; fold.json's runner alone asks the database, as the server folds a search's words
+inside PostgreSQL (CAT-7).
 """
 
 import json
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.db import connection
 
 from apps.core import numbers
 
@@ -86,3 +88,15 @@ def test_vectors_units(case: dict[str, Any]) -> None:
 
     assert [str(count) for count in counts] == case["expect"]["counts"]
     assert str(rest) == case["expect"]["rest"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("case", cases_in("fold.json"))
+def test_vectors_fold(case: dict[str, Any]) -> None:
+    # Through PostgreSQL's core_fold itself, the very function Bidhaa's search folds with (CAT-3), never a Python copy
+    # of it: a copy could agree with the book while the database drifted. The laptop's fold (CAT-7) runs the same book.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT core_fold(%s)", [case["typed"]])
+        row = cursor.fetchone()
+
+    assert row == (case["expect"],)

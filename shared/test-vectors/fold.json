@@ -1,0 +1,20 @@
+{
+  "about": "shared/test-vectors/fold.json: the answer book for folding a search's words (03 §5.14, ADR-0026, CAT-3, CAT-7). Folding writes a text in one plain form before two texts are compared: lower case, the accents taken off, so \"KUPE\" meets \"kupe\" and \"Ñgómbé\" meets \"ngombe\". The server folds inside PostgreSQL (core_fold, apps/core/search.py), for the office's Bidhaa; the counter laptop folds in TypeScript (fold, frontend/src/lib/fold.ts), as it searches with no server. Both must give every expect exactly, or a word found in the office is missed at the counter. Folding changes letters and nothing else: spaces, signs, numbers and plain apostrophes stay as typed, as splitting a text into words is each search's own job (the laptop's splitter drops an apostrophe inside a word, so \"ng'ombe\" meets \"ngombe\"). unaccent changes 2,661 characters, and most never reach a shop in Tanzania (\"ø\" into \"o\", \"ß\" into \"ss\", \"½\" into \" 1/2\", full-width signs): the book holds the letters a shop types, with its accents, and the four signs a phone's keyboard types by itself in place of the plain ones, the curly apostrophes (’ ‘) and the long dashes (– —), which unaccent makes plain and so must the laptop: a seller on a phone types \"ng’ombe\" and must meet \"ng'ombe\". Python (backend/tests/test_vectors.py) and TypeScript (frontend/src/lib/vectors.fold.test.ts) run it. Fake words only.",
+  "cases": [
+    { "name": "lower_case", "typed": "KUPE", "expect": "kupe" },
+    { "name": "accents_off", "typed": "Ñgómbé", "expect": "ngombe" },
+    { "name": "accents_off_in_capitals", "typed": "ÀÉÎÕÜ", "expect": "aeiou" },
+    { "name": "cedilla_off", "typed": "Façade", "expect": "facade" },
+    { "name": "two_words_both_folded", "typed": "Café Ïvermectin", "expect": "cafe ivermectin" },
+    { "name": "already_folded", "typed": "pumba ya mahindi", "expect": "pumba ya mahindi" },
+    { "name": "apostrophe_kept", "typed": "Ng'ombe", "expect": "ng'ombe" },
+    { "name": "curly_apostrophe_made_straight", "typed": "Ng’ombe", "expect": "ng'ombe" },
+    { "name": "left_curly_apostrophe_made_straight", "typed": "‘Ng‘ombe", "expect": "'ng'ombe" },
+    { "name": "en_dash_made_hyphen", "typed": "Ultra–Kill", "expect": "ultra-kill" },
+    { "name": "em_dash_made_hyphen", "typed": "Ultra—Kill", "expect": "ultra-kill" },
+    { "name": "hyphen_kept", "typed": "Ultra-Kill", "expect": "ultra-kill" },
+    { "name": "spaces_kept_as_typed", "typed": " Dawa  ya KUPE ", "expect": " dawa  ya kupe " },
+    { "name": "numbers_and_signs_kept", "typed": "Pumba 50% 25KG", "expect": "pumba 50% 25kg" },
+    { "name": "empty", "typed": "", "expect": "" }
+  ]
+}
