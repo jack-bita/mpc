@@ -1,8 +1,9 @@
 // edit-product-screen.test.tsx — Badilisha (CAT-9), as the card draws it: Pumba ya mahindi's boxes filled in from its
 // page, its base unit said in words as a kipimo counts in kg; renamed "Pumba ya mahindi nyeupe", tagged Kuku too, and
 // sent with the version the form opened on, landing back on its page with the line that says so. And: nothing changed
-// sends nothing; an empty name is said beside Jina; the server's words beside their boxes, or above Hifadhi; someone
-// else's change first (409) ends the form with a line on the page; who may, and a stopped product, say why instead.
+// sends nothing; an empty name is said beside Jina; the server's words beside their boxes, or above Hifadhi (batches
+// kept once stock moves, STK-1); someone else's change first (409) ends the form with a line on the page; who may,
+// and a stopped product, say why instead.
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -212,6 +213,34 @@ describe("Badilisha", () => {
 
     expect(
       await screen.findByText(/Kwenye demo, bidhaa za mwanzo hazibadilishwi/),
+    ).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("says above Hifadhi that batches are kept once the stock has moved", async () => {
+    opened();
+    // The tick has no box of its own to speak beside: the server's sentence goes above Hifadhi (STK-1).
+    answer(
+      "PATCH",
+      productRoute(PUMBA.id),
+      refusal(
+        400,
+        "invalid",
+        {},
+        { tracks_batches: ["product.batches_fixed"] },
+      ),
+    );
+    await screen.findByLabelText("Jina");
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Ina bechi na tarehe ya kuisha" }),
+    );
+    save();
+
+    expect(
+      await screen.findByText(
+        "Bechi haziwezi kuwashwa wala kuzimwa: mzigo wa bidhaa hii tayari umeingia au kutoka.",
+      ),
     ).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
   });
