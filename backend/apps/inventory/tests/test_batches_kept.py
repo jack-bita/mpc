@@ -13,6 +13,7 @@ The rules are catalog's, but their tests live here: it needs a stock line, and c
 which is a layer above (03 §5.1, ADR-0035).
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -25,7 +26,7 @@ from apps.catalog.selectors import base_unit_fixed
 from apps.catalog.services import StartingSide, add_product, change_product
 from apps.core.tenancy import shop_context
 from apps.inventory.models import MovementType
-from apps.inventory.services import StockLine, post_movements
+from apps.inventory.services import StockLine, find_or_add_batch, post_movements
 from apps.shops.models import Shop, Side, StockLocation
 
 pytestmark = pytest.mark.django_db
@@ -98,6 +99,36 @@ def test_tracks_batches_kept_once_stock_moves(pumba: Product, shop_a: Shop, side
             by=None,
         )
     assert (changed.name, changed.tracks_batches) == ("Pumba ya mahindi safi", False)
+
+
+def test_tracks_batches_kept_switched_on(shop_a: Shop, side_a: Side) -> None:
+    # The other way: a tick dip with 20 L of lot LT-1 in the book. Switched off, the lot's total would stay with no
+    # line able to sell it, as a product with no batches names none (S3).
+    with shop_context(shop_a):
+        dip = add_product(
+            shop_a,
+            product_id=uuid.uuid7(),
+            name="Dawa ya kuogesha 1 L",
+            base_unit="L",
+            sides=[StartingSide(side_a)],
+            by=None,
+            tracks_batches=True,
+        )
+        lot = find_or_add_batch(
+            dip, lot_number="LT-1", expiry_date=dt.date(2027, 6, 30), received_at=timezone.now(), by=None
+        )
+        shelf = StockLocation.objects.get(side=side_a, is_default=True)
+        post_movements(
+            type=MovementType.RECEIPT,
+            lines=[StockLine(shelf, dip, Decimal("20"), batch=lot)],
+            source_type="test_document",
+            source_id=uuid.uuid7(),
+            occurred_at=timezone.now(),
+            by=None,
+        )
+    with pytest.raises(ValidationError) as refused:
+        _change(dip, tracks_batches=False)
+    assert refused.value.error_dict["tracks_batches"][0].code == "product.batches_fixed"
 
 
 def test_base_unit_kept_once_stock_moves(pumba: Product, shop_a: Shop, side_a: Side) -> None:
