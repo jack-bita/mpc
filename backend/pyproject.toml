@@ -31,6 +31,7 @@ dependencies = [
 dev = [
     "django-stubs[compatible-mypy]>=6.1.2",
     "djangorestframework-stubs[compatible-mypy]>=3.18.1",
+    "hypothesis>=6.177.1",
     "import-linter>=2.15",
     "mypy>=2.3.1",
     "pre-commit>=4.7.0",
