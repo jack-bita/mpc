@@ -101,8 +101,8 @@ function plainWord(word: string): string | null {
 /** How far a word may be off in the close pass: about a letter in five, and none below four letters.
  * MiniSearch reads a fraction as a share of the word's length, rounded: 4 to 7 letters, one letter off;
  * 8 to 12, two. Without the guard, a three-letter word would round up to one letter off too, and a slip
- * that short matches too much: "dap" would bring "Dip 1 L", "kuk" any "kuku" or "kiku". Two letters
- * round down to none by themselves. */
+ * that short matches too much: "dap" would bring "Dip 1 L". Two letters round down to none by
+ * themselves. */
 function closeEnough(word: string): number | false {
   return word.length >= 4 ? 0.2 : false;
 }
@@ -164,7 +164,8 @@ export function searchIndex(catalog: Catalog, side: string): ProductSearch {
 
 /** The products a typed text finds, in two passes, as the server's search (CAT-3): every typed word as
  * the start of a word the product holds; only when that finds nothing, a word a letter or two off too,
- * marked close. One pass with both would bring "kuku" feed among the "kupe" medicines. */
+ * marked close. One pass with both would bring Pamba (cotton wool) beside the Pumba asked for, as the
+ * two are a letter apart. */
 export function findProducts(
   search: ProductSearch,
   typed: string,
