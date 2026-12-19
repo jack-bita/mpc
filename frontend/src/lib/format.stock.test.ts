@@ -1,7 +1,9 @@
 // format.stock.test.ts — stock reads as people count it, in each book's order: Swahili puts the word
 // first, "mifuko 26 + kilo 35.5"; English the number, "26 mifuko + 35.5 kilo" (02 §15, item 1, Jack,
-// 6 Nov 2026). The unit words are the shop's own, from its catalog, so they stay the same in both. Each
-// has a word for one and a word for many, picked by the count: "mfuko 1", "mifuko 26" (CAT-2, STK-2).
+// 6 Nov 2026). The vipimo's words are the shop's own, from its catalog, so they stay the same in both.
+// Here the base unit's words are handed in by hand too ("kilo"); a screen takes them from the open book
+// with baseWords (src/offline/stock.ts), so English shows "35.5 kg". Each word has a form for one and
+// one for many, picked by the count: "mfuko 1", "mifuko 26" (CAT-2, STK-2).
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it } from "vitest";
 
