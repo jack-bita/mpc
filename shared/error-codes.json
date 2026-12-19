@@ -470,10 +470,11 @@
       ]
     },
     {
-      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount; its base unit changed once a selling unit or a buying price counts in it (CAT-2); a new product with no kipimo (CAT-4, add_product_with_units). Sent by CAT-4's form. And the app's own, said beside the box before anything is sent: a reorder level that isn't a number (CAT-11).",
+      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount; its base unit changed once a selling unit or a buying price counts in it (CAT-2); a new product with no kipimo (CAT-4, add_product_with_units); its batches switched on or off once its stock has moved (STK-1). Sent by CAT-4's form. And the app's own, said beside the box before anything is sent: a reorder level that isn't a number (CAT-11).",
       "codes": [
         "product.archived",
         "product.base_unit_fixed",
+        "product.batches_fixed",
         "product.last_side",
         "product.name_blank",
         "product.name_taken",

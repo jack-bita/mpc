@@ -28,6 +28,7 @@ those to come, only to whoever holds cost.view, with whether they may set one.
 price_history(product) and cost_history(product, by): Historia ya bei's two lists (CAT-5), every price of its vipimo
 and every buying price, the second behind cost.view.
 base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
+batches_fixed(product): whether it keeps tracking batches or not, once its stock has moved (STK-1).
 """
 
 import datetime as dt
@@ -492,6 +493,16 @@ def base_unit_fixed(product: Product) -> bool:
         SellingUnit.objects.filter(product_id=product.pk).exists()
         or ProductCost.objects.filter(product_id=product.pk).exists()
     )
+
+
+def batches_fixed(product: Product) -> bool:
+    """Whether `product`'s `tracks_batches` is kept: once a line of its stock is in the book (STK-1, S3). Switched on,
+    its old lines with no lot would break S3; switched off, its lots' totals would stay with nobody to sell them. Read
+    by change_product under the product's lock, which every posting of its stock takes too (post_movements), so no
+    first line comes between. Through the product's own link back to its lines (`stock_movements`), as the stock book
+    is a layer above and this app may not import it (03 §5.1); read through its table's guarded manager, inside the
+    product's shop."""
+    return product.stock_movements.exists()
 
 
 def product_in_full(

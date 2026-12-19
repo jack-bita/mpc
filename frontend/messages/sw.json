@@ -2046,6 +2046,7 @@
       "not_archived": "Bidhaa hii bado inauzwa.",
       "last_side": "Bidhaa lazima iuzwe angalau upande mmoja. Ikiwa haitauzwa tena, tumia Acha kuuza.",
       "base_unit_fixed": "Kipimo cha msingi hakiwezi kubadilishwa: bidhaa hii tayari ina vipimo vya kuuza au bei ya kununulia.",
+      "batches_fixed": "Bechi haziwezi kuwashwa wala kuzimwa: mzigo wa bidhaa hii tayari umeingia au kutoka.",
       "unit_required": "Ongeza angalau kipimo kimoja cha kuuza bidhaa hii."
     },
     "product_side": {
