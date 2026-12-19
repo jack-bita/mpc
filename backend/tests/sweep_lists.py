@@ -144,4 +144,8 @@ NO_EDIT_HISTORY = {
     # The demo's files, kept in the database (apps/core/storage.py): a file is written whole and never edited, and a
     # history row would copy a photo's bytes into a table kept for good, which the retention rule forbids (CTRL-3).
     "core.StoredFile": "a file written whole, never edited, whose bytes must never be copied into a history",
+    # A stock total (apps/inventory/models.py): only the system moves it, with each line of the stock book, in the same
+    # transaction, and the book is its history, line by line, with who and why. A history row at every sale would double
+    # the shop's busiest writes and tell nothing the book doesn't (STK-1's card, approved by Jack).
+    "inventory.StockBalance": "only the posting moves it, with each line of the stock book, which is its history",
 }

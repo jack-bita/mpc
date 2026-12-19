@@ -80,6 +80,9 @@ LINK_TYPES: dict[str, str] = {
     # A selling unit's dated price, such as next week's bag at 67,000: the change log's lines the laptops pull, which
     # switch on its day, offline too (CAT-2, CAT-6). A ledger, so it has no edit history to name it.
     "price": "catalog.Price",
+    # One lot of a drug, such as a tick dip's lot LT-2026-07: the history of its edits, such as a mistyped expiry fixed
+    # (STK-1).
+    "batch": "inventory.Batch",
 }
 
 

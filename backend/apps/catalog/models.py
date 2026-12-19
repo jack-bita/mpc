@@ -114,12 +114,14 @@ class Product(Editable):
     other_names = ArrayField(models.CharField(max_length=100, blank=True), default=list, blank=True)
     # What its stock is counted in (S2): a bag of 50 kg is sold, 50 kg leave the stock. PROTECT: a unit a product
     # counts in never vanishes (rule 7). db_index=False: no list is read by unit, and a unit is never deleted, so
-    # PROTECT never has to search this column. It changes freely until the stock moves; STK-1 freezes it.
+    # PROTECT never has to search this column. Kept once a selling unit, a buying price or a stock line counts in it
+    # (product.base_unit_fixed, CAT-2's and STK-1's reviews).
     base_unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+", db_index=False)
     # The codes printed on its packets. Kept now, read when scanning comes (Later); until then nothing checks that two
     # products don't share one. Tidied as the other names are.
     barcodes = ArrayField(models.CharField(max_length=40, blank=True), default=list, blank=True)
-    # Drugs with a lot number and an expiry date: every movement of its stock names a batch (S3, STK-1).
+    # Drugs with a lot number and an expiry date: every movement of its stock names a batch (S3, STK-1). Kept once its
+    # stock has moved (product.batches_fixed, change_product).
     tracks_batches = models.BooleanField(default=False)
     # Sold only on a vet's or a doctor's paper (02 §6): the counter asks for it (SALE-3).
     prescription_only = models.BooleanField(default=False)

@@ -470,10 +470,11 @@
       ]
     },
     {
-      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount; its base unit changed once a selling unit or a buying price counts in it (CAT-2); a new product with no kipimo (CAT-4, add_product_with_units). Sent by CAT-4's form. And the app's own, said beside the box before anything is sent: a reorder level that isn't a number (CAT-11).",
+      "note": "Products and the sides they sit on (CAT-1, apps/catalog/services.py): a product's name, typed blank or taken; no side to start on; a reason to archive it or bring it back; one archived already, or not archived; one taken off its last side; a side it is on already; a side's reorder level and amount; its base unit changed once a selling unit or a buying price counts in it (CAT-2); a new product with no kipimo (CAT-4, add_product_with_units); its batches switched on or off once its stock has moved (STK-1). Sent by CAT-4's form. And the app's own, said beside the box before anything is sent: a reorder level that isn't a number (CAT-11).",
       "codes": [
         "product.archived",
         "product.base_unit_fixed",
+        "product.batches_fixed",
         "product.last_side",
         "product.name_blank",
         "product.name_taken",
@@ -647,6 +648,35 @@
         "price.none_sent",
         "price.unit_twice",
         "price.unit_unknown"
+      ]
+    },
+    {
+      "note": "A drug's batches (STK-1, apps/inventory/services.py): a lot left blank, a buying price that isn't whole shillings above 0, a batch for a product that tracks none, and the same lot and expiry twice, which find_or_add_batch gives back instead. No screen sends them yet: STK-3's delivery form moves the ones a person can meet to sentences.",
+      "codes": [
+        "batch.cost_invalid",
+        "batch.lot_blank",
+        "batch.product_without_batches",
+        "batch.taken"
+      ]
+    },
+    {
+      "note": "The stock book and its totals (STK-1, apps/inventory/services.py), which a document posts to: a quantity that isn't a Decimal with at most 3 places, a line of 0, a sign its type doesn't take, a loss or an adjustment with no reason or name (S4), a buying price that isn't whole shillings above 0, a drug's line with no lot or a lot where none belongs or of another product (S3), a reason past 500 letters, a document's code of the wrong shape or length, a type R1 doesn't post; a reversal of a reversal (reverse_movement); and the tables' own rules behind them: a type, a reversal with no line, a line reversed twice, a total twice. No screen sends them yet: STK-6's loss button moves stock.reason_required to sentences, and SALE-2 and STK-3 the ones their forms can meet.",
+      "codes": [
+        "stock.batch_not_tracked",
+        "stock.batch_other_product",
+        "stock.batch_required",
+        "stock.cost_invalid",
+        "stock.quantity_invalid",
+        "stock.quantity_zero",
+        "stock.reason_required",
+        "stock.reason_too_long",
+        "stock.reversal_reversed",
+        "stock.reversal_unlinked",
+        "stock.reversed_already",
+        "stock.source_type_invalid",
+        "stock.type_unknown",
+        "stock.wrong_sign",
+        "stock_balance.taken"
       ]
     }
   ]

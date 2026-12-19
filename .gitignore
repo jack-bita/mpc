@@ -29,6 +29,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .import_linter_cache/
+# Hypothesis's saved examples: the failing ones it found, replayed first on the next run on this laptop.
+.hypothesis/
 .coverage
 .coverage.*
 htmlcov/

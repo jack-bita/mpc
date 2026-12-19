@@ -74,7 +74,7 @@ from apps.catalog.permissions import (
     require_on_every_side_of_the_shop,
     require_on_sides,
 )
-from apps.catalog.selectors import base_unit_fixed
+from apps.catalog.selectors import base_unit_fixed, batches_fixed
 from apps.control.models import Attachment, AttachmentKind, AuditAction
 from apps.control.services import adding_attachment, audit, receive_attachment_file, remove_attachment_file
 from apps.core.acting import acting_as
@@ -496,9 +496,10 @@ def change_product(
     since `version` was read (02 §1). `tags`: every tag it carries from now on; a tag left out is switched off, never
     deleted (rule 7). `by`: who changes it, with product.manage on every side it is sold on (Jack, CAT-1: B), as a tag
     changes how every side's counter finds it; None for the system or the superuser. Refuses an archived product
-    (product.archived), and what add_product's tables refuse. The base unit is kept once a selling unit or a buying
-    price counts in it (product.base_unit_fixed; Jack: A, CAT-2's review); the batches change freely until the stock
-    moves, and STK-1 freezes both then (S2, S3). Returns the product as saved."""
+    (product.archived), and what add_product's tables refuse. The base unit is kept once a selling unit, a buying price
+    or a stock line counts in it (product.base_unit_fixed; Jack: A, CAT-2's review; STK-1's review); the batches change
+    freely until the stock moves, and are kept from then on (product.batches_fixed, STK-1, S3). Returns the product as
+    saved."""
     _check_tags_of(product.shop_id, tags)
     with recording_changes(product.shop_id):
         # editing() checks who acts belongs to the shop (T1), locks the product's row, refuses a stale version, and
@@ -510,16 +511,28 @@ def change_product(
             require_on_every_side(by, fresh, keys=(Permission.PRODUCT_MANAGE,))
             _check_seed_product_fixed_on_demo(fresh, by)
             _check_active(fresh)
-            # Once a kipimo or a buying price counts in it, the base unit stays, or the bag of 50 kg would silently be
-            # 50 L (base_unit_fixed, Jack: A, CAT-2's review): the same answer Badilisha reads to show it as words
-            # (CAT-9). Read under the product's lock, which every action that adds either holds, so none comes between.
-            # The same unit sent again is no change.
+            # Once a kipimo, a buying price or a stock line counts in it, the base unit stays, or the bag of 50 kg would
+            # silently be 50 L (base_unit_fixed, Jack: A, CAT-2's review; S2, STK-1's review): the same answer Badilisha
+            # reads to show it as words (CAT-9). Read under the product's lock, which every action that adds any of the
+            # three holds (a posting too), so none comes between. The same unit sent again is no change.
             if base_unit != fresh.base_unit_id and base_unit_fixed(fresh):
                 raise ValidationError(
                     {
                         "base_unit": ValidationError(
                             "The base unit is kept once a selling unit or a buying price counts in it.",
                             code="product.base_unit_fixed",
+                        )
+                    }
+                )
+            # Once a line of its stock is in the book, whether it tracks batches stays (batches_fixed, STK-1, S3): a
+            # book whose old lines name no lot can't start needing one. Read under the product's lock, which every
+            # posting of its stock takes too, so no first line comes between. The same value sent again is no change.
+            if tracks_batches != fresh.tracks_batches and batches_fixed(fresh):
+                raise ValidationError(
+                    {
+                        "tracks_batches": ValidationError(
+                            "Batches can't be switched on or off once the product's stock has moved.",
+                            code="product.batches_fixed",
                         )
                     }
                 )
