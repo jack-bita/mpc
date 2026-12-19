@@ -266,16 +266,24 @@ export async function findByBarcode(
     db.product.where("barcodes").equals(code).toArray(),
     db.selling_unit.where("barcode").equals(code).toArray(),
   ]);
-  const hits: BarcodeHit[] = owners.map((item) => ({
-    product: item,
-    sellingUnit: null,
-  }));
-  for (const unit of units) {
-    // An archived product's vipimo stay on the laptop (CAT-6); its product row doesn't, so it is left
-    // out here as the word search leaves it out.
-    const item = await db.product.get(unit.product);
-    if (item !== undefined) hits.push({ product: item, sellingUnit: unit });
-  }
+  // Each kipimo's product, read in one go. An archived product's vipimo stay on the laptop (CAT-6); its
+  // product row doesn't, so it is left out here as the word search leaves it out.
+  const parents = await db.product.bulkGet(units.map((unit) => unit.product));
+  const bySize: BarcodeHit[] = [];
+  units.forEach((unit, at) => {
+    const item = parents[at];
+    if (item !== undefined) bySize.push({ product: item, sellingUnit: unit });
+  });
+  // A product whose own code is also one of its vipimo's (the box and its only size printed alike) is
+  // one product, not two: the kipimo's hit says more, the size, so it stays and the product's own goes.
+  // Otherwise the screen would ask the seller to pick between a product and itself.
+  const sized = new Set(bySize.map((hit) => hit.product.id));
+  const hits: BarcodeHit[] = [
+    ...bySize,
+    ...owners
+      .filter((item) => !sized.has(item.id))
+      .map((item) => ({ product: item, sellingUnit: null })),
+  ];
   return hits.sort(
     (a, b) =>
       a.product.name.localeCompare(b.product.name) ||

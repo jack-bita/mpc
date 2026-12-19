@@ -77,6 +77,15 @@ describe("a barcode", () => {
     expect(await findByBarcode(db(), BAG)).toEqual([]);
   });
 
+  it("a product and its own kipimo share finds the product once, with that kipimo", async () => {
+    // Pumba's own code is printed on its bag too: one product, so one hit, the bag's, which names the size.
+    await theLaptopHolds();
+    await db().product.put({ ...PUMBA, barcodes: [BAG] });
+    expect(await findByBarcode(db(), BAG)).toEqual([
+      { product: { ...PUMBA, barcodes: [BAG] }, sellingUnit: PUMBA_BAG },
+    ]);
+  });
+
   it("two products share finds both, so the seller picks", async () => {
     // Nothing on the server stops two products from sharing a code (CAT-1): both come, in name order.
     await theLaptopHolds();
