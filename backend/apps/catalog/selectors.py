@@ -27,7 +27,8 @@ whether they may change it, the sides they may put it on, and whether they may a
 those to come, only to whoever holds cost.view, with whether they may set one.
 price_history(product) and cost_history(product, by): Historia ya bei's two lists (CAT-5), every price of its vipimo
 and every buying price, the second behind cost.view.
-base_unit_fixed(product): whether its base unit is kept, the one answer the page and change_product both read.
+base_unit_fixed(product): whether its base unit is kept (a kipimo, a buying price or a stock line counts in it), the
+one answer the page and change_product both read.
 batches_fixed(product): whether it keeps tracking batches or not, once its stock has moved (STK-1).
 """
 
@@ -486,12 +487,15 @@ def cost_history(product: Product, *, by: StaffMember | None) -> QuerySet[Produc
 
 def base_unit_fixed(product: Product) -> bool:
     """Whether `product`'s base unit is kept: once a selling unit, an archived one too, whose old prices still say
-    "per bag of 50 kg", or a buying price counts in it (Jack: A, CAT-2's review). Pumba counted in kg has "Mfuko 50 kg",
-    50 of them: switched to litres, the bag would silently be 50 L. Read by change_product under the product's lock,
-    which every action that adds either holds, and by its page for Badilisha (CAT-9)."""
+    "per bag of 50 kg", or a buying price counts in it (Jack: A, CAT-2's review), or a line of its stock is in the book
+    (S2, STK-1's review). Pumba counted in kg has "Mfuko 50 kg", 50 of them: switched to litres, the bag would silently
+    be 50 L, and 500 kg in the book 500 L. A product the system adds with no selling unit (the demo seed, a command) can
+    still have stock, so the book counts too. Read by change_product under the product's lock, which every action that
+    adds any of the three holds, and by its page for Badilisha (CAT-9)."""
     return (
         SellingUnit.objects.filter(product_id=product.pk).exists()
         or ProductCost.objects.filter(product_id=product.pk).exists()
+        or batches_fixed(product)
     )
 
 
