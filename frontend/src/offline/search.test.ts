@@ -66,6 +66,38 @@ describe("the counter's search finds a product", () => {
     );
   });
 
+  it("by a size written together or apart: '25kg' and '25 kg' meet", () => {
+    // Sellers and Meneja write sizes both ways all day: each way must find the other.
+    const apart = product(398, "Pumba 25 kg");
+    const together = product(399, "Mahindi 25KG");
+    const sizes = searchIndex(
+      {
+        ...shopCatalog(),
+        product: [...shopCatalog().product, apart, together],
+      },
+      DAWA.id,
+    );
+    expect(names(findProducts(sizes, "pumba 25kg"))).toEqual([apart.name]);
+    expect(names(findProducts(sizes, "mahindi 25 kg"))).toEqual([
+      together.name,
+    ]);
+    expect(names(findProducts(sizes, "25kg")).sort()).toEqual(
+      [together.name, apart.name].sort(),
+    );
+  });
+
+  it("by a shelf label, kept whole: 'b7' is that shelf, not every 'b' and '7'", () => {
+    // A letter then a number is never cut, so "b7" doesn't also bring a "Bata 750 ml".
+    const bata = product(400, "Chakula cha bata 750 g");
+    const withBata = {
+      ...shopCatalog(),
+      product: [...shopCatalog().product, bata],
+    };
+    expect(names(findProducts(searchIndex(withBata, DAWA.id), "b7"))).toEqual([
+      TIKIMALIZA.name,
+    ]);
+  });
+
   it("with or without the apostrophe of ng'ombe, curly or plain", () => {
     // Pumba's lebo is "Chakula cha ng'ombe": a seller types ngombe, ng'ombe, or ng’ombe on a phone.
     for (const typed of ["ngombe", "ng'ombe", "ng’ombe"])

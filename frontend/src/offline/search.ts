@@ -90,10 +90,18 @@ const BETWEEN_WORDS = /[\n\r\p{Z}\p{P}]+/u;
 // "ngombe" a seller types without it; the curly ones too, as a phone types them. This is the splitter's
 // rule, not fold's: fold keeps the apostrophe, as the server's core_fold does (fold.json).
 const APOSTROPHES = /['’‘]/g;
+// A size is a number and its unit, written together or apart: "25kg" and "25 kg", "1L" and "1 L".
+// Where a number is followed by a letter, the two are cut apart, so both ways give "25" and "kg" and
+// meet. Only a number then a letter: a shelf label is a letter then a number ("B7", "A12"), and cut, its
+// "b" and "7" would find every word that starts with either, "Bata 750 ml" with them.
+const NUMBER_THEN_LETTER = /(\p{N})(?=\p{L})/gu;
 
 /** A text cut into words, for the index and for what is typed alike. */
 function words(text: string): string[] {
-  return text.replace(APOSTROPHES, "").split(BETWEEN_WORDS);
+  return text
+    .replace(APOSTROPHES, "")
+    .replace(NUMBER_THEN_LETTER, "$1 ")
+    .split(BETWEEN_WORDS);
 }
 
 /** One word in its plain form, or null for an empty one, which MiniSearch then leaves out. */
