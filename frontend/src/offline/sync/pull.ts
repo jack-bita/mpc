@@ -37,6 +37,8 @@ const LISTS = [
   "product_tag",
   "selling_unit",
   "price",
+  "batch",
+  "stock_balance",
 ] as const;
 
 /**
@@ -138,6 +140,8 @@ async function applyPage(
       db.product_tag,
       db.selling_unit,
       db.price,
+      db.batch,
+      db.stock_balance,
       db.meta,
       db.pending_effects,
       db.pin_checks,
@@ -198,6 +202,10 @@ function applyChange(db: ShopDatabase, change: Change): Promise<unknown> {
       return applyTo(db.selling_unit, change);
     case "price":
       return applyPrice(db, change);
+    case "batch":
+      return applyTo(db.batch, change);
+    case "stock_balance":
+      return applyTo(db.stock_balance, change);
   }
 }
 

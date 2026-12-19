@@ -57,6 +57,7 @@ import { codeMessage, useCodeWords } from "@/i18n/codes";
 import { Decimal } from "@/lib/decimal";
 import { formatQuantity } from "@/lib/format";
 import { newId } from "@/lib/ids";
+import type { UnitCode } from "@/lib/units";
 import { useOnline } from "@/offline/network";
 
 import type { NewsLine } from "./news-line";
@@ -68,7 +69,7 @@ import {
   type UnitDraft,
   UnitFields,
 } from "./product-form";
-import { keepProduct, type Product, PRODUCTS, type UnitCode } from "./products";
+import { keepProduct, type Product, PRODUCTS } from "./products";
 
 type AddedUnit = components["schemas"]["AddedUnitRequest"];
 type ChangedUnit = components["schemas"]["ChangedUnitRequest"];

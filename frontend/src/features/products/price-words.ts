@@ -13,7 +13,7 @@ import type { useTranslations } from "use-intl";
 import { Decimal } from "@/lib/decimal";
 import { formatAmount, formatMoney } from "@/lib/format";
 
-import type { UnitCode } from "./products";
+import type { UnitCode } from "@/lib/units";
 
 type ProductWords = ReturnType<typeof useTranslations<"products">>;
 

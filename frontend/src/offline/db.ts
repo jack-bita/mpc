@@ -6,7 +6,7 @@
 // and its outbox row (SYNC-8), the offline PIN check keeps its values here (SYNC-10), the laptop its
 // offline periods until a push takes them (SYNC-14), and its photos until each goes up after its record
 // (CTRL-6); and the workers' photos come down to it, for their tiles (PPL-14); and the shop's product list,
-// which the counter sells from (CAT-6).
+// which the counter sells from (CAT-6), and its stock, the drugs' batches and every total (STK-2).
 //
 // One database per shop, named after the shop's id, so the practice shop or the demo never mixes with
 // the live shop on one laptop. Which shop this device belongs to lives outside, in mpc.device
@@ -307,6 +307,24 @@ export const VERSIONS: readonly Version[] = [
       await tx.table("meta").put({ key: REFILL_NEEDED, value: 5 });
     },
   },
+  {
+    // STK-2: the shop's stock, in two drawers named by their lists' codes: the drugs' batches and the stock
+    // totals. New lists, as CAT-6's were, so the same upgrade: a note to fill again at the next sync, which
+    // brings both whole, the cursor and the unsent work kept, so the PIN tiles stay meanwhile (SYNC-13,
+    // CAT-6's review).
+    //
+    // Searched by: a batch by product, for a sale's lots (SALE-8); a total by product and side together, as
+    // the counter asks "how much pumba is on this side's shelf?" (stock.ts); and a total by its lot, as a sale
+    // that picks the soonest expiry asks how much of that lot is left (SALE-8).
+    version: 6,
+    stores: {
+      batch: "id, product",
+      stock_balance: "id, [product+side], batch",
+    },
+    upgrade: async (tx: Transaction) => {
+      await tx.table("meta").put({ key: REFILL_NEEDED, value: 6 });
+    },
+  },
 ];
 
 /** Every drawer, typed: TypeScript knows the staff drawer holds staff rows, keyed by id. */
@@ -323,6 +341,8 @@ export type ShopDatabase = Dexie & {
   product_tag: EntityTable<Schemas["ProductTagRecord"], "id">;
   selling_unit: EntityTable<Schemas["SellingUnitRecord"], "id">;
   price: EntityTable<Schemas["PriceRecord"], "id">;
+  batch: EntityTable<Schemas["BatchRecord"], "id">;
+  stock_balance: EntityTable<Schemas["StockBalanceRecord"], "id">;
   pin_checks: EntityTable<PinCheckRow, "staff_id">;
   documents: EntityTable<DocumentRow, "id">;
   outbox: EntityTable<OutboxRow, "id">;

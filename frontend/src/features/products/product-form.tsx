@@ -55,6 +55,7 @@ import { codeMessage, useCodeWords } from "@/i18n/codes";
 import { newId } from "@/lib/ids";
 import { typedAmount } from "@/lib/typed-amount";
 import { typedSize } from "@/lib/typed-size";
+import { UNIT_CODES, type UnitCode } from "@/lib/units";
 import { useOnline } from "@/offline/network";
 
 import {
@@ -64,8 +65,6 @@ import {
   TAG_GROUPS,
   type TagGroup,
   TAGS_PAGE,
-  UNIT_CODES,
-  type UnitCode,
 } from "./products";
 
 type NewProduct = components["schemas"]["NewProductRequest"];

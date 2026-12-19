@@ -18,12 +18,14 @@ import {
   ASHA,
   CHAKULA,
   DAWA_SIDE,
+  DIP_LOT,
   IDLE_15,
   IDLE_RULE,
   KILO_1400,
   PUMBA,
   PUMBA_KILO,
   PUMBA_ON_DAWA,
+  PUMBA_STOCK,
   PUMBA_TAGGED,
 } from "@/test/shop-lists";
 
@@ -270,6 +272,39 @@ describe("a pull", () => {
     expect(await db.product_tag.toArray()).toEqual([PUMBA_TAGGED]);
     expect(await db.selling_unit.toArray()).toEqual([PUMBA_KILO]);
     expect(await db.price.toArray()).toEqual([KILO_1400]);
+  });
+
+  it("brings the stock's changes: a total moves, and a new lot comes", async () => {
+    // STK-2. The laptop holds Pumba's 1,335.5 kg on Dawa; a sale of 3 bags takes 150 kg on another laptop, and a
+    // delivery brings a new lot of the dip. The page carries the total as it is now, and the lot.
+    await db.stock_balance.put(PUMBA_STOCK);
+    const afterTheSale = { ...PUMBA_STOCK, quantity: "1185.500" };
+    serverGives(
+      page(
+        [
+          {
+            seq: 121,
+            entity: "stock_balance",
+            id: PUMBA_STOCK.id,
+            op: "upsert",
+            data: afterTheSale,
+          },
+          {
+            seq: 122,
+            entity: "batch",
+            id: DIP_LOT.id,
+            op: "upsert",
+            data: DIP_LOT,
+          },
+        ],
+        122,
+      ),
+    );
+
+    await pull(db);
+
+    expect(await db.stock_balance.toArray()).toEqual([afterTheSale]);
+    expect(await db.batch.toArray()).toEqual([DIP_LOT]);
   });
 
   it("keeps a price's same-day fix, given last, and the kipimo's other days beside it", async () => {

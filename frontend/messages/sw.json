@@ -1624,7 +1624,13 @@
     }
   },
   "stock": {
-    "part": "{unit} {count}"
+    "part": "{unit} {count}",
+    "base": {
+      "kg": { "one": "kilo", "many": "kilo" },
+      "L": { "one": "lita", "many": "lita" },
+      "pcs": { "one": "kipande", "many": "vipande" },
+      "m": { "one": "mita", "many": "mita" }
+    }
   },
   "slip": {
     "saleNumber": "Namba ya mauzo: {number}",

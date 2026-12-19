@@ -59,11 +59,6 @@ type ProductsPage = components["schemas"]["PaginatedProductLineList"] & {
   asked: string;
 };
 
-/** The four units a product is counted in (02 §6), by their codes: their words come from the books (ADR-0040). Shared by
- * the product's page and Bidhaa mpya, and by CAT-9's change of a product. */
-export const UNIT_CODES = ["kg", "L", "pcs", "m"] as const;
-export type UnitCode = (typeof UNIT_CODES)[number];
-
 /** Bidhaa, the list. */
 export const PRODUCTS_PAGE = "/products/";
 

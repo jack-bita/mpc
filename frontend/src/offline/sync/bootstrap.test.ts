@@ -100,6 +100,9 @@ describe("the bootstrap", () => {
     expect(await db.product_tag.toArray()).toEqual(BOOTSTRAP.product_tag);
     expect(await db.selling_unit.toArray()).toEqual(BOOTSTRAP.selling_unit);
     expect(await db.price.toArray()).toEqual(BOOTSTRAP.price);
+    // The stock (STK-2): a lot, and Pumba's total on Dawa's shelf.
+    expect(await db.batch.toArray()).toEqual(BOOTSTRAP.batch);
+    expect(await db.stock_balance.toArray()).toEqual(BOOTSTRAP.stock_balance);
     expect(await readCursor(db)).toBe(120);
     // Filled now: the next sync pulls instead.
     expect(await needsBootstrap(db)).toBe(false);

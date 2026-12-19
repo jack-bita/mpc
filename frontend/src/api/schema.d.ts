@@ -1972,6 +1972,27 @@ export interface components {
          * @enum {string}
          */
         BaseUnitEnum: "kg" | "L" | "pcs" | "m";
+        BatchChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "batch";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["BatchRecord"] | null;
+        };
+        BatchRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly product: string;
+            readonly lot_number: string;
+            /** Format: date */
+            readonly expiry_date: string | null;
+        };
         /** @enum {unknown} */
         BlankEnum: "";
         BootstrapAnswer: {
@@ -1996,6 +2017,8 @@ export interface components {
             product_tag: components["schemas"]["ProductTagRecord"][];
             selling_unit: components["schemas"]["SellingUnitRecord"][];
             price: components["schemas"]["PriceRecord"][];
+            batch: components["schemas"]["BatchRecord"][];
+            stock_balance: components["schemas"]["StockBalanceRecord"][];
             setting_keys: components["schemas"]["SettingKeyRecord"][];
         };
         Buying: {
@@ -2021,7 +2044,7 @@ export interface components {
              */
             loaded_by: string;
         };
-        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"] | components["schemas"]["TagChange"] | components["schemas"]["ProductChange"] | components["schemas"]["ProductSideChange"] | components["schemas"]["ProductTagChange"] | components["schemas"]["SellingUnitChange"] | components["schemas"]["PriceChange"];
+        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"] | components["schemas"]["TagChange"] | components["schemas"]["ProductChange"] | components["schemas"]["ProductSideChange"] | components["schemas"]["ProductTagChange"] | components["schemas"]["SellingUnitChange"] | components["schemas"]["PriceChange"] | components["schemas"]["BatchChange"] | components["schemas"]["StockBalanceChange"];
         /**
          * @description * `upsert` - Added or changed
          *     * `archive` - Archived
@@ -4149,6 +4172,35 @@ export interface components {
          * @enum {string}
          */
         StaffStatusEnum: "active" | "suspended" | "left";
+        StockBalanceChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "stock_balance";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["StockBalanceRecord"] | null;
+        };
+        StockBalanceRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /**
+             * Format: uuid
+             * @description The side whose shelf this is: the stock location's side.
+             */
+            readonly side: string;
+            /** Format: uuid */
+            readonly location: string;
+            /** Format: uuid */
+            readonly product: string;
+            /** Format: uuid */
+            readonly batch: string | null;
+            /** Format: decimal */
+            readonly quantity: string;
+        };
         StoppedLine: {
             /** Format: uuid */
             id: string;

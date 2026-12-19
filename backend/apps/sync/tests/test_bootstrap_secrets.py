@@ -10,7 +10,8 @@ byte of it. So these never travel:
     the device's key, or its hash  the key is the laptop's login; its hash finds the device (AUTH-1, AUTH-2)
     a phone, an email              a person's own, not the next person's at the laptop (UI-4)
     a buying price                 not every seller may see it (02 §7): a product's (ProductCost) is on no list, and
-                                   Pumba's, set beside its price, is looked for in both answers (CAT-6)
+                                   Pumba's, set beside its price, is looked for in both answers (CAT-6); a drug lot's
+                                   own (Batch.unit_cost) is not on its record, and the dip's is looked for too (STK-2)
     a pay rate, a payslip          a worker's pay never sits on a shared device (03 §6.1, WAGE-1): no table sends one,
                                    so the names catch it
     the meal money, a meal share   part of a worker's pay (WAGE-7): no table sends one, so the names catch it
@@ -45,6 +46,7 @@ from apps.catalog.models import Product
 from apps.catalog.services import set_cost
 from apps.core.permissions import RoleTemplate
 from apps.core.tenancy import shop_context
+from apps.inventory.models import Batch
 from apps.people.models import Device, StaffMember, User
 from apps.people.services import add_staff, confirm_pairing, set_pin, start_pairing
 from apps.shops.models import Shop, Side
@@ -52,7 +54,7 @@ from apps.shops.selectors import shop_today
 from apps.shops.services import add_side
 from apps.sync.api.serializers import CHANGE_RECORDS, PullAnswer
 from apps.sync.registry import REGISTRY
-from apps.sync.tests.products import sold_product
+from apps.sync.tests.products import drug_in_stock, sold_product
 from tests.change_log import last_line
 
 pytestmark = pytest.mark.django_db
@@ -177,6 +179,8 @@ def hire_asha(shop: Shop, give_role: GiveRole) -> StaffMember:
 
 # Pumba's buying price, as the API writes money: "1180.00", never "1180" alone, which a random id's hex can hold.
 BUYING_PRICE = "1180.00"
+# What a lot of the tick dip cost the shop a litre, as the batch keeps it (STK-1), with its point, as BUYING_PRICE.
+LOT_COST = "9137.00"
 
 
 def pumba_with_a_buying_price(shop: Shop, side: Side) -> Product:
@@ -187,11 +191,17 @@ def pumba_with_a_buying_price(shop: Shop, side: Side) -> Product:
     return pumba
 
 
+def a_lot_with_a_buying_cost(shop: Shop, side: Side) -> Batch:
+    # Dawa ya kuogesha's lot LT-1, 12 L on the side's shelf, bought at 9,137 a litre (STK-2).
+    return drug_in_stock(shop, side, "Dawa ya kuogesha", cost=int(Decimal(LOT_COST)))
+
+
 def assert_holds_no_secret(sent: str, asha: StaffMember, device: Device, key: str) -> None:
-    # An answer, as sent, holds none of Asha's secrets, nor the laptop's, nor Pumba's buying price, and no name in it
-    # looks secret.
+    # An answer, as sent, holds none of Asha's secrets, nor the laptop's, nor Pumba's buying price, nor the dip lot's,
+    # and no name in it looks secret.
     secrets = {
         "the buying price": BUYING_PRICE,
+        "the lot's buying cost": LOT_COST,
         "the PIN's hash": asha.pin_hash,
         "the password's hash": asha.user.password,
         "the phone": "+255712345678",
@@ -217,12 +227,16 @@ def test_bootstrap_never_sends_costs_or_pins(shop_a: Shop, paired: tuple[Device,
     asha = hire_asha(shop_a, give_role)
     device, key = paired
     pumba = pumba_with_a_buying_price(shop_a, device.home_side)
+    lot = a_lot_with_a_buying_cost(shop_a, device.home_side)
     response = a_browser(key).get(BOOTSTRAP)
     assert response.status_code == 200
     # Her row is there, and Pumba with its price: the check looks at a copy that holds them, not an empty one.
     assert str(asha.pk) in [person["id"] for person in response.json()["staff"]]
-    assert [product["id"] for product in response.json()["product"]] == [str(pumba.pk)]
+    assert str(pumba.pk) in [product["id"] for product in response.json()["product"]]
     assert [price["retail"] for price in response.json()["price"]] == ["1400.00"]
+    # And the dip's lot, with its stock: the check looks at a lot that has a buying cost (STK-2).
+    assert [batch["id"] for batch in response.json()["batch"]] == [str(lot.pk)]
+    assert response.json()["stock_balance"]
     assert_holds_no_secret(response.content.decode(), asha, device, key)
 
 
@@ -234,6 +248,7 @@ def test_pull_never_sends_costs_or_pins(shop_a: Shop, paired: tuple[Device, str]
     start = last_line(shop_a)
     asha = hire_asha(shop_a, give_role)
     pumba = pumba_with_a_buying_price(shop_a, device.home_side)
+    lot = a_lot_with_a_buying_cost(shop_a, device.home_side)
     response = a_browser(key).get(PULL, {"cursor": start})
     assert response.status_code == 200
     page = response.json()
@@ -241,6 +256,9 @@ def test_pull_never_sends_costs_or_pins(shop_a: Shop, paired: tuple[Device, str]
     assert rows and all(rows)  # her row, sent, not an archive with none
     assert {change["entity"] for change in page["changes"] if change["id"] == str(pumba.pk)} == {"product"}
     assert "1400.00" in [change["data"]["retail"] for change in page["changes"] if change["entity"] == "price"]
+    # The dip's lot and its total are on the page too (STK-2).
+    assert {change["entity"] for change in page["changes"] if change["id"] == str(lot.pk)} == {"batch"}
+    assert "stock_balance" in {change["entity"] for change in page["changes"]}
     assert_holds_no_secret(response.content.decode(), asha, device, key)
     # The page, and each change on it, holds the fields its schema names, and no other: the page is built by hand
     # (apps/sync/pull.py), so a field added there alone would pass every check of the schema's fields below

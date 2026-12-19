@@ -83,6 +83,10 @@ LINK_TYPES: dict[str, str] = {
     # One lot of a drug, such as a tick dip's lot LT-2026-07: the history of its edits, such as a mistyped expiry fixed
     # (STK-1).
     "batch": "inventory.Batch",
+    # A product's stock total on one shelf, such as pumba's 1,335.5 kg at Vyakula: the change log's lines the laptops
+    # pull, so the counter knows what is on the shelf offline (STK-2). It keeps no edit history: the stock book is its
+    # history (STK-1).
+    "stock_balance": "inventory.StockBalance",
 }
 
 
