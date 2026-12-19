@@ -130,6 +130,8 @@ STOCK_OUT = (MovementType.SALE, MovementType.LOSS)
 EITHER_WAY = (MovementType.COUNT_ADJUSTMENT, MovementType.REVERSAL)
 # S4: the types a person decides, not a document's goods: each says why, and who.
 NEEDS_A_REASON = (MovementType.LOSS, MovementType.COUNT_ADJUSTMENT, MovementType.REVERSAL)
+# How long a reason may be: an audit line's length, a few sentences on a phone (post_movements checks it first).
+REASON_MAX_LENGTH = 500
 
 
 class StockMovement(AppendOnly):
@@ -165,7 +167,7 @@ class StockMovement(AppendOnly):
     source_id = models.UUIDField()
     # Why, for a loss, an adjustment and a reversal (S4): "mfuko ulipasuka". Empty for the others, whose document says
     # why. As long as an audit line's reason.
-    reason = models.CharField(max_length=500, blank=True)
+    reason = models.CharField(max_length=REASON_MAX_LENGTH, blank=True)
     # The line a reversal fixes; empty for every other type. PROTECT: nothing is deleted. related_name="+": a line's
     # reversal is found by the unique rule below, never through the line.
     reverses = models.ForeignKey(

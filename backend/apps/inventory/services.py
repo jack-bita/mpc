@@ -23,12 +23,13 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from apps.catalog.models import QUANTITY_TOP, Product, whole_above_zero
+from apps.catalog.models import MONEY_TOP, QUANTITY_TOP, Product, whole_above_zero
 from apps.core.tenancy import ShopMismatch, current_shop
-from apps.core.type_codes import TYPE_CODE_SHAPE
+from apps.core.type_codes import TYPE_CODE_MAX_LENGTH, TYPE_CODE_SHAPE
 from apps.inventory.models import (
     EITHER_WAY,
     NEEDS_A_REASON,
+    REASON_MAX_LENGTH,
     STOCK_IN,
     Batch,
     MovementType,
@@ -151,11 +152,16 @@ def post_movements(
     doesn't take (stock.wrong_sign), a loss or an adjustment with no reason or no name (stock.reason_required), a
     buying price that isn't whole shillings above 0 (stock.cost_invalid), a drug's line with no lot
     (stock.batch_required), a lot on a product with none (stock.batch_not_tracked) or of another product
-    (stock.batch_other_product). A row of another shop is a server error (T1). Never refuses for going below 0 (D10).
-    Returns the lines as saved, in the order given."""
+    (stock.batch_other_product); and what the columns can't keep: a type R1 doesn't post (stock.type_unknown), a reason
+    past 500 letters (stock.reason_too_long), a document code past 40 (stock.source_type_invalid). A row of another
+    shop is a server error (T1). Never refuses for going below 0 (D10). No lines: nothing is written, as a document
+    with no stock in it may call all the same. Returns the lines as saved, in the order given."""
     # A reversal names the line it fixes, which a document's lines don't: it has its own service.
     if type == MovementType.REVERSAL:
         raise ValueError("Post a reversal with reverse_movement, which names the line it fixes.")
+    # Only R1's types: R2's (a transfer, production) come with their cards and the table's rule widened with them.
+    if type not in MovementType.values:
+        raise ValidationError("This is not a kind of stock line the shop posts.", code="stock.type_unknown")
     reason = _checked_reason(type, reason, by)
     _check_source(source_type)
     # T1 first, before any row is locked: a row of another shop is a bug in the calling code.
@@ -267,13 +273,18 @@ def _checked_reason(type: MovementType, reason: str, by: StaffMember | None) -> 
         raise ValidationError(
             "A loss, an adjustment and a reversal need a reason and who records it.", code="stock.reason_required"
         )
+    # As long as the column keeps (StockMovement.reason): a person types it at the loss button (STK-6).
+    if len(reason) > REASON_MAX_LENGTH:
+        raise ValidationError(
+            f"A stock line's reason is {REASON_MAX_LENGTH} letters at most.", code="stock.reason_too_long"
+        )
     return reason
 
 
 def _check_source(source_type: str) -> None:
     # The document's code, in the shape the table keeps (apps/core/type_codes.py). Its own card adds its code to
     # LINK_TYPES; until then a test-only one stands in.
-    if not re.fullmatch(TYPE_CODE_SHAPE, source_type):
+    if len(source_type) > TYPE_CODE_MAX_LENGTH or not re.fullmatch(TYPE_CODE_SHAPE, source_type):
         raise ValidationError("A stock line's document code is not a type code.", code="stock.source_type_invalid")
 
 
@@ -329,7 +340,8 @@ def _check_line(type: MovementType, line: StockLine, product: Product) -> None:
     # The sign follows the type: in, out, or either way.
     if type not in EITHER_WAY and (line.quantity > 0) != (type in STOCK_IN):
         raise ValidationError("This kind of stock line goes the other way.", code="stock.wrong_sign")
-    if line.unit_cost is not None and not whole_above_zero(line.unit_cost):
+    # Whole shillings above 0, and below the column's top (as the table's rule).
+    if line.unit_cost is not None and not (whole_above_zero(line.unit_cost) and line.unit_cost < MONEY_TOP):
         raise ValidationError("A stock line's buying price is a whole amount above 0.", code="stock.cost_invalid")
     # S3: a drug's line names its lot; a line of a product with no lots names none; and the lot is the product's own.
     if product.tracks_batches and line.batch is None:

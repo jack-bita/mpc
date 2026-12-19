@@ -245,6 +245,56 @@ def test_reason_required_for_loss_adjustment_reversal(
     assert kept.reason == "mfuko ulipasuka"
 
 
+def test_every_field_checked_before_the_database(pumba: Product, shelf: StockLocation, staff_a: StaffMember) -> None:
+    # Each field the line writes is checked by the service with our own code, never left to the database's error: a
+    # type R1 doesn't post yet (a transfer is R2's), a reason longer than its column (STK-6's loss reason is typed by a
+    # person), a document's code longer than its column, a buying price past the column's top.
+    line = StockLine(shelf, pumba, Decimal("-2"))
+    cases: list[tuple[dict[str, object], str]] = [
+        ({"type": "transfer_out"}, "stock.type_unknown"),
+        ({"type": MovementType.LOSS, "reason": "x" * 501}, "stock.reason_too_long"),
+        ({"type": MovementType.SALE, "source_type": "a" * 41}, "stock.source_type_invalid"),
+        (
+            {"type": MovementType.SALE, "lines": [StockLine(shelf, pumba, Decimal("-2"), unit_cost=Decimal(10**12))]},
+            "stock.cost_invalid",
+        ),
+    ]
+    for given, code in cases:
+        values: dict[str, object] = {
+            "lines": [line],
+            "source_type": DOCUMENT,
+            "source_id": uuid.uuid7(),
+            "occurred_at": timezone.now(),
+            "by": staff_a,
+            "reason": "mfuko ulipasuka",
+        }
+        values.update(given)
+        with shop_context(pumba.shop), pytest.raises(ValidationError) as refused:
+            post_movements(**values)  # type: ignore[arg-type]
+        assert refused.value.code == code, given
+    # 500 letters, the column's own length, are kept.
+    [kept] = _post(MovementType.LOSS, line, by=staff_a, reason="x" * 500)
+    assert len(kept.reason) == 500
+
+
+def test_no_lines_post_nothing(shop_a: Shop) -> None:
+    # A document with no stock in it (a sale of a service only, R2) may call with no lines: nothing is written, and
+    # nothing is locked.
+    with shop_context(shop_a):
+        assert (
+            post_movements(
+                type=MovementType.SALE,
+                lines=[],
+                source_type=DOCUMENT,
+                source_id=uuid.uuid7(),
+                occurred_at=timezone.now(),
+                by=None,
+            )
+            == []
+        )
+        assert not StockMovement.objects.exists()
+
+
 def test_cost_whole_above_zero(pumba: Product, shelf: StockLocation) -> None:
     # A line's buying price is copied from a whole-shilling price (CAT-2, D11): anything else is a bug upstream.
     with pytest.raises(ValidationError) as refused:
