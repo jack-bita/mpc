@@ -6,7 +6,7 @@ once, with who, when and why. Each test works inside `shop_context(shop_a)`, as 
 
 The first tests write rows straight to the table, past any service, to prove that PostgreSQL itself keeps the rules
 (03 §5.6): whatever code writes, a payment is never changed or deleted, and its void stamp is whole. Then
-take_cash_payment, the one way a payment is kept (apps/money/services.py).
+take_cash_payment, the one way a payment is kept, and void_payment, the one way it is voided (apps/money/services.py).
 """
 
 import datetime as dt
@@ -20,7 +20,7 @@ from django.utils import timezone
 
 from apps.core.tenancy import ShopMismatch, shop_context
 from apps.money.models import Payment, PaymentMethod
-from apps.money.services import take_cash_payment
+from apps.money.services import take_cash_payment, void_payment
 from apps.people.models import StaffMember
 from apps.shops.models import (
     PaymentAccount,
@@ -31,6 +31,7 @@ from apps.shops.models import (
     Side,
 )
 from apps.shops.services import add_side
+from tests.concurrency import in_another_transaction, wait_until_someone_waits_for_me
 
 pytestmark = pytest.mark.django_db
 
@@ -283,3 +284,82 @@ def test_id_taken_never_overwrites(
         _take(side_b, staff_b, payment_id=payment_id, amount=Decimal("5000"))
     with shop_context(shop_a):
         assert Payment.objects.get(pk=payment_id).amount == TWELVE_THOUSAND
+
+
+# void_payment, the one way a payment is voided.
+
+TOO_MANY_ZEROS = "Sifuri moja zaidi"
+
+
+def _void(payment: Payment, by: StaffMember, reason: str = TOO_MANY_ZEROS) -> Payment:
+    with shop_context(payment.shop_id):
+        return void_payment(payment, reason=reason, by=by)
+
+
+def test_void_stamps_the_payment_and_keeps_it(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # 120,000 typed for 12,000: voided with who, when and why. The row stays as it was, struck through; the reason is
+    # kept without the spaces around it.
+    payment = _take(side_a, staff_a, amount=Decimal("120000"))
+    voided = _void(payment, staff_a, reason=f"  {TOO_MANY_ZEROS}  ")
+    assert (voided.voided_by_id, voided.void_reason) == (staff_a.pk, TOO_MANY_ZEROS)
+    assert voided.voided_at is not None
+    assert (voided.amount, voided.side_id, voided.received_by_id) == (Decimal("120000"), side_a.pk, staff_a.pk)
+    with shop_context(shop_a):
+        assert Payment.objects.count() == 1
+
+
+def test_void_once_returns_the_first_stamp(side_a: Side, staff_a: StaffMember, staff_a2: StaffMember) -> None:
+    # Voided twice, by a retry whose answer was lost or by a second person: the first stamp stands and is answered,
+    # never written again.
+    payment = _take(side_a, staff_a)
+    first = _void(payment, staff_a)
+    again = _void(payment, staff_a2, reason="Mteja alirudishiwa")
+    assert (again.voided_at, again.voided_by_id, again.void_reason) == (first.voided_at, staff_a.pk, TOO_MANY_ZEROS)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_voids_at_once_leave_one_stamp(side_a: Side, staff_a: StaffMember, staff_a2: StaffMember) -> None:
+    # Two managers void the same payment in the same second. The second waits for the first's lock on the row, then
+    # finds it voided: one stamp, the first's, answered to both.
+    payment = _take(side_a, staff_a)
+
+    def second() -> object:
+        return _void(payment, staff_a2, reason="Mteja alirudishiwa")
+
+    with shop_context(side_a.shop_id), transaction.atomic():
+        first = void_payment(payment, reason=TOO_MANY_ZEROS, by=staff_a)
+        thread, ended = in_another_transaction(second)
+        wait_until_someone_waits_for_me()
+    thread.join()
+    [answered] = ended
+    assert isinstance(answered, Payment)
+    assert (answered.voided_at, answered.voided_by_id, answered.void_reason) == (
+        first.voided_at,
+        staff_a.pk,
+        TOO_MANY_ZEROS,
+    )
+
+
+def test_void_by_another_shop_refused(
+    shop_a: Shop, side_a: Side, staff_a: StaffMember, side_b: Side, staff_b: StaffMember
+) -> None:
+    # T1: a person of shop B voiding shop A's payment, or shop A's payment voided while shop B is open, is a bug in the
+    # calling code, refused loudly; the payment still counts.
+    payment = _take(side_a, staff_a)
+    with pytest.raises(ShopMismatch):
+        _void(payment, staff_b)
+    with shop_context(side_b.shop_id), pytest.raises(ShopMismatch):
+        void_payment(payment, reason=TOO_MANY_ZEROS, by=staff_a)
+    with shop_context(shop_a):
+        assert Payment.objects.get(pk=payment.pk).voided_at is None
+
+
+@pytest.mark.parametrize("reason", ["", "   "])
+def test_void_needs_a_reason(shop_a: Shop, side_a: Side, staff_a: StaffMember, reason: str) -> None:
+    # T3: a void says why. None, or spaces alone, is refused beside the reason, and the payment still counts.
+    payment = _take(side_a, staff_a)
+    with pytest.raises(ValidationError) as refusal:
+        _void(payment, staff_a, reason=reason)
+    assert _codes(refusal) == {"reason": ["payment.reason_missing"]}
+    with shop_context(shop_a):
+        assert Payment.objects.get(pk=payment.pk).voided_at is None

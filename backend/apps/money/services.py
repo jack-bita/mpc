@@ -21,6 +21,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from apps.catalog.models import MONEY_TOP
 from apps.core.tenancy import ShopMismatch, current_shop
@@ -107,3 +108,38 @@ def take_cash_payment(
         # overwrites it (03 §5.4).
         row.save(force_insert=True)
     return row
+
+
+def void_payment(payment: Payment, *, reason: str, by: StaffMember) -> Payment:
+    """Void a payment kept wrong (02 §10, T2): 120,000 typed for 12,000, "Sifuri moja zaidi". The row stays, its void
+    stamp filled once with who, when and why, and counts for nothing; the right payment is taken again. Never brought
+    back. `by`: who voids it. Read inside the payment's shop. A payment voided already, by this request sent twice or by
+    someone a moment before, is answered as it was voided, never stamped again (CORE-3's Watch out, 03 §5.5). Refuses,
+    beside the reason: none, or spaces alone (payment.reason_missing). A payment or a person of another shop is a
+    server error (T1). Returns the row as saved.
+
+    Today a payment does nothing beside itself, so voiding it only stamps it. "Voiding reverses everything the payment
+    did" (02 §10): SALE-2's allocations and SALE-11's cancel grow this, in the same transaction."""
+    # T1 first, before anything is read: the void rule in the database checks only that the stamp is filled whole, so
+    # whoever voids being of the payment's shop is this check, which the table can't make with one column.
+    if payment.shop_id != current_shop():
+        raise ShopMismatch("void_payment was given a payment of another shop.")
+    if by.shop_id != payment.shop_id:
+        raise ShopMismatch("void_payment was given a person of another shop.")
+    # Spaces around a reason say nothing, and "  " is no reason (T3); the table's rule refuses one too.
+    reason = reason.strip()
+    if not reason:
+        raise ValidationError(
+            {"reason": [ValidationError("A voided payment says why.", code="payment.reason_missing")]}
+        )
+    with transaction.atomic():
+        # The stamp, filled once, by one guarded UPDATE, as an advance's (void_advance): only while the payment isn't
+        # voided, so two voids never both write it. A second void at the same moment waits for the first's row lock,
+        # then PostgreSQL reads the row again, finds it voided, and updates nothing. Never save(), which AppendOnly
+        # refuses; the void trigger lets this UPDATE change the stamp and nothing else (ADR-0021).
+        Payment.objects.filter(pk=payment.pk, voided_at__isnull=True).update(
+            voided_at=timezone.now(), voided_by=by, void_reason=reason
+        )
+        # Read back as it is now: voided by this request, or by the same one sent before, its answer lost, or by
+        # someone a moment before, whose stamp is then answered.
+        return Payment.objects.get(pk=payment.pk)
