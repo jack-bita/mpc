@@ -1,8 +1,9 @@
-"""apps/inventory/services.py — every write to the stock tables (02 §7, 03 §5.5): batches now, the stock book and its
-totals next (STK-1).
+"""apps/inventory/services.py — every write to the stock tables (02 §7, 03 §5.5): batches, the stock book and its
+totals (STK-1).
 
 find_or_add_batch gives the one row of a drug's lot, adding it the first time a delivery (STK-3) or the opening count
-(STK-7) brings it.
+(STK-7) brings it. post_movements is the one way stock moves: it writes a document's lines to the book and adds each
+to its total, in one transaction, so the two never disagree (S1).
 
 No route calls these yet, so none asks a permission key: each document's card asks who may (a delivery's
 stock.receive) before it calls them, inside its own transaction. Each still checks that every row it links to is the
@@ -10,15 +11,30 @@ shop's (T1), as a bug in the calling code must fail loudly, never write across s
 """
 
 import datetime as dt
+import re
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import F
 
-from apps.catalog.models import Product
+from apps.catalog.models import Product, whole_above_zero
 from apps.core.tenancy import ShopMismatch, current_shop
-from apps.inventory.models import Batch
+from apps.core.type_codes import TYPE_CODE_SHAPE
+from apps.inventory.models import (
+    EITHER_WAY,
+    NEEDS_A_REASON,
+    STOCK_IN,
+    Batch,
+    MovementType,
+    StockBalance,
+    StockMovement,
+)
 from apps.people.models import StaffMember
+from apps.shops.models import StockLocation
 
 
 def find_or_add_batch(
@@ -93,3 +109,154 @@ def _existing(batch: Batch) -> Batch | None:
     else:
         rows = rows.filter(expiry_date=batch.expiry_date)
     return rows.first()
+
+
+@dataclass(frozen=True)
+class StockLine:
+    """One line a document posts: how much of `product` came into or left `location`, in its base unit (S2), signed
+    (+ in, − out). `batch`: the lot, for a product that tracks batches, and only then (S3). `unit_cost`: the buying
+    price per base unit the document copies onto it (T4), whole shillings; None: unknown."""
+
+    location: StockLocation
+    product: Product
+    quantity: Decimal
+    batch: Batch | None = None
+    unit_cost: Decimal | None = None
+
+
+def post_movements(
+    *,
+    type: MovementType,
+    lines: Sequence[StockLine],
+    source_type: str,
+    source_id: uuid.UUID,
+    occurred_at: dt.datetime,
+    by: StaffMember | None,
+    reason: str = "",
+) -> list[StockMovement]:
+    """Write a document's stock lines to the book, each added to its total, all or nothing (03 §5.5): a sale's 3 bags
+    of pumba, −150 kg from Vyakula's shelf. One type for every line, as a document is one kind of action. `source_type`
+    and `source_id`: the document, by its type code (apps/core/links.py) and its id. `occurred_at`: when it happened,
+    which may be before now. `by`: who records it, None for the system. `reason`: why, for a loss and an adjustment
+    (S4). Read inside the shop; joins the caller's transaction. Refuses, each with its code, a quantity of 0
+    (stock.quantity_zero), a sign the type doesn't take (stock.wrong_sign), a loss or an adjustment with no reason or
+    no name (stock.reason_required), a buying price that isn't whole shillings above 0 (stock.cost_invalid), a drug's
+    line with no lot (stock.batch_required), a lot on a product with none (stock.batch_not_tracked) or of another
+    product (stock.batch_other_product). A row of another shop is a server error (T1). Never refuses for going below
+    0 (D10). Returns the lines as saved, in the order given."""
+    # A reversal names the line it fixes, which a document's lines don't: it has its own service.
+    if type == MovementType.REVERSAL:
+        raise ValueError("Post a reversal with reverse_movement, which names the line it fixes.")
+    reason = _checked_reason(type, reason, by)
+    _check_source(source_type)
+    # T1 first, before any row is locked: a row of another shop is a bug in the calling code.
+    for line in lines:
+        _check_shop(line, by)
+    with transaction.atomic():
+        products = _lock_products(lines)
+        # Every other rule of every line before anything is written, against each product as it is under the lock.
+        for line in lines:
+            _check_line(type, line, products[line.product.pk])
+        saved = []
+        for line in lines:
+            movement = StockMovement(
+                shop_id=line.product.shop_id,
+                location=line.location,
+                product=line.product,
+                batch=line.batch,
+                quantity=line.quantity,
+                type=type,
+                unit_cost=line.unit_cost,
+                occurred_at=occurred_at,
+                source_type=source_type,
+                source_id=source_id,
+                reason=reason,
+                created_by=by,
+            )
+            # A new line, never an update: the book only grows (T2).
+            movement.save(force_insert=True)
+            # In the same transaction as its line, so the book and its total are saved together or not at all (S1).
+            _add_to_total(line)
+            saved.append(movement)
+    return saved
+
+
+def _add_to_total(line: StockLine) -> None:
+    # One line's quantity added to its total (S1), without ever reading the total first: two sales at the same second
+    # must both count, where "read 100, write 100 − 50" would let the second sale overwrite the first (a lost update,
+    # STK-1's lesson). Two statements, each atomic in PostgreSQL, with no SQL by hand (RAW_SQL,
+    # backend/tests/sweep_lists.py).
+    key = {"location": line.location, "product": line.product, "batch": line.batch}
+    # 1. The total's row, at 0 if it is new: INSERT … ON CONFLICT DO NOTHING. A row there already is left as it is; one
+    #    another transaction is inserting right now makes this wait for that one's commit, and then leaves it too, so a
+    #    product's first two lines at once still make one row (its unique rule, inventory_stockbalance_one_per_key).
+    StockBalance.objects.bulk_create(
+        [StockBalance(shop_id=line.product.shop_id, quantity=Decimal(0), **key)], ignore_conflicts=True
+    )
+    # 2. The adding, done by PostgreSQL: UPDATE … SET quantity = quantity + q. It locks the row until the commit, so a
+    #    second sale's update waits, then adds to the total the first one left. A line with no batch finds the row
+    #    whose batch is empty (batch=None is IS NULL).
+    StockBalance.objects.filter(**key).update(quantity=F("quantity") + line.quantity)
+
+
+def _checked_reason(type: MovementType, reason: str, by: StaffMember | None) -> str:
+    # S4: a loss and an adjustment (and a reversal, reverse_movement) say why and who. Trimmed, so spaces alone are no
+    # reason; None, the system, is no name.
+    reason = (reason or "").strip()
+    if type in NEEDS_A_REASON and (not reason or by is None):
+        raise ValidationError(
+            "A loss, an adjustment and a reversal need a reason and who records it.", code="stock.reason_required"
+        )
+    return reason
+
+
+def _check_source(source_type: str) -> None:
+    # The document's code, in the shape the table keeps (apps/core/type_codes.py). Its own card adds its code to
+    # LINK_TYPES; until then a test-only one stands in.
+    if not re.fullmatch(TYPE_CODE_SHAPE, source_type):
+        raise ValidationError("A stock line's document code is not a type code.", code="stock.source_type_invalid")
+
+
+def _check_shop(line: StockLine, by: StaffMember | None) -> None:
+    # T1: the line's place, product and lot, and who records it, are the open shop's.
+    shop = current_shop()
+    if line.location.shop_id != shop or line.product.shop_id != shop:
+        raise ShopMismatch("post_movements was given a place or a product of another shop.")
+    if line.batch is not None and line.batch.shop_id != shop:
+        raise ShopMismatch("post_movements was given a batch of another shop.")
+    if by is not None and by.shop_id != shop:
+        raise ShopMismatch("post_movements was given a person of another shop.")
+
+
+def _lock_products(lines: Sequence[StockLine]) -> dict[uuid.UUID, Product]:
+    # The products the lines name, read again and locked until the commit, by id. Meneja switching a product's batches
+    # on at the very moment its first line posts (change_product) must wait for this posting, or this posting for that
+    # change: whichever comes second sees the other, so the book never holds a line its product's batches deny (S3).
+    # FOR NO KEY UPDATE, the lock change_product's editing() takes too, so the two meet; another sale of the same
+    # product waits a moment, as it would for its total's row anyway. In the order of their ids, so two documents with
+    # the same products in another order take turns, instead of each holding what the other needs (a deadlock).
+    ids = sorted({line.product.pk for line in lines})
+    rows = Product.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")
+    return {product.pk: product for product in rows}
+
+
+def _check_line(type: MovementType, line: StockLine, product: Product) -> None:
+    # Every other rule of one line, before anything is written, so a refused document writes nothing. `product`: the
+    # line's product as read under the lock. The database keeps the same rules (apps/inventory/models.py), the last
+    # guard; S3's are this service's alone, as the table can't read the product's row.
+    if line.quantity == 0:
+        raise ValidationError("A stock line moves something.", code="stock.quantity_zero")
+    # The sign follows the type: in, out, or either way.
+    if type not in EITHER_WAY and (line.quantity > 0) != (type in STOCK_IN):
+        raise ValidationError("This kind of stock line goes the other way.", code="stock.wrong_sign")
+    if line.unit_cost is not None and not whole_above_zero(line.unit_cost):
+        raise ValidationError("A stock line's buying price is a whole amount above 0.", code="stock.cost_invalid")
+    # S3: a drug's line names its lot; a line of a product with no lots names none; and the lot is the product's own.
+    if product.tracks_batches and line.batch is None:
+        raise ValidationError(
+            "A product with batches names the batch on every stock line.", code="stock.batch_required"
+        )
+    if not product.tracks_batches and line.batch is not None:
+        raise ValidationError("A product without batches names no batch.", code="stock.batch_not_tracked")
+    if line.batch is not None and line.batch.product_id != product.pk:
+        raise ValidationError("The batch is another product's.", code="stock.batch_other_product")
