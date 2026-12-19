@@ -4,9 +4,13 @@
 // order: where the word sits, this laptop's side, and what it sells often; and a barcode's own lookup.
 //
 // Why on the laptop: search is the sale screen's strongest part (spec principle 4), and the counter
-// works with the internet down (ADR-0019). The office's Bidhaa searches on the server instead (CAT-3);
-// both fold words with the same rule (src/lib/fold.ts, shared/test-vectors/fold.json), so a word that
-// finds a product in the office finds it at the counter.
+// works with the internet down (ADR-0019). The office's Bidhaa searches on the server instead (CAT-3).
+// The two share only how a word is folded (src/lib/fold.ts, shared/test-vectors/fold.json), so "KUPE"
+// and "kupé" mean "kupe" on both. They match differently, each to its screen: Bidhaa finds the typed text
+// anywhere inside a word ("maliza" finds Tikimaliza), and close words by their likeness (trigrams); the
+// counter needs each typed word to start a word, every word to match, apostrophes dropped ("ngombe"
+// finds "ng'ombe", "dawa kupe" finds a tick medicine), and allows a letter or two off. So a text can find
+// a product in one and not the other.
 //
 // The index is MiniSearch's: each word points to the products that hold it, so a search reads a few
 // short lists, never every product. It lives in memory only and is built again from the drawers when

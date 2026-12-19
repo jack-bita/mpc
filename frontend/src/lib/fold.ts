@@ -1,7 +1,7 @@
 // fold.ts — writes a search's words in one plain form on the laptop: lower case, the accents taken off
 // (03 §5.14, ADR-0026, CAT-7). The TypeScript twin of core_fold in PostgreSQL (backend/apps/core/search.py):
-// both pass shared/test-vectors/fold.json, so the counter's search and the office's Bidhaa meet the same
-// words.
+// both pass shared/test-vectors/fold.json, so the counter's search and the office's Bidhaa read a word's
+// letters alike. How each then matches is its own (src/offline/search.ts).
 //
 // Folding changes letters and nothing else: spaces, signs, numbers and plain apostrophes stay as typed.
 // Splitting a text into words is the search's own job (src/offline/search.ts). Four signs are the
