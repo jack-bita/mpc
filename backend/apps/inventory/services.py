@@ -9,6 +9,11 @@ undoes it, as a line is never changed (T2, S4).
 No route calls these yet, so none asks a permission key: each document's card asks who may (a delivery's
 stock.receive) before it calls them, inside its own transaction. Each still checks that every row it links to is the
 shop's (T1), as a bug in the calling code must fail loudly, never write across shops.
+
+The laptops keep a copy of the totals and the batches (STK-2), and learn what changed from the shop's change log
+(apps/core/changes.py). So each service saves inside recording_changes(shop) and names every total and batch it changes
+(record_change); a document's own block (a sale's, SALE-2) is joined, so all its numbers come once, at its end, the last
+lock of the posting (03 §5.5).
 """
 
 import datetime as dt
@@ -20,10 +25,11 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.catalog.models import MONEY_TOP, QUANTITY_TOP, Product, whole_above_zero
+from apps.core.changes import record_change, recording_changes
 from apps.core.tenancy import ShopMismatch, current_shop
 from apps.core.type_codes import TYPE_CODE_MAX_LENGTH, TYPE_CODE_SHAPE
 from apps.inventory.models import (
@@ -62,7 +68,7 @@ def find_or_add_batch(
         raise ShopMismatch("find_or_add_batch was given a product of another shop.")
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("find_or_add_batch was given a person of another shop.")
-    with transaction.atomic():
+    with recording_changes(product.shop_id):
         # The product read again and locked until the commit, as a posting locks it (_lock_products): Meneja switching
         # its batches off at this very moment (change_product) either comes first, and is seen below, or waits for
         # this batch's document, whose stock lines then keep it (batches_fixed). Two deliveries bringing the same new
@@ -105,6 +111,9 @@ def find_or_add_batch(
                 # Another rule broke, not the lot's: a bug, said as it is.
                 raise
             return found
+        # The laptops hear of the new lot (STK-2): named after the savepoint above, at the block's own level, as a line
+        # is never taken back (SYNC-1). A lot found again changed nothing, so it writes no line.
+        record_change(batch)
         return batch
 
 
@@ -167,7 +176,10 @@ def post_movements(
     # T1 first, before any row is locked: a row of another shop is a bug in the calling code.
     for line in lines:
         _check_shop(line, by)
-    with transaction.atomic():
+    # Nothing to post: no block, so no shop's counter is touched for a document with no stock in it.
+    if not lines:
+        return []
+    with recording_changes(lines[0].product.shop_id):
         products = _lock_products(lines)
         # Every other rule of every line before anything is written, against each product as it is under the lock.
         for line in lines:
@@ -193,6 +205,7 @@ def post_movements(
             # In the same transaction as its line, so the book and its total are saved together or not at all (S1).
             _add_to_total(line)
             saved.append(movement)
+        _record_totals(lines)
     return saved
 
 
@@ -219,7 +232,7 @@ def reverse_movement(movement: StockMovement, *, reason: str, by: StaffMember | 
     line = StockLine(
         movement.location, movement.product, -movement.quantity, batch=movement.batch, unit_cost=movement.unit_cost
     )
-    with transaction.atomic():
+    with recording_changes(movement.shop_id):
         # The product's lock, as a posting takes it: two people fixing the same line at once take turns, and the second
         # sees the first's fix below, never a second one.
         _lock_products([line])
@@ -244,6 +257,7 @@ def reverse_movement(movement: StockMovement, *, reason: str, by: StaffMember | 
         # guard behind the check above.
         reversal.save(force_insert=True)
         _add_to_total(line)
+        _record_totals([line])
     return reversal
 
 
@@ -263,6 +277,18 @@ def _add_to_total(line: StockLine) -> None:
     #    second sale's update waits, then adds to the total the first one left. A line with no batch finds the row
     #    whose batch is empty (batch=None is IS NULL).
     StockBalance.objects.filter(**key).update(quantity=F("quantity") + line.quantity)
+
+
+def _record_totals(lines: Sequence[StockLine]) -> None:
+    # Name each total the lines changed, so the laptops pull it (STK-2). _add_to_total never reads a total (its test
+    # pins that), so the ids are read here, once for the whole document, after every line is added: each row is locked
+    # by this transaction's own update by then, and only its id is read, never its quantity to write back. Two lines of
+    # the same total are one row, which the block names once.
+    keys = Q()
+    for line in lines:
+        keys |= Q(location=line.location, product=line.product, batch=line.batch)
+    for total in StockBalance.objects.filter(keys).only("pk", "shop"):
+        record_change(total)
 
 
 def _checked_reason(type: MovementType, reason: str, by: StaffMember | None) -> str:
