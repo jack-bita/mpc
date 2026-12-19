@@ -15,13 +15,14 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.catalog.models import Product
 from apps.catalog.services import StartingSide, add_product, write_units
 from apps.core.tenancy import ShopMismatch, shop_context
+from apps.inventory import services
 from apps.inventory.models import Batch, MovementType, StockBalance, StockMovement
 from apps.inventory.services import StockLine, _add_to_total, find_or_add_batch, post_movements
 from apps.people.models import StaffMember
@@ -158,10 +159,35 @@ def test_below_zero_is_allowed(pumba: Product, shelf: StockLocation) -> None:
     assert _total(shelf, pumba) == Decimal("-50")
 
 
-def test_post_is_all_or_nothing(pumba: Product, dip: Product, shelf: StockLocation) -> None:
-    # One document, one transaction (03 §5.5): its second line is refused, so its first is not kept either.
+def test_every_line_checked_before_any_is_written(pumba: Product, dip: Product, shelf: StockLocation) -> None:
+    # Every line's rules are checked first: the second line is refused, so the first is never written at all.
     with pytest.raises(ValidationError):
         _post(MovementType.RECEIPT, StockLine(shelf, pumba, Decimal("500")), StockLine(shelf, dip, Decimal("5")))
+    with shop_context(pumba.shop):
+        assert not StockMovement.objects.exists()
+        assert not StockBalance.objects.exists()
+
+
+def test_document_lines_saved_together(pumba: Product, shelf: StockLocation, monkeypatch: pytest.MonkeyPatch) -> None:
+    # One document, one transaction (03 §5.5): the first line and its total are written, then the second line's total
+    # fails in the database (as a lost connection would). Neither line, nor either total, is kept.
+    real = services._add_to_total
+    calls: list[int] = []
+
+    def fails_second(line: StockLine) -> None:
+        calls.append(1)
+        if len(calls) == 2:
+            raise DatabaseError("the connection went away")
+        real(line)
+
+    monkeypatch.setattr(services, "_add_to_total", fails_second)
+    with pytest.raises(DatabaseError):
+        _post(
+            MovementType.RECEIPT,
+            StockLine(shelf, pumba, Decimal("500")),
+            StockLine(shelf, pumba, Decimal("200")),
+        )
+    assert len(calls) == 2
     with shop_context(pumba.shop):
         assert not StockMovement.objects.exists()
         assert not StockBalance.objects.exists()
