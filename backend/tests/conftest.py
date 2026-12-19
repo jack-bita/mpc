@@ -52,10 +52,12 @@ from apps.control.services import expect_attachment, explain_flag, raise_flag, r
 from apps.core.permissions import RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, CASH_TOLERANCE, LATE_FINE
 from apps.core.tenancy import shop_context
+from apps.inventory.models import MovementType
+from apps.inventory.services import StockLine, find_or_add_batch, post_movements
 from apps.people.device_keys import DEVICE_KEY_COOKIE
 from apps.people.models import Device, StaffMember, User
 from apps.people.services import Outage, add_staff, confirm_pairing, record_outages, set_pin, start_pairing
-from apps.shops.models import Setting, Shop, Side
+from apps.shops.models import Setting, Shop, Side, StockLocation
 from apps.shops.selectors import shop_today
 from apps.shops.services import add_closure, add_side
 from apps.staffpay.models import (
@@ -481,6 +483,36 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
                     by=None,
                 )
             archive_product(stopped, version=stopped.version, reason=why, by=None)
+            # And stock (STK-2): a drug with a lot of the shop's own, and its total on the side's shelf, which the
+            # laptops of the shop pull. The lot's number, its buying cost and the total are marks: shop B's laptop must
+            # never get shop A's.
+            drug = add_product(
+                shop,
+                product_id=uuid.uuid7(),
+                name=f"Dawa ya {name}",
+                base_unit="L",
+                sides=[StartingSide(side)],
+                tracks_batches=True,
+                by=None,
+            )
+            lot = find_or_add_batch(
+                drug,
+                lot_number=f"LOT-{name.split()[-1].upper()}",
+                expiry_date=shop_today(shop) + timedelta(days=200),
+                received_at=timezone.now(),
+                by=None,
+                unit_cost=Decimal(retail) - 2,
+            )
+            post_movements(
+                type=MovementType.RECEIPT,
+                lines=[
+                    StockLine(StockLocation.objects.get(side=side, is_default=True), drug, Decimal(retail[:2]), lot)
+                ],
+                source_type="test_document",
+                source_id=uuid.uuid7(),
+                occurred_at=timezone.now(),
+                by=None,
+            )
     return sweep_sides
 
 

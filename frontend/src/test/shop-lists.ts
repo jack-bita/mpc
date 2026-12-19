@@ -106,6 +106,25 @@ export const KILO_1400: Schemas["PriceRecord"] = {
   effective_from: "2026-12-01",
 };
 
+/** Pumba on Dawa's shelf: 1,335.5 kg, E1's end (STK-1), which the counter writes "mifuko 26 + kilo 35.5". */
+export const PUMBA_STOCK: Schemas["StockBalanceRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000207",
+  side: DAWA.id,
+  location: "019a5e00-0000-7000-8000-000000000208",
+  product: PUMBA.id,
+  batch: null,
+  quantity: "1335.500",
+};
+
+/** Lot LT-1 of a tick dip, expiring 30 June 2027: a drug the shop no longer sells (archived), so its
+ * product isn't in the list, as a batch's own row stays (STK-2). */
+export const DIP_LOT: Schemas["BatchRecord"] = {
+  id: "019a5e00-0000-7000-8000-000000000209",
+  product: "019a5e00-0000-7000-8000-00000000020a",
+  lot_number: "LT-1",
+  expiry_date: "2027-06-30",
+};
+
 /** What GET /api/sync/v1/bootstrap/ answers for that shop, the Dawa laptop's, valid at change 120, to a
  * laptop whose last record was #57. */
 export const BOOTSTRAP: Schemas["BootstrapAnswer"] = {
@@ -123,5 +142,7 @@ export const BOOTSTRAP: Schemas["BootstrapAnswer"] = {
   product_tag: [PUMBA_TAGGED],
   selling_unit: [PUMBA_KILO],
   price: [KILO_1400],
+  batch: [DIP_LOT],
+  stock_balance: [PUMBA_STOCK],
   setting_keys: [IDLE_RULE],
 };

@@ -2,14 +2,15 @@
 bootstrap's answer (SYNC-2; 03 §6.1, §6.4), and the pull's question and answer (SYNC-3).
 
 One serializer per table the registry sends (apps/sync/registry.py): a side, a payment account, a person at work, a
-dated rule's row; and the product list's six: a tag, a product, where it is sold, its tags, a kipimo and its price
-(CAT-6). Each names its fields one by one, never `__all__`, so a column a later card adds stays on the server
-until someone decides it travels. What must never travel, buying prices, PIN hashes and passwords above all (03 §6.1,
-the sync rules), is checked against these lists by test_bootstrap_secrets.py. Read-only: devices never write through
-them; what a device makes travels as a document (SYNC-4). Then the bootstrap's answer, and the pull's question and
-answer, as the API schema describes them. A pull's change carries the same records, and test_bootstrap_secrets.py checks
-what it adds around them too, field by field and as sent. Last, the push's question and answer (SYNC-4): each document's
-envelope, checked here, and each document's answer.
+dated rule's row; the product list's six: a tag, a product, where it is sold, its tags, a kipimo and its price (CAT-6);
+and the stock's two: a drug's batch and a stock total (STK-2). Each names its fields one by one, never `__all__`, so a
+column a later card adds stays on the server until someone decides it travels. What must never travel, buying prices,
+PIN hashes and passwords above all (03 §6.1, the sync rules), is checked against these lists by
+test_bootstrap_secrets.py. Read-only: devices never write through them; what a device makes travels as a document
+(SYNC-4). Then the bootstrap's answer, and the pull's question and answer, as the API schema describes them. A pull's
+change carries the same records, and test_bootstrap_secrets.py checks what it adds around them too, field by field and
+as sent. Last, the push's question and answer (SYNC-4): each document's envelope, checked here, and each document's
+answer.
 """
 
 from collections.abc import Mapping
@@ -25,6 +26,7 @@ from apps.core.api.times import ZonedDateTimeField
 from apps.core.languages import Language
 from apps.core.models import ChangeOp
 from apps.core.settings_registry import KINDS, Scope
+from apps.inventory.models import Batch, StockBalance
 from apps.people.models import APP_VERSION_LENGTH, Font, StaffMember
 from apps.people.permissions import held_permissions
 from apps.shops.models import PaymentAccount, Setting, Side
@@ -187,6 +189,30 @@ class PriceRecord(serializers.ModelSerializer[Price]):
         read_only_fields = fields
 
 
+class BatchRecord(serializers.ModelSerializer[Batch]):
+    # A drug's lot as the counter needs it: which product, its lot number and its expiry (null: unknown), so a sale
+    # offers the earliest expiry first and asks an extra tap for an expired one (SALE-8, S3). Not its buying cost
+    # (`unit_cost`): a buying price never leaves the server (test_bootstrap_secrets.py). Not its supplier nor when it
+    # first came: the office's, not the counter's.
+    class Meta:
+        model = Batch
+        fields = ["id", "product", "lot_number", "expiry_date"]
+        read_only_fields = fields
+
+
+class StockBalanceRecord(serializers.ModelSerializer[StockBalance]):
+    # A product's stock on one shelf, in its base unit (S2), as a string (ADR-0024): pumba's 1,335.5 kg at Vyakula,
+    # which the counter writes "mifuko 26 + kilo 35.5" (formatStock). Below 0 too (D10). `side`: the location's, read by
+    # stock_balance_rows, as a laptop knows sides; `location` too, for the store rooms of later (ADR-0002). `batch`: the
+    # lot, for a drug; null for a product with none (S3).
+    side = serializers.UUIDField(read_only=True, help_text="The side whose shelf this is: the stock location's side.")
+
+    class Meta:
+        model = StockBalance
+        fields = ["id", "side", "location", "product", "batch", "quantity"]
+        read_only_fields = fields
+
+
 # A rule's scopes, as the choices of its `scope` below: by value alone, as Scope is a plain enum, not Django's choices.
 # The schema names this very list (SettingScopeEnum, ENUM_NAME_OVERRIDES in config/settings/base.py), as it matches a
 # name by each choice's value and label: Scope itself would give the labels "SHOP" and "SIDE", and match nothing.
@@ -232,6 +258,8 @@ class BootstrapAnswer(serializers.Serializer[Any]):
     product_tag = ProductTagRecord(many=True)
     selling_unit = SellingUnitRecord(many=True)
     price = PriceRecord(many=True)
+    batch = BatchRecord(many=True)
+    stock_balance = StockBalanceRecord(many=True)
     setting_keys = SettingKeyRecord(many=True)
 
 
@@ -326,6 +354,14 @@ class PriceChange(ChangeRecord):
     record = PriceRecord
 
 
+class BatchChange(ChangeRecord):
+    record = BatchRecord
+
+
+class StockBalanceChange(ChangeRecord):
+    record = StockBalanceRecord
+
+
 # Each table's change, by its code, in the registry's order: the schema then says which record a change of each table
 # carries, so the app's types know a "staff" change holds a person.
 CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
@@ -339,6 +375,8 @@ CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
     "product_tag": ProductTagChange,
     "selling_unit": SellingUnitChange,
     "price": PriceChange,
+    "batch": BatchChange,
+    "stock_balance": StockBalanceChange,
 }
 
 

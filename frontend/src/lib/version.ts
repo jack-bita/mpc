@@ -32,5 +32,6 @@ export const APP_VERSION = shortVersion(process.env.NEXT_PUBLIC_APP_VERSION);
  *
  * 1: SYNC-13, the first. 2: ATT-3, whose apps write the clock-in's version 2, with its photo, and no
  * longer version 1, which the server still takes until a later release drops it. 3: CAT-6, whose apps keep
- * the product list's six lists (database version 5). */
-export const APP_NUMBER = 3;
+ * the product list's six lists (database version 5). 4: STK-2, whose apps keep the stock's two lists, the
+ * batches and the totals (database version 6). */
+export const APP_NUMBER = 4;

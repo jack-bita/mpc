@@ -20,6 +20,7 @@ import {
 } from "./sync/meta";
 
 import type { components } from "@/api/schema";
+import { PUMBA } from "@/test/shop-lists";
 
 const MPC = "0192f000-0000-7000-8000-000000000001";
 
@@ -124,6 +125,15 @@ describe("the device database's versions", () => {
       product_tag: "id, product, tag",
       selling_unit: "id, product, barcode",
       price: "id, selling_unit",
+    });
+  });
+
+  it("keeps version 6's drawers as they are: the stock", () => {
+    // STK-2. Its upgrade is checked by what it does, below.
+    expect(VERSIONS[5]?.version).toBe(6);
+    expect(VERSIONS[5]?.stores).toEqual({
+      batch: "id, product",
+      stock_balance: "id, [product+side]",
     });
   });
 
@@ -242,6 +252,44 @@ describe("the device database's versions", () => {
     expect(await after.outbox.count()).toBe(1);
     expect((await after.meta.get(LAST_DEVICE_SEQ))?.value).toBe(58);
     expect(await after.product.count()).toBe(0);
+  });
+
+  it("moves a laptop at version 5 up to version 6 with its unsent work and cursor kept, and fills it again", async () => {
+    // The Dawa laptop before STK-2, with Pumba in its list and a clock-in still waiting. Its cursor may be
+    // past the stock's lines, which no laptop kept then: the upgrade leaves the note again, and the next sync
+    // bootstraps, bringing every total. The cursor stays, so the PIN tiles still show meanwhile.
+    const before = open(VERSIONS.slice(0, 5));
+    await before.staff.put(ASHA);
+    await before.product.put(PUMBA);
+    await before.meta.bulkPut([
+      { key: CURSOR, value: 120 },
+      { key: LAST_DEVICE_SEQ, value: 58 },
+    ]);
+    await before.outbox.add({
+      id: "0192f000-0000-7000-8000-0000000000d1",
+      type: "clock",
+      device_seq: 58,
+      status: "waiting",
+      attempts: 0,
+      last_error: null,
+    });
+    before.close();
+
+    const after = open(VERSIONS.slice(0, 6));
+    await after.open();
+
+    expect(after.verno).toBe(6);
+    expect(await readCursor(after)).toBe(120);
+    expect(await after.meta.get(REFILL_NEEDED)).toEqual({
+      key: REFILL_NEEDED,
+      value: 6,
+    });
+    expect(await needsBootstrap(after)).toBe(true);
+    expect(await after.staff.get(ASHA.id)).toEqual(ASHA);
+    expect(await after.product.get(PUMBA.id)).toEqual(PUMBA);
+    expect(await after.outbox.count()).toBe(1);
+    expect((await after.meta.get(LAST_DEVICE_SEQ))?.value).toBe(58);
+    expect(await after.stock_balance.count()).toBe(0);
   });
 
   it("runs a later version's upgrade on a laptop at the version before, and keeps its rows", async () => {

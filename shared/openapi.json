@@ -5736,6 +5736,71 @@
                 "type": "string",
                 "description": "* `kg` - Kilogram\n* `L` - Litre\n* `pcs` - Piece\n* `m` - Metre"
             },
+            "BatchChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "BatchRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "lot_number": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "expiry_date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "expiry_date",
+                    "id",
+                    "lot_number",
+                    "product"
+                ]
+            },
             "BlankEnum": {
                 "enum": [
                     ""
@@ -5824,6 +5889,18 @@
                             "$ref": "#/components/schemas/PriceRecord"
                         }
                     },
+                    "batch": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BatchRecord"
+                        }
+                    },
+                    "stock_balance": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StockBalanceRecord"
+                        }
+                    },
                     "setting_keys": {
                         "type": "array",
                         "items": {
@@ -5832,6 +5909,7 @@
                     }
                 },
                 "required": [
+                    "batch",
                     "cursor",
                     "last_device_seq",
                     "min_app_version",
@@ -5846,6 +5924,7 @@
                     "shop",
                     "side",
                     "staff",
+                    "stock_balance",
                     "tag"
                 ]
             },
@@ -5932,6 +6011,12 @@
                     },
                     {
                         "$ref": "#/components/schemas/PriceChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/BatchChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/StockBalanceChange"
                     }
                 ],
                 "discriminator": {
@@ -5946,7 +6031,9 @@
                         "product_side": "#/components/schemas/ProductSideChange",
                         "product_tag": "#/components/schemas/ProductTagChange",
                         "selling_unit": "#/components/schemas/SellingUnitChange",
-                        "price": "#/components/schemas/PriceChange"
+                        "price": "#/components/schemas/PriceChange",
+                        "batch": "#/components/schemas/BatchChange",
+                        "stock_balance": "#/components/schemas/StockBalanceChange"
                     }
                 }
             },
@@ -11692,6 +11779,86 @@
                 ],
                 "type": "string",
                 "description": "* `active` - Active\n* `suspended` - Suspended\n* `left` - Left"
+            },
+            "StockBalanceChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StockBalanceRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "StockBalanceRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "side": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "description": "The side whose shelf this is: the stock location's side."
+                    },
+                    "location": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "batch": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "batch",
+                    "id",
+                    "location",
+                    "product",
+                    "quantity",
+                    "side"
+                ]
             },
             "StoppedLine": {
                 "type": "object",

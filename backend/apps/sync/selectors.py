@@ -3,7 +3,8 @@ copy is valid at (SYNC-2; 03 §6.1, §6.4).
 
 One function per table the registry sends (apps/sync/registry.py), each answering "which of this shop's rows does a
 device hold?": every side; the payment accounts in use; the people at work there; each rule's row in force today and
-every later one; and the shop's product list, in six tables, for the counter (CAT-6). The bootstrap sends all of them
+every later one; the shop's product list, in six tables, for the counter (CAT-6); and its stock, the drugs' batches
+and every total, so the counter knows what is on the shelf offline (STK-2). The bootstrap sends all of them
 (SYNC-2); the pull finds a changed record among them, or learns that it left the lists (SYNC-3). What each row may show
 is the registry's fields, not this file's. And the one photo a person's row may name, staff_photo, which a laptop asks
 for by its id (PPL-14). And the change log's two reads: last_change_number, the cursor a copy is valid at, and
@@ -33,6 +34,7 @@ from apps.control.models import Attachment, AttachmentKind
 from apps.core import settings_registry
 from apps.core.models import Change
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
+from apps.inventory.models import Batch, StockBalance
 from apps.people.models import Device, StaffMember, StaffStatus
 from apps.shops.models import PaymentAccount, PaymentAccountStatus, Setting, Shop, Side
 from apps.shops.selectors import shop_today
@@ -222,6 +224,28 @@ def price_rows(shop: Shop) -> QuerySet[Price]:
     _check_open(shop)
     return Price.objects.filter(pk__in=_prices_in_force_or_later(shop, shop_today(shop))).order_by(
         "selling_unit_id", "effective_from"
+    )
+
+
+def batch_rows(shop: Shop) -> QuerySet[Batch]:
+    """Every batch of the shop, by product, soonest expiry first (an unknown one last), then lot: SALE-8 offers the
+    earliest expiry first (S3). Kept by its own state, as CAT-6's lists are: an archived product's batches stay, and the
+    laptop leaves them out by their product, so a product brought back has them at once."""
+    _check_open(shop)
+    return Batch.objects.filter(shop=shop).order_by("product_id", F("expiry_date").asc(nulls_last=True), "lot_number")
+
+
+def stock_balance_rows(shop: Shop) -> QuerySet[StockBalance]:
+    """Every stock total of the shop, a total at 0 included: a total left out at 0 would need an `archive` line each
+    time a shelf runs empty, and the laptop must read "kilo 0", never the last number it had. Each with its location's
+    side (`side`), as a laptop knows the shop's sides, not its stock locations: R1 has one location per side (ADR-0002),
+    and a location never moves to another side. Read in the same query, so a page of totals asks no more. An archived
+    product's totals stay, as its batches do."""
+    _check_open(shop)
+    return (
+        StockBalance.objects.filter(shop=shop)
+        .annotate(side=F("location__side"))
+        .order_by("product_id", "location_id", "batch_id", "pk")
     )
 
 

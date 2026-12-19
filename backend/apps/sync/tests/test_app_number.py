@@ -44,6 +44,21 @@ LISTS_BY_APP_NUMBER = {
         "selling_unit",
         "price",
     ],
+    # STK-2: the stock, the drugs' batches and the totals.
+    4: [
+        "side",
+        "payment_account",
+        "staff",
+        "setting",
+        "tag",
+        "product",
+        "product_side",
+        "product_tag",
+        "selling_unit",
+        "price",
+        "batch",
+        "stock_balance",
+    ],
 }
 
 

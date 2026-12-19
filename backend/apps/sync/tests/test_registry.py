@@ -55,7 +55,7 @@ from apps.shops.services import add_side
 from apps.sync.api.serializers import StaffRecord
 from apps.sync.registry import REGISTRY
 from apps.sync.selectors import last_change_number
-from apps.sync.tests.products import sold_product
+from apps.sync.tests.products import drug_in_stock, sold_product
 from tests.change_log import last_line, lines_written
 
 pytestmark = pytest.mark.django_db
@@ -117,6 +117,8 @@ def test_registry_names_each_table_by_its_link_type_code(shop_a: Shop) -> None:
         "product_tag",
         "selling_unit",
         "price",
+        "batch",
+        "stock_balance",
     ]
     for code, entry in REGISTRY.items():
         assert entry.code == code
@@ -142,6 +144,8 @@ def test_each_list_keeps_to_its_own_shop_with_every_shop_open(
     for shop, side, fine, product in ((shop_a, dawa, "1250.00", "Pumba"), (shop_b, side_b, "1750.00", "Mbolea")):
         add_row(shop, LATE_FINE, fine, shop_today(shop))
         sold_product(shop, side, product)
+        # A drug's lot and its stock, for the stock's two lists (STK-2).
+        drug_in_stock(shop, side, f"Dawa ya {product}")
     # Setting the shops up wrote lines too (SYNC-15), so shop A's cursor is counted from where this test starts.
     start_a = last_line(shop_a)
     with shop_context(shop_a), recording_changes(shop_a):
