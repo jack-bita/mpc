@@ -61,44 +61,50 @@ def find_or_add_batch(
         raise ShopMismatch("find_or_add_batch was given a product of another shop.")
     if by is not None and by.shop_id != product.shop_id:
         raise ShopMismatch("find_or_add_batch was given a person of another shop.")
-    # S3: only a product that tracks batches has them. Pumba has none: its stock lines name no batch.
-    if not product.tracks_batches:
-        raise ValidationError(
-            {
-                "product": ValidationError(
-                    "Only a product that tracks batches has batches.", code="batch.product_without_batches"
-                )
-            }
+    with transaction.atomic():
+        # The product read again and locked until the commit, as a posting locks it (_lock_products): Meneja switching
+        # its batches off at this very moment (change_product) either comes first, and is seen below, or waits for
+        # this batch's document, whose stock lines then keep it (batches_fixed). Two deliveries bringing the same new
+        # lot take turns here too, so the second finds the first one's row.
+        fresh = _lock_products([product])[product.pk]
+        # S3: only a product that tracks batches has them. Pumba has none: its stock lines name no batch.
+        if not fresh.tracks_batches:
+            raise ValidationError(
+                {
+                    "product": ValidationError(
+                        "Only a product that tracks batches has batches.", code="batch.product_without_batches"
+                    )
+                }
+            )
+        batch = Batch(
+            shop_id=fresh.shop_id,
+            product=fresh,
+            lot_number=lot_number,
+            expiry_date=expiry_date,
+            supplier=supplier,
+            unit_cost=unit_cost,
+            first_received_at=received_at,
+            created_by=by,
         )
-    batch = Batch(
-        shop_id=product.shop_id,
-        product=product,
-        lot_number=lot_number,
-        expiry_date=expiry_date,
-        supplier=supplier,
-        unit_cost=unit_cost,
-        first_received_at=received_at,
-        created_by=by,
-    )
-    # The table's checks, which also trim the lot, so the lookup below reads the lot as it is kept. Its unique rule is
-    # left out here: a lot already there is no mistake, it is the row to give back.
-    batch.full_clean(validate_constraints=False)
-    found = _existing(batch)
-    if found is not None:
-        return found
-    try:
-        # A savepoint of its own: two deliveries bringing the same new lot at the same second both find nothing above,
-        # and the second insert meets the database's unique rule. Only this part goes back, and the first one's row,
-        # committed by then, is read and given back, so the caller's transaction goes on.
-        with transaction.atomic():
-            batch.save(force_insert=True)
-    except IntegrityError:
+        # The table's checks, which also trim the lot, so the lookup below reads the lot as it is kept. Its unique rule
+        # is left out here: a lot already there is no mistake, it is the row to give back.
+        batch.full_clean(validate_constraints=False)
         found = _existing(batch)
-        if found is None:
-            # Another rule broke, not the lot's: a bug, said as it is.
-            raise
-        return found
-    return batch
+        if found is not None:
+            return found
+        try:
+            # A savepoint of its own, the last guard behind the product's lock: should a second insert of the same lot
+            # ever meet the database's unique rule (a caller that came in some other way), only this part goes back,
+            # and the first one's row is read and given back, so the caller's transaction goes on.
+            with transaction.atomic():
+                batch.save(force_insert=True)
+        except IntegrityError:
+            found = _existing(batch)
+            if found is None:
+                # Another rule broke, not the lot's: a bug, said as it is.
+                raise
+            return found
+        return batch
 
 
 def _existing(batch: Batch) -> Batch | None:
@@ -294,14 +300,15 @@ def _a_quantity(quantity: object) -> bool:
     )
 
 
-def _lock_products(lines: Sequence[StockLine]) -> dict[uuid.UUID, Product]:
-    # The products the lines name, read again and locked until the commit, by id. Meneja switching a product's batches
-    # on at the very moment its first line posts (change_product) must wait for this posting, or this posting for that
-    # change: whichever comes second sees the other, so the book never holds a line its product's batches deny (S3).
+def _lock_products(lines: Sequence[StockLine] | Sequence[Product]) -> dict[uuid.UUID, Product]:
+    # The products the lines name (or the products given, find_or_add_batch), read again and locked until the commit,
+    # by id. Meneja switching a product's batches on at the very moment its first line posts (change_product) must
+    # wait for this posting, or this posting for that change: whichever comes second sees the other, so the book never
+    # holds a line its product's batches deny (S3).
     # FOR NO KEY UPDATE, the lock change_product's editing() takes too, so the two meet; another sale of the same
     # product waits a moment, as it would for its total's row anyway. In the order of their ids, so two documents with
     # the same products in another order take turns, instead of each holding what the other needs (a deadlock).
-    ids = sorted({line.product.pk for line in lines})
+    ids = sorted({row.pk if isinstance(row, Product) else row.product.pk for row in lines})
     rows = Product.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")
     return {product.pk: product for product in rows}
 

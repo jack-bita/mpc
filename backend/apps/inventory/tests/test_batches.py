@@ -20,7 +20,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.catalog.models import Product
-from apps.catalog.services import StartingSide, add_product
+from apps.catalog.services import StartingSide, add_product, change_product
 from apps.core.links import link_type_of
 from apps.core.tenancy import ShopMismatch, shop_context
 from apps.inventory.models import Batch
@@ -133,6 +133,33 @@ def test_batch_refused_for_product_without_batches(shop_a: Shop, side_a: Side) -
         _find(pumba)
     assert refused.value.error_dict["product"][0].code == "batch.product_without_batches"
     with shop_context(shop_a):
+        assert not Batch.objects.exists()
+
+
+def test_batch_read_against_the_product_as_it_is_now(dip: Product) -> None:
+    # The caller read the dip a moment ago, tracking batches; Meneja has switched batches off since, before any stock
+    # moved (change_product). The batch is checked against the product read again under its lock, so no stray batch is
+    # added for a product that has none; and a posting, which takes the same lock, comes after it, never in between.
+    stale = dip
+    with shop_context(dip.shop):
+        fresh = Product.objects.get(pk=dip.pk)
+        change_product(
+            fresh,
+            version=fresh.version,
+            name=fresh.name,
+            other_names=fresh.other_names,
+            base_unit=fresh.base_unit_id,
+            barcodes=fresh.barcodes,
+            tracks_batches=False,
+            prescription_only=fresh.prescription_only,
+            tags=[],
+            by=None,
+        )
+    assert stale.tracks_batches
+    with pytest.raises(ValidationError) as refused:
+        _find(stale)
+    assert refused.value.error_dict["product"][0].code == "batch.product_without_batches"
+    with shop_context(dip.shop):
         assert not Batch.objects.exists()
 
 
