@@ -103,6 +103,29 @@ def test_a_posting_records_each_total_it_changes(
     assert sorted(lines) == sorted(("stock_balance", total, "upsert") for total in totals)
 
 
+def test_a_documents_totals_are_numbered_in_a_fixed_order(
+    shop_a: Shop, pumba: Product, dip: Product, shelf: StockLocation
+) -> None:
+    # One delivery moves two totals: they get their numbers by the totals' ids, whatever order the database reads the
+    # rows in, so the log reads the same each time the same document is posted. The dip's total is the older, made by
+    # an earlier delivery; this one names pumba first, and PostgreSQL's update writes pumba's row first, so a read in
+    # the rows' own order would give pumba first too.
+    lot = _batch(dip, "LT-1")
+    with shop_context(shop_a):
+        _post(MovementType.RECEIPT, StockLine(shelf, dip, Decimal("6"), batch=lot))
+        _post(MovementType.RECEIPT, StockLine(shelf, pumba, Decimal("1")))
+    with shop_context(shop_a), lines_written(shop_a) as lines:
+        _post(
+            MovementType.RECEIPT,
+            StockLine(shelf, pumba, Decimal("500")),
+            StockLine(shelf, dip, Decimal("12"), batch=lot),
+        )
+    with shop_context(shop_a):
+        older, newer = _total_id(shelf, dip, lot), _total_id(shelf, pumba)
+    assert older < newer
+    assert [record for _code, record, _op in lines] == [older, newer]
+
+
 def test_two_lines_of_one_total_record_it_once(shop_a: Shop, pumba: Product, shelf: StockLocation) -> None:
     # One sale may rightly post two lines of pumba (a bag and some kilos loose): one total, so one line in the log.
     with shop_context(shop_a), lines_written(shop_a) as lines:

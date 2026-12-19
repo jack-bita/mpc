@@ -294,11 +294,12 @@ def _record_totals(lines: Sequence[StockLine]) -> None:
     # Name each total the lines changed, so the laptops pull it (STK-2). _add_to_total never reads a total (its test
     # pins that), so the ids are read here, once for the whole document, after every line is added: each row is locked
     # by this transaction's own update by then, and only its id is read, never its quantity to write back. Two lines of
-    # the same total are one row, which the block names once.
+    # the same total are one row, which the block names once. By id, so a document's totals take their numbers in the
+    # same order each time, whatever order PostgreSQL reads the rows in.
     keys = Q()
     for line in lines:
         keys |= Q(location=line.location, product=line.product, batch=line.batch)
-    for total in StockBalance.objects.filter(keys).only("pk", "shop"):
+    for total in StockBalance.objects.filter(keys).only("pk", "shop").order_by("pk"):
         record_change(total)
 
 
