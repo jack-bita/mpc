@@ -178,7 +178,12 @@ def post_movements(
         raise ValidationError("This is not a kind of stock line the shop posts.", code="stock.type_unknown")
     reason = _checked_reason(type, reason, by)
     _check_source(source_type)
-    # T1 first, before any row is locked: a row of another shop is a bug in the calling code.
+    # T1 first, before any row is locked: a row of another shop is a bug in the calling code. The open shop and who
+    # records are checked before the lines, so a document with none still fails closed: NoShopSelected with no shop
+    # open, a person of another shop refused (CORE-2).
+    shop = current_shop()  # NoShopSelected with no shop open
+    if by is not None and by.shop_id != shop:
+        raise ShopMismatch("post_movements was given a person of another shop.")
     for line in lines:
         _check_shop(line, by)
     # Nothing to post: no block, so no shop's counter is touched for a document with no stock in it.

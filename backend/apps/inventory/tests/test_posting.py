@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from apps.catalog.models import Product
 from apps.catalog.services import StartingSide, add_product, write_units
-from apps.core.tenancy import ShopMismatch, shop_context
+from apps.core.tenancy import NoShopSelected, ShopMismatch, shop_context
 from apps.inventory import services
 from apps.inventory.models import Batch, MovementType, StockBalance, StockMovement
 from apps.inventory.services import StockLine, _add_to_total, find_or_add_batch, post_movements
@@ -319,6 +319,25 @@ def test_no_lines_post_nothing(shop_a: Shop) -> None:
             == []
         )
         assert not StockMovement.objects.exists()
+
+
+def test_no_lines_still_need_the_shop_open(shop_a: Shop, staff_b: StaffMember) -> None:
+    # A document with no stock lines writes nothing, but the service still fails closed (T1, CORE-2): with no shop open
+    # it refuses, and so does a person of another shop, as for a document with lines.
+    def nothing(by: StaffMember | None) -> list[StockMovement]:
+        return post_movements(
+            type=MovementType.SALE,
+            lines=[],
+            source_type=DOCUMENT,
+            source_id=uuid.uuid7(),
+            occurred_at=timezone.now(),
+            by=by,
+        )
+
+    with pytest.raises(NoShopSelected):
+        nothing(None)
+    with shop_context(shop_a), pytest.raises(ShopMismatch):
+        nothing(staff_b)
 
 
 def test_cost_whole_above_zero(pumba: Product, shelf: StockLocation) -> None:
