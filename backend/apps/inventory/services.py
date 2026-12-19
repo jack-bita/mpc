@@ -23,7 +23,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from apps.catalog.models import Product, whole_above_zero
+from apps.catalog.models import QUANTITY_TOP, Product, whole_above_zero
 from apps.core.tenancy import ShopMismatch, current_shop
 from apps.core.type_codes import TYPE_CODE_SHAPE
 from apps.inventory.models import (
@@ -140,12 +140,13 @@ def post_movements(
     of pumba, −150 kg from Vyakula's shelf. One type for every line, as a document is one kind of action. `source_type`
     and `source_id`: the document, by its type code (apps/core/links.py) and its id. `occurred_at`: when it happened,
     which may be before now. `by`: who records it, None for the system. `reason`: why, for a loss and an adjustment
-    (S4). Read inside the shop; joins the caller's transaction. Refuses, each with its code, a quantity of 0
-    (stock.quantity_zero), a sign the type doesn't take (stock.wrong_sign), a loss or an adjustment with no reason or
-    no name (stock.reason_required), a buying price that isn't whole shillings above 0 (stock.cost_invalid), a drug's
-    line with no lot (stock.batch_required), a lot on a product with none (stock.batch_not_tracked) or of another
-    product (stock.batch_other_product). A row of another shop is a server error (T1). Never refuses for going below
-    0 (D10). Returns the lines as saved, in the order given."""
+    (S4). Read inside the shop; joins the caller's transaction. Refuses, each with its code, a quantity that isn't a
+    Decimal with at most 3 places (stock.quantity_invalid), a quantity of 0 (stock.quantity_zero), a sign the type
+    doesn't take (stock.wrong_sign), a loss or an adjustment with no reason or no name (stock.reason_required), a
+    buying price that isn't whole shillings above 0 (stock.cost_invalid), a drug's line with no lot
+    (stock.batch_required), a lot on a product with none (stock.batch_not_tracked) or of another product
+    (stock.batch_other_product). A row of another shop is a server error (T1). Never refuses for going below 0 (D10).
+    Returns the lines as saved, in the order given."""
     # A reversal names the line it fixes, which a document's lines don't: it has its own service.
     if type == MovementType.REVERSAL:
         raise ValueError("Post a reversal with reverse_movement, which names the line it fixes.")
@@ -281,6 +282,18 @@ def _check_shop(line: StockLine, by: StaffMember | None) -> None:
         raise ShopMismatch("post_movements was given a person of another shop.")
 
 
+def _a_quantity(quantity: object) -> bool:
+    # A quantity as the stock book keeps it (numeric(14,3)): a finite Decimal, below QUANTITY_TOP either way, with no
+    # 4th place ("1.5000" is fine: its 4th place is 0). The top is checked first, as quantize can't hold a number too
+    # long for Python's own precision.
+    return (
+        isinstance(quantity, Decimal)
+        and quantity.is_finite()
+        and abs(quantity) < QUANTITY_TOP
+        and quantity == quantity.quantize(Decimal("0.001"))
+    )
+
+
 def _lock_products(lines: Sequence[StockLine]) -> dict[uuid.UUID, Product]:
     # The products the lines name, read again and locked until the commit, by id. Meneja switching a product's batches
     # on at the very moment its first line posts (change_product) must wait for this posting, or this posting for that
@@ -297,6 +310,13 @@ def _check_line(type: MovementType, line: StockLine, product: Product) -> None:
     # Every other rule of one line, before anything is written, so a refused document writes nothing. `product`: the
     # line's product as read under the lock. The database keeps the same rules (apps/inventory/models.py), the last
     # guard; S3's are this service's alone, as the table can't read the product's row.
+    # Rule 3 and S1: a Decimal with at most 3 places, below the column's top. PostgreSQL would round a 4th place itself,
+    # the line alone and the total only after its adding, and the two would drift apart; a float is never exact. The
+    # document rounds first, with the shared function (ADR-0024).
+    if not _a_quantity(line.quantity):
+        raise ValidationError(
+            "A stock quantity is an exact number with at most 3 places.", code="stock.quantity_invalid"
+        )
     if line.quantity == 0:
         raise ValidationError("A stock line moves something.", code="stock.quantity_zero")
     # The sign follows the type: in, out, or either way.

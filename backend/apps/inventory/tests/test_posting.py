@@ -205,6 +205,31 @@ def test_zero_refused(pumba: Product, shelf: StockLocation) -> None:
     assert refused.value.code == "stock.quantity_zero"
 
 
+@pytest.mark.parametrize(
+    "quantity",
+    [Decimal("0.0005"), Decimal("-0.1875"), Decimal("100000000000"), Decimal("NaN"), Decimal("Infinity"), 1.5, 5],
+)
+def test_quantity_has_at_most_three_places(pumba: Product, shelf: StockLocation, quantity: object) -> None:
+    # Rule 3 and S1: a quantity is a Decimal with at most 3 places, as the column keeps (03 §9). PostgreSQL would round
+    # a 4th place itself, the line alone and the total only after its adding, so the two would drift apart: +0.0005 kept
+    # as +0.001, then −0.0005 as −0.001, a book of 0 and a total of 0.001. 1.5 bags of a 0.125 kg packet is −0.1875: the
+    # document rounds it with the shared function first (ADR-0024). A float or an int is refused too, and so is a size
+    # past the column's top, or no number at all.
+    with pytest.raises(ValidationError) as refused:
+        _post(MovementType.RECEIPT, StockLine(shelf, pumba, quantity))  # type: ignore[arg-type]
+    assert refused.value.code == "stock.quantity_invalid"
+    with shop_context(pumba.shop):
+        assert not StockMovement.objects.exists()
+
+
+def test_three_places_kept_exactly(pumba: Product, shelf: StockLocation) -> None:
+    # The finest a column keeps: 0.001 kg in and out, the book and its total both 0, never apart.
+    _post(MovementType.RECEIPT, StockLine(shelf, pumba, Decimal("0.001")))
+    _post(MovementType.SALE, StockLine(shelf, pumba, Decimal("-0.0010")))
+    assert _book(shelf, pumba) == [Decimal("0.001"), Decimal("-0.001")]
+    assert _total(shelf, pumba) == Decimal("0")
+
+
 @pytest.mark.parametrize("type", [MovementType.LOSS, MovementType.COUNT_ADJUSTMENT])
 def test_reason_required_for_loss_adjustment_reversal(
     pumba: Product, shelf: StockLocation, staff_a: StaffMember, type: MovementType

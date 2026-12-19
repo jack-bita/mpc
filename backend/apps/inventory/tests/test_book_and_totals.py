@@ -122,7 +122,8 @@ def world(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> World:
 
 
 # One line a document posts: its type (every one R1 posts but a reversal, which has its own step), which of the six
-# totals, how much (up to 3 places, as the column keeps), and for a count, which way.
+# totals, how much (up to 3 places, as the column keeps and the service takes: a 4th place is refused,
+# test_quantity_has_at_most_three_places), and for a count, which way.
 POSTING = st.tuples(
     st.just("post"),
     st.sampled_from([t for t in MovementType if t != MovementType.REVERSAL]),
