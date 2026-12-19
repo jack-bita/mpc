@@ -9,6 +9,7 @@ import {
   DIPSHAMBA,
   MINYOO,
   PAMBA,
+  product,
   PUMBA_ON_VYAKULA,
   shopCatalog,
   theLaptopSells,
@@ -127,9 +128,18 @@ describe("a close match", () => {
     });
   });
 
-  it("needs four letters typed: 'yo' brings nothing, though 'ya' is a letter off", () => {
-    // A two-letter word one letter off matches nearly anything ("ya", "yai"), so short words never come close.
-    expect(findProducts(dawa, "yo")).toEqual({ products: [], close: false });
+  it("needs four letters typed: 'dap' brings nothing, though 'dip' is a letter off", () => {
+    // Three letters are the edge: MiniSearch would allow them one letter off (0.6 rounds to 1), and a slip
+    // that short matches too much. Two letters round to none by themselves.
+    const dip = product(397, "Dip 1 L");
+    const withDip = {
+      ...shopCatalog(),
+      product: [...shopCatalog().product, dip],
+    };
+    const search = searchIndex(withDip, DAWA.id);
+    // "dip" finds it, Dipshamba beside it by the start of its word.
+    expect(names(findProducts(search, "dip"))).toContain(dip.name);
+    expect(findProducts(search, "dap")).toEqual({ products: [], close: false });
   });
 
   it("is tried on every word, and each must still match", () => {
