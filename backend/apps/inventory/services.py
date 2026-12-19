@@ -315,10 +315,12 @@ def _lock_products(lines: Sequence[StockLine] | Sequence[Product]) -> dict[uuid.
     # The products the lines name (or the products given, find_or_add_batch), read again and locked until the commit,
     # by id. Meneja switching a product's batches on at the very moment its first line posts (change_product) must
     # wait for this posting, or this posting for that change: whichever comes second sees the other, so the book never
-    # holds a line its product's batches deny (S3).
-    # FOR NO KEY UPDATE, the lock change_product's editing() takes too, so the two meet; another sale of the same
-    # product waits a moment, as it would for its total's row anyway. In the order of their ids, so two documents with
-    # the same products in another order take turns, instead of each holding what the other needs (a deadlock).
+    # holds a line its product's batches deny (S3). FOR NO KEY UPDATE, the lock change_product's editing() takes too,
+    # so the two meet. The cost: every posting of the same product takes turns with this one, from any shelf and any
+    # lot, until the caller's whole transaction commits (a sale's, with its payment), not only this function; a sale of
+    # other products doesn't wait. In the order of their ids, so two documents with the same products in another order
+    # take turns, instead of each holding what the other needs (a deadlock); a caller that locks other rows too (a
+    # drawer's session, a contact's debts) takes them in 03 §5.5's order.
     ids = sorted({row.pk if isinstance(row, Product) else row.product.pk for row in lines})
     rows = Product.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")
     return {product.pk: product for product in rows}

@@ -137,7 +137,7 @@ WEEK = st.lists(st.one_of(POSTING, FIX), max_size=25)
 
 
 @settings(
-    # 100 weeks a run, Hypothesis's own default, about 45 seconds here: each run of CI tries 100 new ones, so the rule
+    # 100 weeks a run, Hypothesis's own default, about 25 seconds here: each run of CI tries 100 new ones, so the rule
     # meets thousands of weeks over the card's life, and a week that ever broke it is tried first on that machine.
     max_examples=100,
     # A week is many database writes: no time limit per week, as a busy runner is slow, not wrong.

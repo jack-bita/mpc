@@ -443,7 +443,7 @@ def test_two_posts_at_once_lose_nothing(shop_a: Shop, side_a: Side, first_ever: 
     with transaction.atomic():
         _post(MovementType.SALE, StockLine(shelf, pumba, Decimal("-50")))
         thread, ended = in_another_transaction(second)
-        # The first holds the total's row (or its new insert) until it commits: the second must be waiting for it now.
+        # The first holds the product's lock until it commits: the second must be waiting for it now.
         wait_until_someone_waits_for_me()
     thread.join()
     assert not isinstance(ended[0], BaseException), ended[0]

@@ -11,7 +11,8 @@ reversal, that points at it (S4). E1's pumba: +1,000 kg opening, −150 sold as 
 
 A StockBalance is the running total beside the book, one row per place × product × batch: 1,335.5 kg of pumba on
 Vyakula's shelf. It saves adding up the whole book on every search, and it always equals the book's sum (S1): it is
-changed only with a line, in the same transaction, by one atomic increment (post_movements).
+changed only with a line, in the same transaction: its row made at 0 if it is new, then the line's quantity added by
+PostgreSQL itself, never read first (post_movements).
 
 Who may post is the document's that posts (a sale, a delivery, a loss, a count), asked before it calls the services in
 apps/inventory/services.py; the rules here are the ones the tables keep whoever writes, the last guard (03 §5.6).
@@ -198,7 +199,9 @@ class StockMovement(AppendOnly):
                 name="inventory_stockmovement_sign_follows_type",
                 violation_error_code="stock.wrong_sign",
             ),
-            # A reversal names the line it fixes, and only a reversal names one.
+            # A reversal names the line it fixes, and only a reversal names one. That its quantity is the line's
+            # opposite, and that the line is no reversal itself, only reverse_movement checks: the table can't read the
+            # other row.
             models.CheckConstraint(
                 condition=models.Q(type=MovementType.REVERSAL, reverses__isnull=False)
                 | (~models.Q(type=MovementType.REVERSAL) & models.Q(reverses__isnull=True)),
