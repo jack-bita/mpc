@@ -18,15 +18,15 @@ import {
   ASHA,
   CHAKULA,
   DAWA_SIDE,
+  DIP_LOT,
   IDLE_15,
   IDLE_RULE,
-  DIP_LOT,
   KILO_1400,
   PUMBA,
   PUMBA_KILO,
   PUMBA_ON_DAWA,
-  PUMBA_TAGGED,
   PUMBA_STOCK,
+  PUMBA_TAGGED,
 } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";

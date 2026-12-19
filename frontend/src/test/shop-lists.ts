@@ -116,8 +116,8 @@ export const PUMBA_STOCK: Schemas["StockBalanceRecord"] = {
   quantity: "1335.500",
 };
 
-/** Lot LT-1 of a tick dip, expiring 30 June 2027: a drug the shop no longer sells (archived), so its
- * product isn't in the list, as a batch's own row stays (STK-2). */
+/** Lot LT-1 of a tick dip, expiring 30 June 2027 (STK-2). The dip itself isn't in BOOTSTRAP's list of
+ * products, so a test that needs it on sale puts it on the laptop first (stock.test.ts). */
 export const DIP_LOT: Schemas["BatchRecord"] = {
   id: "019a5e00-0000-7000-8000-000000000209",
   product: "019a5e00-0000-7000-8000-00000000020a",
