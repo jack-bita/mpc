@@ -659,7 +659,7 @@
       ]
     },
     {
-      "note": "The stock book and its totals (STK-1, apps/inventory/services.py), which a document posts to: a line of 0, a sign its type doesn't take, a loss or an adjustment with no reason or name (S4), a buying price that isn't whole shillings above 0, a drug's line with no lot or a lot where none belongs or of another product (S3), a document's code of the wrong shape; and the tables' own rules behind them: a type, a reversal with no line, a line reversed twice, a total twice. No screen sends them yet: STK-6's loss button moves stock.reason_required to sentences, and SALE-2 and STK-3 the ones their forms can meet.",
+      "note": "The stock book and its totals (STK-1, apps/inventory/services.py), which a document posts to: a line of 0, a sign its type doesn't take, a loss or an adjustment with no reason or name (S4), a buying price that isn't whole shillings above 0, a drug's line with no lot or a lot where none belongs or of another product (S3), a document's code of the wrong shape; a reversal of a reversal (reverse_movement); and the tables' own rules behind them: a type, a reversal with no line, a line reversed twice, a total twice. No screen sends them yet: STK-6's loss button moves stock.reason_required to sentences, and SALE-2 and STK-3 the ones their forms can meet.",
       "codes": [
         "stock.batch_not_tracked",
         "stock.batch_other_product",
@@ -667,6 +667,7 @@
         "stock.cost_invalid",
         "stock.quantity_zero",
         "stock.reason_required",
+        "stock.reversal_reversed",
         "stock.reversal_unlinked",
         "stock.reversed_already",
         "stock.source_type_invalid",

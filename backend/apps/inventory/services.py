@@ -3,7 +3,8 @@ totals (STK-1).
 
 find_or_add_batch gives the one row of a drug's lot, adding it the first time a delivery (STK-3) or the opening count
 (STK-7) brings it. post_movements is the one way stock moves: it writes a document's lines to the book and adds each
-to its total, in one transaction, so the two never disagree (S1).
+to its total, in one transaction, so the two never disagree (S1). reverse_movement fixes a wrong line by a new one that
+undoes it, as a line is never changed (T2, S4).
 
 No route calls these yet, so none asks a permission key: each document's card asks who may (a delivery's
 stock.receive) before it calls them, inside its own transaction. Each still checks that every row it links to is the
@@ -20,6 +21,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import F
+from django.utils import timezone
 
 from apps.catalog.models import Product, whole_above_zero
 from apps.core.tenancy import ShopMismatch, current_shop
@@ -179,6 +181,57 @@ def post_movements(
             _add_to_total(line)
             saved.append(movement)
     return saved
+
+
+def reverse_movement(movement: StockMovement, *, reason: str, by: StaffMember | None) -> StockMovement:
+    """Fix a wrong line of the stock book (S4, T2): a new `reversal` line with the opposite quantity, at the same place,
+    product and lot, with the same buying price and document, that points at it (`reverses`), and its total put back,
+    in one transaction. 3 bags of pumba booked sold by mistake (−150 kg) get +150 kg. Dated now, when the fix is made,
+    so a day already reported keeps its numbers. `reason`: why; `by`: who fixes it, never the system alone (S4). Read
+    inside the line's shop; joins the caller's transaction. Refuses no reason or no name (stock.reason_required), a line
+    reversed already (stock.reversed_already) and a reversal (stock.reversal_reversed): the right line is posted again
+    instead. A line or a person of another shop is a server error (T1). Returns the reversal as saved."""
+    # T1 first: a line or a person of another shop here is a bug in the calling code.
+    if movement.shop_id != current_shop():
+        raise ShopMismatch("reverse_movement was given a line of another shop.")
+    if by is not None and by.shop_id != movement.shop_id:
+        raise ShopMismatch("reverse_movement was given a person of another shop.")
+    reason = _checked_reason(MovementType.REVERSAL, reason, by)
+    # A fix of a fix would make the book read in circles: post the right line again instead.
+    if movement.type == MovementType.REVERSAL:
+        raise ValidationError(
+            "A reversal is never reversed: post the right line again.", code="stock.reversal_reversed"
+        )
+    # The fix is the wrong line's mirror: its total goes back by exactly what the line took or gave.
+    line = StockLine(
+        movement.location, movement.product, -movement.quantity, batch=movement.batch, unit_cost=movement.unit_cost
+    )
+    with transaction.atomic():
+        # The product's lock, as a posting takes it: two people fixing the same line at once take turns, and the second
+        # sees the first's fix below, never a second one.
+        _lock_products([line])
+        if StockMovement.objects.filter(reverses=movement).exists():
+            raise ValidationError("This stock line is fixed already.", code="stock.reversed_already")
+        reversal = StockMovement(
+            shop_id=movement.shop_id,
+            location=movement.location,
+            product=movement.product,
+            batch=movement.batch,
+            quantity=line.quantity,
+            type=MovementType.REVERSAL,
+            unit_cost=movement.unit_cost,
+            occurred_at=timezone.now(),
+            source_type=movement.source_type,
+            source_id=movement.source_id,
+            reason=reason,
+            created_by=by,
+            reverses=movement,
+        )
+        # A new line, never an update (T2); the database's own rule (inventory_stockmovement_reversed_once) is the last
+        # guard behind the check above.
+        reversal.save(force_insert=True)
+        _add_to_total(line)
+    return reversal
 
 
 def _add_to_total(line: StockLine) -> None:
