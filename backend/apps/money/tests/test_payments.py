@@ -4,8 +4,9 @@ The shop's story: a customer buys two bottles of dawa ya kupe on shop A's Dawa s
 Asha (staff_a) takes it into side D's drawer at 10:14. The server keeps one row, never changed; a wrong one is voided
 once, with who, when and why. Each test works inside `shop_context(shop_a)`, as a visit does (CORE-2).
 
-These first tests write rows straight to the table, past any service, to prove that PostgreSQL itself keeps the rules
-(03 §5.6): whatever code writes, a payment is never changed or deleted, and its void stamp is whole.
+The first tests write rows straight to the table, past any service, to prove that PostgreSQL itself keeps the rules
+(03 §5.6): whatever code writes, a payment is never changed or deleted, and its void stamp is whole. Then
+take_cash_payment, the one way a payment is kept (apps/money/services.py).
 """
 
 import datetime as dt
@@ -13,13 +14,23 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.core.tenancy import shop_context
+from apps.core.tenancy import ShopMismatch, shop_context
 from apps.money.models import Payment, PaymentMethod
+from apps.money.services import take_cash_payment
 from apps.people.models import StaffMember
-from apps.shops.models import PaymentAccount, PaymentAccountKind, PaymentAccountSide, Shop, Side
+from apps.shops.models import (
+    PaymentAccount,
+    PaymentAccountKind,
+    PaymentAccountSide,
+    PaymentAccountStatus,
+    Shop,
+    Side,
+)
+from apps.shops.services import add_side
 
 pytestmark = pytest.mark.django_db
 
@@ -118,3 +129,157 @@ def test_payment_is_kept_as_written(shop_a: Shop, side_a: Side, staff_a: StaffMe
         kept = Payment.objects.get(pk=payment_id)
     assert (kept.side_id, kept.account_id, kept.amount) == (side_a.pk, _drawer(side_a).pk, TWELVE_THOUSAND)
     assert (kept.received_by_id, kept.received_at, kept.voided_at) == (staff_a.pk, AT_10_14, None)
+
+
+# take_cash_payment, the one way a payment is kept.
+
+
+def _take(side: Side, staff: StaffMember, **values: object) -> Payment:
+    # The story's payment, through the service, inside the side's shop as a visit is: taken and typed by `staff`; a
+    # test changes one value.
+    arguments: dict[str, object] = {
+        "payment_id": uuid.uuid7(),
+        "side": side,
+        "account": _drawer(side),
+        "amount": TWELVE_THOUSAND,
+        "received_by": staff,
+        "received_at": AT_10_14,
+        "by": staff,
+    }
+    arguments.update(values)
+    with shop_context(side.shop_id):
+        return take_cash_payment(**arguments)  # type: ignore[arg-type]
+
+
+def _codes(refusal: pytest.ExceptionInfo[ValidationError]) -> dict[str, list[str]]:
+    # Each box's codes, as the one error shape sends them (ADR-0040).
+    return {box: [error.code or "" for error in errors] for box, errors in refusal.value.error_dict.items()}
+
+
+def _kept(shop: Shop) -> int:
+    with shop_context(shop):
+        return Payment.objects.count()
+
+
+def test_cash_payment_kept_into_the_sides_drawer(
+    shop_a: Shop, side_a: Side, staff_a: StaffMember, staff_a2: StaffMember
+) -> None:
+    # The story: 12,000 for side D, into D's drawer, taken by Asha at 10:14; typed by another person, who is the row's
+    # created_by, while Asha is who must hold it at the count.
+    payment_id = uuid.uuid7()
+    _take(side_a, staff_a, payment_id=payment_id, by=staff_a2)
+    with shop_context(shop_a):
+        kept = Payment.objects.get(pk=payment_id)
+    assert (kept.side_id, kept.account_id, kept.method, kept.amount) == (
+        side_a.pk,
+        _drawer(side_a).pk,
+        PaymentMethod.CASH,
+        TWELVE_THOUSAND,
+    )
+    assert (kept.received_by_id, kept.received_at, kept.created_by_id) == (staff_a.pk, AT_10_14, staff_a2.pk)
+    assert (kept.voided_at, kept.voided_by_id, kept.void_reason) == (None, None, "")
+
+
+@pytest.mark.parametrize("amount", [Decimal("0"), Decimal("-500"), Decimal("12000.50"), Decimal("NaN"), 12000.0])
+def test_amount_above_zero_and_whole(shop_a: Shop, side_a: Side, staff_a: StaffMember, amount: object) -> None:
+    # M1 and whole shillings: nothing, money out, cents, a number that isn't one, and a float (rule 3) are each refused
+    # beside the amount, and nothing is kept.
+    with pytest.raises(ValidationError) as refusal:
+        _take(side_a, staff_a, amount=amount)
+    assert _codes(refusal) == {"amount": ["payment.amount_invalid"]}
+    assert _kept(shop_a) == 0
+
+
+def test_amount_past_the_column_refused(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # A slip of many zeros, past what numeric(14,2) holds: refused with our own code, not PostgreSQL's overflow.
+    with pytest.raises(ValidationError) as refusal:
+        _take(side_a, staff_a, amount=Decimal("1000000000000"))
+    assert _codes(refusal) == {"amount": ["payment.amount_too_big"]}
+    assert _kept(shop_a) == 0
+
+
+def test_account_must_be_a_cash_drawer(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # Cash typed into the side's Lipa Namba: no drawer's count would hold it, so it is refused beside the account.
+    with shop_context(shop_a):
+        lipa = PaymentAccount.objects.create(
+            shop=shop_a, kind=PaymentAccountKind.MOBILE_MONEY, name="Lipa Namba", provider="M-Pesa", number="000000"
+        )
+        PaymentAccountSide.objects.create(shop=shop_a, account=lipa, side=side_a)
+    with pytest.raises(ValidationError) as refusal:
+        _take(side_a, staff_a, account=lipa)
+    assert _codes(refusal) == {"account": ["payment.not_cash_drawer"]}
+    assert _kept(shop_a) == 0
+
+
+def test_archived_drawer_refused(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # A drawer the shop stopped using is counted by nobody: money kept in it would never be found.
+    drawer = _drawer(side_a)
+    with shop_context(shop_a):
+        PaymentAccount.objects.filter(pk=drawer.pk).update(status=PaymentAccountStatus.ARCHIVED)
+    with pytest.raises(ValidationError) as refusal:
+        _take(side_a, staff_a, account=drawer)
+    assert _codes(refusal) == {"account": ["payment.account_archived"]}
+    assert _kept(shop_a) == 0
+
+
+def test_drawer_of_another_side_refused(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # Side D's money into side F's drawer: each side counts its own drawer, and D's would come out short.
+    with shop_context(shop_a):
+        vyakula = add_side(shop=shop_a, code="F", name="Vyakula", by=None)
+    with pytest.raises(ValidationError) as refusal:
+        _take(side_a, staff_a, account=_drawer(vyakula))
+    assert _codes(refusal) == {"account": ["payment.account_not_for_side"]}
+    assert _kept(shop_a) == 0
+
+
+def test_two_mistakes_named_together(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # A wrong amount and a wrong drawer at once: both named, each beside its own box (ADR-0040).
+    with shop_context(shop_a):
+        vyakula = add_side(shop=shop_a, code="F", name="Vyakula", by=None)
+    with pytest.raises(ValidationError) as refusal:
+        _take(side_a, staff_a, account=_drawer(vyakula), amount=Decimal("0"))
+    assert _codes(refusal) == {"amount": ["payment.amount_invalid"], "account": ["payment.account_not_for_side"]}
+
+
+def test_another_shops_rows_refused(
+    shop_a: Shop, side_a: Side, staff_a: StaffMember, side_b: Side, staff_b: StaffMember
+) -> None:
+    # T1: shop B's drawer, or a person of shop B, named on shop A's payment is a bug in the calling code, refused
+    # loudly before anything is read; and so is shop A's side while shop B is open.
+    for values in ({"account": _drawer(side_b)}, {"received_by": staff_b}, {"by": staff_b}):
+        with pytest.raises(ShopMismatch):
+            _take(side_a, staff_a, **values)
+    with shop_context(side_b.shop_id), pytest.raises(ShopMismatch):
+        take_cash_payment(
+            payment_id=uuid.uuid7(),
+            side=side_a,
+            account=_drawer(side_a),
+            amount=TWELVE_THOUSAND,
+            received_by=staff_a,
+            received_at=AT_10_14,
+            by=staff_a,
+        )
+    assert _kept(shop_a) == 0
+
+
+def test_received_at_needs_a_time_zone(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # 10:14 where? A moment with no time zone would be read in the server's own, hours off: a bug, refused.
+    with pytest.raises(ValueError, match="time zone"):
+        _take(side_a, staff_a, received_at=dt.datetime(2026, 12, 19, 10, 14))
+    assert _kept(shop_a) == 0
+
+
+def test_id_taken_never_overwrites(
+    shop_a: Shop, side_a: Side, staff_a: StaffMember, side_b: Side, staff_b: StaffMember
+) -> None:
+    # 03 §5.4: an id the laptop made is used once. Sent again with another amount, in this shop or another, it is
+    # refused, and the first payment stays as it was.
+    payment_id = uuid.uuid7()
+    _take(side_a, staff_a, payment_id=payment_id)
+    with pytest.raises(ValidationError) as refusal:
+        _take(side_a, staff_a, payment_id=payment_id, amount=Decimal("5000"))
+    assert "id" in refusal.value.error_dict
+    with pytest.raises(IntegrityError):
+        _take(side_b, staff_b, payment_id=payment_id, amount=Decimal("5000"))
+    with shop_context(shop_a):
+        assert Payment.objects.get(pk=payment_id).amount == TWELVE_THOUSAND
