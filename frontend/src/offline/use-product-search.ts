@@ -24,26 +24,34 @@ export function useProductSearch(): ProductSearch | undefined {
   const side = useThisDevice()?.homeSide.id;
 
   // One read transaction, so the four drawers are seen as they stood together: a pull applies a page in
-  // one transaction too, and a product never shows without the lebo the same page gave it.
-  const catalog = useLiveQuery(
+  // one transaction too, and a product never shows without the lebo the same page gave it. The list
+  // carries the name of the database it came from: see below.
+  const read = useLiveQuery(
     async () =>
       db === null
         ? undefined
-        : db.transaction(
-            "r",
-            [db.product, db.tag, db.product_tag, db.product_side],
-            () => readCatalog(db),
-          ),
+        : {
+            from: db.name,
+            catalog: await db.transaction(
+              "r",
+              [db.product, db.tag, db.product_tag, db.product_side],
+              () => readCatalog(db),
+            ),
+          },
     [db],
   );
 
   // Built only when what it reads changes, never at every draw: the live query gives a new list only
-  // after a change, so typing a letter reuses the index.
+  // after a change, so typing a letter reuses the index. And only from this shop's own list: when the
+  // laptop moves to another shop (another tab registers it), the live query keeps giving the old shop's
+  // list for a draw or two, until its read of the new database ends, while the side is already the new
+  // shop's. A list from another database is waited out, never shown.
+  const fromThisShop = read !== undefined && read.from === db?.name;
   return useMemo(
     () =>
-      catalog === undefined || side === undefined
+      !fromThisShop || side === undefined
         ? undefined
-        : searchIndex(catalog, side),
-    [catalog, side],
+        : searchIndex(read.catalog, side),
+    [fromThisShop, read, side],
   );
 }

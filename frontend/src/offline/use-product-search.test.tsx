@@ -6,7 +6,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { saveDevice } from "@/features/devices/this-device";
+import { saveDevice, useThisDevice } from "@/features/devices/this-device";
 import {
   KUPE,
   product,
@@ -42,6 +42,47 @@ describe("the counter's search on a laptop not registered", () => {
   it("is not there: no shop, so no product list", () => {
     const { result } = renderHook(() => useProductSearch());
     expect(result.current).toBeUndefined();
+  });
+});
+
+describe("the counter's search on a laptop moved to another shop", () => {
+  const OTHER_SHOP = "019a5e00-0000-7000-8000-0000000000a2";
+
+  afterEach(async () => {
+    closeShopDatabases();
+    await Dexie.delete(databaseName(OTHER_SHOP));
+  });
+
+  it("never shows the old shop's products, not even for one draw", async () => {
+    // The Dawa laptop sells Tikimaliza; another tab then registers it to another shop, whose list is
+    // empty. Every draw is kept, with the shop the device named at that draw.
+    saveDevice(DAWA_LAPTOP);
+    await theLaptopSells(db());
+    const draws: { shop: string | undefined; found: string[] }[] = [];
+    const { result } = renderHook(() => {
+      const shop = useThisDevice()?.shop.id;
+      const search = useProductSearch();
+      draws.push({ shop, found: namesFor(search, "tikimaliza") });
+      return search;
+    });
+    await waitFor(() =>
+      expect(namesFor(result.current, "tikimaliza")).toEqual([TIKIMALIZA.name]),
+    );
+
+    act(() => {
+      saveDevice({
+        ...DAWA_LAPTOP,
+        shop: { ...DAWA_LAPTOP.shop, id: OTHER_SHOP },
+      });
+    });
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    // No draw for the other shop holds Tikimaliza.
+    const leaked = draws.filter(
+      (draw) => draw.shop === OTHER_SHOP && draw.found.length > 0,
+    );
+    expect(leaked).toEqual([]);
+    expect(draws.some((draw) => draw.shop === OTHER_SHOP)).toBe(true);
   });
 });
 
