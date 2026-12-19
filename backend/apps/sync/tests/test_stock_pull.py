@@ -14,12 +14,12 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db import transaction
 from django.utils import timezone
 from rest_framework.renderers import JSONRenderer
 
 from apps.catalog.models import Product
 from apps.catalog.services import write_units
+from apps.core.changes import ChangeNumbers, recording_changes
 from apps.core.tenancy import shop_context
 from apps.inventory.models import MovementType, StockBalance
 from apps.inventory.services import StockLine, post_movements, reverse_movement
@@ -100,9 +100,11 @@ def test_a_reversal_and_a_new_lot_reach_the_laptop(shop_a: Shop, dawa: Side, sta
 
 @pytest.mark.django_db(transaction=True)
 def test_two_posts_at_once_leave_the_laptop_the_servers_total(shop_a: Shop, dawa: Side) -> None:
-    # Two laptops sell pumba from the same shelf at the same second: the second waits on the product's lock (STK-1),
-    # then posts. Each save names the total, numbered as it commits, so the second's line comes after the first's, and
-    # a laptop that applies the page in order keeps the last: 500 − 50 − 20 = 430, the server's own total.
+    # Two laptops sell pumba from the same shelf at the same second, each sale in its own block, as a sale document
+    # posts (SALE-2): the second waits on the product's lock (STK-1), then posts. Each save writes its own line for the
+    # total, numbered as it commits, so the second's comes after the first's; a laptop that applies the page in order
+    # keeps the last, 500 − 50 − 20 = 430, the server's own total. A page sends each record as it is now, so both lines
+    # carry 430: what proves the order is each save's own number, which its block hands back (ChangeNumbers).
     write_units()  # a transaction test runs after tests that empty every table, units included (write_units)
     pumba = sold_product(shop_a, dawa, "Pumba ya mahindi")
     total = delivered(dawa, pumba, "500")
@@ -110,19 +112,29 @@ def test_two_posts_at_once_leave_the_laptop_the_servers_total(shop_a: Shop, dawa
         shelf = StockLocation.objects.get(pk=total.location_id)
     start = last_line(shop_a)
 
-    def second() -> object:
-        sold(shelf, pumba, "-20")
-        return None
+    def second() -> ChangeNumbers:
+        # Another connection opens no shop of its own (tests/concurrency.py): the sale opens it, then its block.
+        with shop_context(shop_a), recording_changes(shop_a) as numbers:
+            sold(shelf, pumba, "-20")
+        return numbers
 
-    with transaction.atomic():
+    with shop_context(shop_a), recording_changes(shop_a) as first:
         sold(shelf, pumba, "-50")
         thread, ended = in_another_transaction(second)
         # The first holds the product's lock until it commits: the second must be waiting for it now.
         wait_until_someone_waits_for_me()
     thread.join()
-    assert not isinstance(ended[0], BaseException), ended[0]
+    [then] = ended
+    assert isinstance(then, ChangeNumbers), then
+
+    first_number, second_number = first.last, then.last
+    assert first_number is not None and second_number is not None  # each sale took its numbers
+    assert first_number < second_number
 
     page = pulled(shop_a, start)
+    lines = [(change["seq"], change["id"]) for change in page["changes"] if change["entity"] == "stock_balance"]
+    # One line per save, the first sale's first: neither save's line is missing, and their order is the commits'.
+    assert lines == [(first_number, str(total.pk)), (second_number, str(total.pk))]
     laptop: dict[str, str] = {}
     for change in page["changes"]:  # in order, as the laptop applies a page (pull.ts)
         laptop[change["id"]] = change["data"]["quantity"]
