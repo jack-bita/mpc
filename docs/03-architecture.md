@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.123 · 18 Dec 2026 · Portion 3 of the planning pack
+**Version:** 1.124 · 19 Dec 2026 · Portion 3 of the planning pack
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.0; updated by `04-build-plan.md` v1.0 (v1.1)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. Key decisions are in §2 (AD3, AD14 and AD16 confirmed with Jack) and are recorded as ADRs 0015–0032 in `docs/adr/`; AD1 is now ADR-0035 **(v1.4)**, then ADR-0041 **(v1.36)**, then ADR-0043 **(v1.57)**, AD3 ADR-0038 **(v1.16)**, and AD18 ADR-0040 **(v1.30)**. Small open items are in the parking lot (§18). The changes this doc made to the domain model are listed in Appendix B and applied in `02-domain-model.md` v1.1.
+
+**Changes in v1.124** (19 Dec 2026, STK-1's review): §5.5, the locks as STK-1 built them: stock's atomic increment (a row made at 0 if new, then the adding done by PostgreSQL); posting stock locks each product it names, as `change_product` does, in id order; a document takes its locks in the order it posts (drawer, products, debts, change numbers); and the stock book has no retry guard of its own, so each document's idempotency keeps its stock once. Marked **(v1.124)**.
 
 **Changes in v1.123** (18 Dec 2026, CAT-6's review): §6.8, a release that adds a list keeps the laptop's cursor and leaves a note to fill again at the next sync, in place of removing the cursor: a laptop with no cursor shows no PIN tiles, so one updated overnight and opened with no internet would let nobody clock in (04 v1.271). Marked **(v1.123)**.
 
@@ -530,13 +532,15 @@ Confirming a one-screen sale:
 9. Commit. Either all of it is saved, or none of it.
 
 **Locks, so two devices at once can't corrupt the numbers:**
-- Balances use atomic increments (`quantity = quantity + change`, insert-or-update), so no update is lost.
+- Balances use atomic increments (`quantity = quantity + change`, insert-or-update), so no update is lost. Stock's: the total's row made at 0 if it is new (`INSERT … ON CONFLICT DO NOTHING`), then the line added by PostgreSQL, never read first (`_add_to_total`, STK-1) **(v1.124)**.
+- Posting stock locks each product it names (`select_for_update(no_key=True)`, in the order of their ids), the lock `change_product` takes too, so a product's batches and base unit can't change while its first line posts (S2, S3, STK-1). Every posting of that product, from any shelf or lot, then takes turns with it until the document commits **(v1.124)**.
+- A document takes its locks in the order it posts, so two documents never each hold what the other needs: the drawer's open session, then the products, then the contact's open debts, then the change-log numbers last **(v1.124)**.
 - Cash posting locks the drawer's open session row, so cash can't land in a session being approved (M8, M9).
 - Repayment allocation locks the contact's open debts, so two repayments can't clear the same debt (B1).
 - Change-log numbers are taken last, from the shop's counter row (§6.4).
 - An office row other rows link to is locked with `select_for_update(no_key=True)` **(v1.25)**. Two edits of it still take turns, but a new row that only links to it doesn't wait. A link is checked at its commit with a light lock, which a full lock would block, so two managers acting on each other's devices or jobs would each wait for the other (`editing()`, `_locked`, AUTH-8). One exception: a save that changes a plain unique column takes the full lock anyway, as PostgreSQL counts it as part of the row's key. No service does that today **(v1.26)**.
 
-**Idempotent:** a document UUID already posted in the same shop returns the stored result, exactly as the first time.
+**Idempotent:** a document UUID already posted in the same shop returns the stored result, exactly as the first time. The stock book has no such guard of its own: `post_movements` called twice posts twice (one sale may rightly post two lines of one product, a bag and loose kg), so it is the document's idempotency that keeps its stock once (STK-1) **(v1.124)**.
 
 **Offline numbers are facts.** The server recomputes the totals. If a device's numbers differ, the ledgers record what the device agreed with the customer, and a `total_mismatch` Flag is raised ✚ — the customer really paid that amount.
 
