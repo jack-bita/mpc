@@ -1,7 +1,7 @@
 // search.ts — the counter's product search, on the laptop, with no server (CAT-7, 03 §5.14, ADR-0026).
 // Owns the search index over the laptop's product list: which words find a product, how a typed text is
 // cut into words, the two passes, sure matches first and close ones only when there are none, and the
-// order: where the word sits, this laptop's side, and what it sells often.
+// order: where the word sits, this laptop's side, and what it sells often; and a barcode's own lookup.
 //
 // Why on the laptop: search is the sale screen's strongest part (spec principle 4), and the counter
 // works with the internet down (ADR-0019). The office's Bidhaa searches on the server instead (CAT-3);
@@ -221,4 +221,46 @@ function answer(
     .slice(0, MOST)
     .map((hit) => hit.item);
   return { products: found, close };
+}
+
+/** A product a barcode found, and the kipimo it names, if the code was a kipimo's. */
+export interface BarcodeHit {
+  product: Schemas["ProductRecord"];
+  /** The size the code is printed on (the bag of 50 kg), or null for a product's own code. */
+  sellingUnit: Schemas["SellingUnitRecord"] | null;
+}
+
+/** The products a scanned or typed code finds: a product whose barcodes hold it, and a kipimo's product,
+ * with that kipimo. Read through the drawers' own indexes (CAT-6: `*barcodes` on products, `barcode` on
+ * vipimo), so a scan never waits on the word index. Usually one; every one when two share a code, as
+ * nothing on the server stops it (CAT-1), so the seller picks rather than the laptop guessing. */
+export async function findByBarcode(
+  db: ShopDatabase,
+  typed: string,
+): Promise<BarcodeHit[]> {
+  // A scanner types the code and an Enter; a person may leave spaces. Nothing else is changed: a code is
+  // read as printed, never folded.
+  const code = typed.trim();
+  // Most vipimo keep "" as their barcode: an empty code would bring every one of them.
+  if (code === "") return [];
+
+  const [owners, units] = await Promise.all([
+    db.product.where("barcodes").equals(code).toArray(),
+    db.selling_unit.where("barcode").equals(code).toArray(),
+  ]);
+  const hits: BarcodeHit[] = owners.map((item) => ({
+    product: item,
+    sellingUnit: null,
+  }));
+  for (const unit of units) {
+    // An archived product's vipimo stay on the laptop (CAT-6); its product row doesn't, so it is left
+    // out here as the word search leaves it out.
+    const item = await db.product.get(unit.product);
+    if (item !== undefined) hits.push({ product: item, sellingUnit: unit });
+  }
+  return hits.sort(
+    (a, b) =>
+      a.product.name.localeCompare(b.product.name) ||
+      a.product.id.localeCompare(b.product.id),
+  );
 }
