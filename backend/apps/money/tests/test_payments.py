@@ -278,6 +278,34 @@ def test_another_shops_rows_refused(
     assert _kept(shop_a) == 0
 
 
+@pytest.mark.django_db(transaction=True)
+def test_an_archive_of_the_drawer_waits_for_a_payment(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # Asha's 12,000 is being kept into side D's drawer when Meneja archives that drawer, in the same second. The archive
+    # waits for the payment's lock on the drawer, so the payment is never kept into a drawer archived under it. No
+    # service archives a drawer yet (MONEY-2's screen will): the plain UPDATE here is what it will write.
+    drawer = _drawer(side_a)
+
+    def archive() -> object:
+        with shop_context(shop_a):
+            return PaymentAccount.objects.filter(pk=drawer.pk).update(status=PaymentAccountStatus.ARCHIVED)
+
+    with shop_context(shop_a), transaction.atomic():
+        take_cash_payment(
+            payment_id=uuid.uuid7(),
+            side=side_a,
+            account=drawer,
+            amount=TWELVE_THOUSAND,
+            received_by=staff_a,
+            received_at=AT_10_14,
+            by=staff_a,
+        )
+        thread, ended = in_another_transaction(archive)
+        wait_until_someone_waits_for_me()
+    thread.join()
+    assert ended == [1]
+    assert _kept(shop_a) == 1
+
+
 def test_received_at_needs_a_time_zone(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
     # 10:14 where? A moment with no time zone would be read in the server's own, hours off: a bug, refused.
     with pytest.raises(ValueError, match="time zone"):

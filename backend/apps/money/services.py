@@ -60,7 +60,8 @@ def take_cash_payment(
         raise ValueError("take_cash_payment was given a received_at with no time zone.")
     with transaction.atomic():
         # The account read afresh and locked until the commit, the light lock (backend rules): Meneja archiving the
-        # drawer at this very moment either comes first, and is refused below, or waits until this payment is kept.
+        # drawer at this very moment either comes first, and is refused below, or waits until this payment is kept. No
+        # service archives a drawer yet (MONEY-2's screen will); the test of the wait writes the UPDATE it will.
         # The same spot in 03 §5.5's lock order as CASH-1's drawer session, which will lock the drawer's day here.
         fresh = PaymentAccount.objects.select_for_update(no_key=True).get(pk=account.pk)
         # The boxes, all together, so a person who got two wrong sees both at once, each beside its own (ADR-0040).
