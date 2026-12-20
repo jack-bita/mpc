@@ -122,6 +122,12 @@ def test_database_keeps_the_method_known(side_a: Side, staff_a: StaffMember) -> 
         _row(side_a, staff_a, method="credit")  # M4: credit is never a payment method
 
 
+def test_database_names_who_typed_it(side_a: Side, staff_a: StaffMember) -> None:
+    # Who typed a payment is part of it, as who took the money is: a row with nobody's name could never be asked about.
+    with pytest.raises(IntegrityError, match="typed_by_someone"), transaction.atomic():
+        _row(side_a, staff_a, created_by=None)
+
+
 def test_payment_is_kept_as_written(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
     # The row reads back as it went in, its id the one the laptop made (03 §5.4).
     payment_id = uuid.uuid7()

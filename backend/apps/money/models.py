@@ -84,6 +84,10 @@ class Payment(AppendOnly):
                 name="money_payment_amount_whole_above_zero",
                 violation_error_code="payment.amount_invalid",
             ),
+            # Who typed it is part of the payment (the row's created_by), as who took the money is: a row with nobody's
+            # name could never be asked about. ShopScoped leaves the column empty for what the system writes, and no
+            # system job takes money. No code: take_cash_payment always names someone, so only a bug breaks it.
+            models.CheckConstraint(condition=models.Q(created_by__isnull=False), name="money_payment_typed_by_someone"),
             # A void says who and why (T3), as CORE-3's Watch out asks of each void table: the void rule only checks
             # that the stamp is filled once. All three empty, or all three filled, the reason with at least one
             # character that isn't a space.

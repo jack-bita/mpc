@@ -2,9 +2,9 @@
 # The money a customer hands over (MONEY-1, 02 §10): one row per payment, cash only for now. The table is born a ledger
 # that may be voided: VoidStampTrigger, right after CreateModel, makes PostgreSQL refuse every DELETE and every UPDATE
 # but the one that fills the void stamp, once (ADR-0021), before it holds a single row. Its rules keep a method we know,
-# an amount above 0 in whole shillings, and a void whole or none. Its index reads a drawer's payments by time. No edit
-# history: a ledger's rows never change. No row is written here: no shop has taken any. Undone, the table goes, and its
-# trigger with it.
+# an amount above 0 in whole shillings, a row never without who typed it, and a void whole or none. Its index reads a
+# drawer's payments by time. No edit history: a ledger's rows never change. No row is written here: no shop has taken
+# any. Undone, the table goes, and its trigger with it.
 
 import uuid
 from decimal import Decimal
@@ -105,6 +105,9 @@ class Migration(migrations.Migration):
                         ),
                         name="money_payment_amount_whole_above_zero",
                         violation_error_code="payment.amount_invalid",
+                    ),
+                    models.CheckConstraint(
+                        condition=models.Q(("created_by__isnull", False)), name="money_payment_typed_by_someone"
                     ),
                     models.CheckConstraint(
                         condition=models.Q(
