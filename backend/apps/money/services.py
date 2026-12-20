@@ -91,6 +91,10 @@ def take_cash_payment(
             ]
         if errors:
             raise ValidationError(errors)
+        # Kept with no places past the point: a laptop may send "12000.000", whole, and numeric(14,2)'s own check in
+        # full_clean would refuse its third place with Django's code, not ours. Exact, never a rounding: the check above
+        # already found it whole.
+        amount = amount.to_integral_value()
         row = Payment(
             id=payment_id,
             shop_id=side.shop_id,

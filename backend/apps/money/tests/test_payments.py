@@ -191,6 +191,15 @@ def test_amount_above_zero_and_whole(shop_a: Shop, side_a: Side, staff_a: StaffM
     assert _kept(shop_a) == 0
 
 
+def test_whole_amount_with_extra_zeros_kept(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
+    # A laptop's document may carry "12000.000": still 12,000, whole, so it is kept, as 12000, never refused for its
+    # places (Django's own max_decimal_places would name no code of ours).
+    payment_id = uuid.uuid7()
+    _take(side_a, staff_a, payment_id=payment_id, amount=Decimal("12000.000"))
+    with shop_context(shop_a):
+        assert Payment.objects.get(pk=payment_id).amount == TWELVE_THOUSAND
+
+
 def test_amount_past_the_column_refused(shop_a: Shop, side_a: Side, staff_a: StaffMember) -> None:
     # A slip of many zeros, past what numeric(14,2) holds: refused with our own code, not PostgreSQL's overflow.
     with pytest.raises(ValidationError) as refusal:
