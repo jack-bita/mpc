@@ -70,6 +70,14 @@ def parse_money(text: str) -> Decimal:
     return _parse(text, _MONEY_TEXT, CENT)
 
 
+def fit_money(value: Decimal) -> Decimal:
+    # An amount written as a money column holds it, two places: 40000 becomes 40000.00, and 40000.000 too, as it is
+    # whole (MONEY-1's review). It never rounds: 1.005 is refused, so round_money stays the one place that rounds.
+    # The twin of fit(value, MONEY_PLACES) in frontend/src/lib/decimal.ts; a sale's totals use it (SALE-1).
+    _finite(value)
+    return _fit(value, CENT)
+
+
 def parse_quantity(text: str) -> Decimal:
     return _parse(text, _QUANTITY_TEXT, THOUSANDTH)
 

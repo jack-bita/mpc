@@ -144,6 +144,18 @@ def test_result_finer_than_a_cent_refused() -> None:
         numbers.round_money(Decimal("1.0025"), Decimal("0.005"))
 
 
+@pytest.mark.parametrize(("value", "written"), [("40000", "40000.00"), ("40000.000", "40000.00"), ("-0", "0.00")])
+def test_fit_money_writes_two_places(value: str, written: str) -> None:
+    assert str(numbers.fit_money(Decimal(value))) == written
+
+
+@pytest.mark.parametrize("bad", ["1.005", "NaN", "Infinity", "1000000000000"])
+def test_fit_money_never_rounds(bad: str) -> None:
+    # 1.005 would need rounding, and a 13-digit amount is past the column: both refused, never changed.
+    with pytest.raises(ValueError):
+        numbers.fit_money(Decimal(bad))
+
+
 @pytest.mark.parametrize(
     "factors",
     [
