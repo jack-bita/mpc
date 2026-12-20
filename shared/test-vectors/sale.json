@@ -59,10 +59,10 @@
       "name": "weighed_below_half_goes_down",
       "step": "1",
       "lines": [
-        { "quantity": "0.333", "list_price": "1400", "floor_price": "1300", "unit_price": "1300", "expect": { "list_amount": "466.00", "line_total": "433.00", "discount": "33.00", "check": "bargained" } }
+        { "quantity": "0.333", "list_price": "1400", "floor_price": "1300", "unit_price": "1310", "expect": { "list_amount": "466.00", "line_total": "436.00", "discount": "30.00", "check": "bargained" } }
       ],
-      "paid": "433",
-      "expect": { "list_total": "466.00", "discount_total": "33.00", "total": "433.00", "paid": "433.00", "credit": "0.00" }
+      "paid": "436",
+      "expect": { "list_total": "466.00", "discount_total": "30.00", "total": "436.00", "paid": "436.00", "credit": "0.00" }
     },
     {
       "name": "story_bag_and_kilo_part_on_credit",

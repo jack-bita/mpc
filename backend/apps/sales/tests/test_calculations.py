@@ -77,7 +77,8 @@ def test_credit_is_what_is_not_paid() -> None:
 
     totals = sale_totals(sums, Decimal("40000"))
 
-    assert (totals.total, totals.paid, totals.credit) == (Decimal("61459"), Decimal("40000"), Decimal("21459"))
+    # As text: the two places are what is stored and shown.
+    assert (str(totals.total), str(totals.paid), str(totals.credit)) == ("61459.00", "40000.00", "21459.00")
     assert totals.paid + totals.credit == totals.total
 
 
