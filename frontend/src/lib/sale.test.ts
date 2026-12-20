@@ -9,6 +9,12 @@ import { type LineSums, lineSums, priceCheck, saleTotals } from "./sale";
 
 const tz = (text: string) => new Decimal(text);
 const ONE = tz("1");
+// A line at the top of a money column: two of them add up past it.
+const BIG_LINE: LineSums = {
+  listAmount: tz("999999999999.00"),
+  lineTotal: tz("999999999999.00"),
+  discount: tz("0.00"),
+};
 const texts = (sums: LineSums) => ({
   listAmount: moneyText(sums.listAmount),
   lineTotal: moneyText(sums.lineTotal),
@@ -104,8 +110,48 @@ describe("a sale's sums", () => {
     ["floor below zero", () => priceCheck(tz("100"), tz("-1"), tz("110"))],
     ["paid below zero", () => saleTotals([], tz("-1"))],
     ["paid above total", () => saleTotals([], ONE)],
+    // More places than the column holds: the laptop and the server could work it out differently.
+    [
+      "quantity finer than its column",
+      () => lineSums(tz("0.0005"), ONE, ONE, ONE),
+    ],
+    ["price finer than a cent", () => lineSums(ONE, tz("1.005"), ONE, ONE)],
+    [
+      "agreed price finer than a cent",
+      () => priceCheck(ONE, null, tz("0.995")),
+    ],
+    ["paid finer than a cent", () => saleTotals([], tz("0.001"))],
+    // Past the column: 999,999,999,999.99 rounds to 1,000,000,000,000.00, fifteen digits.
+    [
+      "line past the column",
+      () => lineSums(ONE, tz("999999999999.99"), ONE, ONE),
+    ],
+    ["sale past the column", () => saleTotals([BIG_LINE, BIG_LINE], tz("0"))],
   ])("wrong inputs raise: %s", (_, call) => {
     // A wrong input is a bug in the caller, never a person's mistake: a RangeError, with no code.
     expect(call).toThrow(RangeError);
+  });
+
+  it("whole amounts with extra zeros kept", () => {
+    // 40000.000 is whole, so it is kept as 40000.00 (MONEY-1's review), as the server keeps it.
+    const totals = saleTotals(
+      [lineSums(tz("1.0000"), tz("40000.000"), tz("40000"), ONE)],
+      tz("40000.000"),
+    );
+    expect([totals.total, totals.paid, totals.credit].map(moneyText)).toEqual([
+      "40000.00",
+      "40000.00",
+      "0.00",
+    ]);
+  });
+
+  it.each<[string, () => unknown]>([
+    ["quantity", () => lineSums(0.35 as unknown as Big, ONE, ONE, ONE)],
+    ["price", () => lineSums(ONE, 1400 as unknown as Big, ONE, ONE)],
+    ["paid", () => saleTotals([], 0 as unknown as Big)],
+  ])("float refused: %s", (_, call) => {
+    // A JavaScript number has already lost the exact value (0.35 is 0.34999…): big.js's strict mode
+    // refuses it, as the server refuses a float (ADR-0024).
+    expect(call).toThrow(TypeError);
   });
 });

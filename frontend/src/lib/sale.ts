@@ -14,7 +14,7 @@
 // screen checks what was typed first. So it throws a RangeError, as roundMoney does, with no code.
 import type Big from "big.js";
 
-import { Decimal, fit, MONEY_PLACES } from "./decimal";
+import { Decimal, fit, MONEY_PLACES, QUANTITY_PLACES } from "./decimal";
 import { roundMoney } from "./rounding";
 
 /**
@@ -40,12 +40,17 @@ export interface SaleTotals {
   credit: Big;
 }
 
-function checkPrices(...prices: Big[]): void {
-  for (const price of prices)
-    if (price.lt("0"))
-      throw new RangeError(
-        `A price can't be below zero, not ${price.toString()}.`,
-      );
+// Every input as its column holds it, or refused: more places than the column (0.0005 kg, 1.005
+// shillings) or more digits. The server refuses the same (_column), so a caller's bug is found at once,
+// never a sum the two work out differently (SALE-1's review). fit also refuses a JavaScript number, a
+// TypeError from big.js's strict mode, as the server refuses a float.
+function price(value: Big): Big {
+  const kept = fit(value, MONEY_PLACES);
+  if (kept.lt("0"))
+    throw new RangeError(
+      `A price can't be below zero, not ${kept.toString()}.`,
+    );
+  return kept;
 }
 
 /** A line's list amount, total and discount: each amount rounded to the step, then the discount. */
@@ -55,19 +60,20 @@ export function lineSums(
   unitPrice: Big,
   step: Big,
 ): LineSums {
-  checkPrices(listPrice, unitPrice);
-  if (quantity.lte("0"))
+  const amount = fit(quantity, QUANTITY_PLACES);
+  const list = price(listPrice);
+  const unit = price(unitPrice);
+  if (amount.lte("0"))
     throw new RangeError(
       `A line's quantity must be above zero, not ${quantity.toString()}.`,
     );
 
   // Each line is rounded on its own, before the lines are added: a receipt's lines must add up to its
   // total, so two lines of 458.5 are 459 + 459 = 918, never 917 (03 §8). roundMoney is the one rule.
-  // new Decimal(quantity): our big.js, whatever copy made the value (decimal.ts).
-  const lineTotal = roundMoney(new Decimal(quantity).times(unitPrice), step);
+  const lineTotal = roundMoney(amount.times(unit), step);
   // The list amount is rounded the same way, and the discount is what lies between the two (Jack: A,
   // 02 v1.83): (list − unit) × quantity would leave half a shilling on 0.35 kg, 90 × 0.35 = 31.5.
-  const listAmount = roundMoney(new Decimal(quantity).times(listPrice), step);
+  const listAmount = roundMoney(amount.times(list), step);
   // Below zero when the price is above the list: the three numbers still agree.
   const discount = fit(listAmount.minus(lineTotal), MONEY_PLACES);
   return { listAmount, lineTotal, discount };
@@ -83,17 +89,18 @@ export function priceCheck(
   unitPrice: Big,
 ): PriceCheck {
   // An empty floor means no bargaining (02 §9): the floor is the list price itself.
-  const floor = floorPrice ?? listPrice;
-  checkPrices(listPrice, floor, unitPrice);
+  const list = price(listPrice);
+  const unit = price(unitPrice);
+  const floor = floorPrice === null ? list : price(floorPrice);
   // P2: floor ≤ jumla ≤ retail, a rule of the price rows (CAT-2): a floor above the list is a bug.
-  if (floor.gt(listPrice))
+  if (floor.gt(list))
     throw new RangeError(
-      `A floor of ${floor.toString()} is above the list price ${listPrice.toString()}.`,
+      `A floor of ${floor.toString()} is above the list price ${list.toString()}.`,
     );
 
-  if (unitPrice.gt(listPrice)) return "above_list";
-  if (unitPrice.eq(listPrice)) return "list";
-  if (unitPrice.gte(floor)) return "bargained";
+  if (unit.gt(list)) return "above_list";
+  if (unit.eq(list)) return "list";
+  if (unit.gte(floor)) return "bargained";
   return "below_floor";
 }
 
@@ -114,13 +121,13 @@ export function saleTotals(lines: readonly LineSums[], paid: Big): SaleTotals {
 
   // paid is the sum of the sale's payments (SALE-2). An overpay's change is given back before the
   // payment is kept (MONEY-4, E3), so paid never passes the total.
-  if (paid.lt("0"))
-    throw new RangeError(`Paid can't be below zero, not ${paid.toString()}.`);
-  if (paid.gt(total))
-    throw new RangeError(
-      `Paid ${paid.toString()} is more than the total ${total.toString()}.`,
-    );
   const kept = fit(paid, MONEY_PLACES);
+  if (kept.lt("0"))
+    throw new RangeError(`Paid can't be below zero, not ${kept.toString()}.`);
+  if (kept.gt(total))
+    throw new RangeError(
+      `Paid ${kept.toString()} is more than the total ${total.toString()}.`,
+    );
   return {
     listTotal,
     discountTotal,

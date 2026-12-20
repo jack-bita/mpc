@@ -18,16 +18,17 @@ A wrong input (a quantity of 0, a negative price, more paid than the total) is a
 mistake: the screen and the document check what a person typed first. So it raises ValueError, with no error code.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from decimal import Context, Decimal, localcontext
 from enum import StrEnum
 
-from apps.core.numbers import fit_money, round_money
+from apps.core.numbers import fit_money, fit_quantity, round_money
 
-# Enough digits for any product here, whatever the caller's thread has set: a quantity has 14 digits and a price 14, so
-# their product has at most 28, and Python's default keeps 28 only if nobody lowered it. A product cut short would round
-# wrong, as numbers.py explains.
+# Enough digits for any product here, whatever the caller's thread has set: every input is first checked to fit its
+# column (_column), so a quantity has at most 14 digits and a price 14, their product at most 28, and Python's default
+# keeps 28 only if nobody lowered it. A product cut short would round wrong, as numbers.py explains, and the laptop,
+# whose big.js multiplies exactly, would round it right: the two would disagree (SALE-1's review).
 _EXACT = Context(prec=40)
 
 
@@ -60,25 +61,29 @@ class SaleTotals:
     credit: Decimal
 
 
-def _check_finite(*values: Decimal) -> None:
-    # NaN and Infinity are Decimals too. A comparison with NaN would raise Python's own InvalidOperation, which names
-    # nothing, so they are refused by name first.
-    for value in values:
-        if not value.is_finite():
-            raise ValueError(f"{value} is not a number.")
+def _column(value: Decimal, fit: Callable[[Decimal], Decimal]) -> Decimal:
+    # Every input as its column holds it, or refused: a float, NaN, more places than the column (0.0005 kg, 1.005
+    # shillings) or more digits. The caller passes values read from the columns or parsed from text (ADR-0024), so a
+    # refusal here is a bug of the caller's, found at once, never a sum the laptop and the server work out differently.
+    if not isinstance(value, Decimal):
+        # numbers.py refuses a float the same way: it has already lost the exact value.
+        raise TypeError(f"{value!r} is not a Decimal: money and quantities are never floats.")
+    return fit(value)
 
 
-def _check_prices(*prices: Decimal) -> None:
-    _check_finite(*prices)
-    for price in prices:
-        if price < 0:
-            raise ValueError(f"A price can't be below zero, not {price}.")
+def _price(value: Decimal) -> Decimal:
+    price = _column(value, fit_money)
+    if price < 0:
+        raise ValueError(f"A price can't be below zero, not {price}.")
+    return price
 
 
 def line_sums(quantity: Decimal, list_price: Decimal, unit_price: Decimal, step: Decimal) -> LineSums:
     """A line's list amount, total and discount: each amount rounded to the step, then the discount between them."""
-    _check_finite(quantity)
-    _check_prices(list_price, unit_price)
+    quantity = _column(quantity, fit_quantity)
+    list_price, unit_price = _price(list_price), _price(unit_price)
+    if not isinstance(step, Decimal):
+        raise TypeError(f"{step!r} is not a Decimal: a rounding step is never a float.")
     if quantity <= 0:
         raise ValueError(f"A line's quantity must be above zero, not {quantity}.")
 
@@ -102,8 +107,8 @@ def price_check(list_price: Decimal, floor_price: Decimal | None, unit_price: De
     """
     # An empty floor means no bargaining (02 §9): the floor is the list price itself, so any lower price needs an
     # approval.
-    floor = list_price if floor_price is None else floor_price
-    _check_prices(list_price, floor, unit_price)
+    list_price, unit_price = _price(list_price), _price(unit_price)
+    floor = list_price if floor_price is None else _price(floor_price)
     if floor > list_price:
         # P2: floor ≤ jumla ≤ retail, a rule of the price rows (CAT-2). A floor above the list is a bug in the caller.
         raise ValueError(f"A floor of {floor} is above the list price {list_price}.")
@@ -120,7 +125,7 @@ def price_check(list_price: Decimal, floor_price: Decimal | None, unit_price: De
 def sale_totals(lines: Iterable[LineSums], paid: Decimal) -> SaleTotals:
     """A sale's totals from its lines' sums, and its credit: what is not paid."""
     lines = list(lines)
-    _check_finite(paid)
+    paid = _column(paid, fit_money)
 
     # Plain sums, never rounded again: each line was rounded already. fit_money writes each with two places, as a
     # money column holds it, so a sale with no lines is 0.00, and refuses a total past the column.
@@ -135,7 +140,6 @@ def sale_totals(lines: Iterable[LineSums], paid: Decimal) -> SaleTotals:
             raise ValueError(f"Paid can't be below zero, not {paid}.")
         if paid > total:
             raise ValueError(f"Paid {paid} is more than the total {total}.")
-        paid = fit_money(paid)
         credit = total - paid
 
     return SaleTotals(list_total=list_total, discount_total=discount_total, total=total, paid=paid, credit=credit)

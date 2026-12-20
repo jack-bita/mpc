@@ -156,6 +156,18 @@ def test_fit_money_never_rounds(bad: str) -> None:
         numbers.fit_money(Decimal(bad))
 
 
+@pytest.mark.parametrize(("value", "written"), [("0.35", "0.350"), ("12.5000", "12.500"), ("-0", "0.000")])
+def test_fit_quantity_writes_three_places(value: str, written: str) -> None:
+    assert str(numbers.fit_quantity(Decimal(value))) == written
+
+
+@pytest.mark.parametrize("bad", ["0.0005", "NaN", "100000000000"])
+def test_fit_quantity_never_rounds(bad: str) -> None:
+    # 0.0005 kg would need rounding, and a 12-digit quantity is past numeric(14,3): refused, never changed.
+    with pytest.raises(ValueError):
+        numbers.fit_quantity(Decimal(bad))
+
+
 @pytest.mark.parametrize(
     "factors",
     [

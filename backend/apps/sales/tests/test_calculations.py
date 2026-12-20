@@ -14,6 +14,10 @@ from hypothesis import strategies as st
 from apps.sales.calculations import LineSums, PriceCheck, line_sums, price_check, sale_totals
 
 ONE = Decimal("1")
+# A line at the top of a money column: two of them add up past it.
+BIG_LINE = LineSums(
+    list_amount=Decimal("999999999999.00"), line_total=Decimal("999999999999.00"), discount=Decimal("0.00")
+)
 
 
 def test_e2_bargain_allowed() -> None:
@@ -92,9 +96,41 @@ def test_credit_is_what_is_not_paid() -> None:
         pytest.param(lambda: sale_totals([], Decimal("-1")), id="paid_below_zero"),
         pytest.param(lambda: sale_totals([], Decimal("1")), id="paid_above_total"),
         pytest.param(lambda: sale_totals([], Decimal("NaN")), id="paid_not_a_number"),
+        # More places than the column holds: the laptop and the server could work such a value out differently.
+        pytest.param(lambda: line_sums(Decimal("0.0005"), ONE, ONE, ONE), id="quantity_finer_than_its_column"),
+        pytest.param(lambda: line_sums(ONE, Decimal("1.005"), ONE, ONE), id="price_finer_than_a_cent"),
+        pytest.param(lambda: price_check(ONE, None, Decimal("0.995")), id="agreed_price_finer_than_a_cent"),
+        pytest.param(lambda: sale_totals([], Decimal("0.001")), id="paid_finer_than_a_cent"),
+        # Past the column: 999,999,999,999.99 rounds to 1,000,000,000,000.00, fifteen digits.
+        pytest.param(lambda: line_sums(ONE, Decimal("999999999999.99"), ONE, ONE), id="line_past_the_column"),
+        pytest.param(lambda: sale_totals([BIG_LINE, BIG_LINE], Decimal(0)), id="sale_past_the_column"),
     ],
 )
 def test_wrong_inputs_raise(call: Callable[[], object]) -> None:
     # A wrong input is a bug in the caller, never a person's mistake: ValueError, with no error code.
     with pytest.raises(ValueError):
+        call()
+
+
+def test_whole_amounts_with_extra_zeros_kept() -> None:
+    # 40000.000 is whole, so it is kept as 40000.00 (MONEY-1's review): only places that hold something are refused.
+    totals = sale_totals(
+        [line_sums(Decimal("1.0000"), Decimal("40000.000"), Decimal("40000"), ONE)], Decimal("40000.000")
+    )
+
+    assert (str(totals.total), str(totals.paid), str(totals.credit)) == ("40000.00", "40000.00", "0.00")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda: line_sums(0.35, ONE, ONE, ONE), id="quantity"),  # type: ignore[arg-type]
+        pytest.param(lambda: line_sums(ONE, 1400.0, ONE, ONE), id="price"),  # type: ignore[arg-type]
+        pytest.param(lambda: line_sums(ONE, ONE, ONE, 1.0), id="step"),  # type: ignore[arg-type]
+        pytest.param(lambda: sale_totals([], 0.0), id="paid"),  # type: ignore[arg-type]
+    ],
+)
+def test_float_refused(call: Callable[[], object]) -> None:
+    # A float has already lost the exact value (0.35 is 0.34999…): refused by name, as numbers.py refuses (ADR-0024).
+    with pytest.raises(TypeError, match="never"):
         call()
