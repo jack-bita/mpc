@@ -120,7 +120,8 @@ def void_payment(payment: Payment, *, reason: str, by: StaffMember) -> Payment:
     stamp filled once with who, when and why, and counts for nothing; the right payment is taken again. Never brought
     back. `by`: who voids it. Read inside the payment's shop. A payment voided already, by this request sent twice or by
     someone a moment before, is answered as it was voided, never stamped again (CORE-3's Watch out, 03 §5.5). Refuses,
-    beside the reason: none, or spaces alone (payment.reason_missing). A payment or a person of another shop is a
+    beside the reason: none, or spaces alone (payment.reason_missing), even for a payment voided already: the reason is
+    asked first, as void_advance asks it, so a retry sends its reason again. A payment or a person of another shop is a
     server error (T1). Returns the row as saved.
 
     Today a payment does nothing beside itself, so voiding it only stamps it. "Voiding reverses everything the payment

@@ -15,7 +15,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from apps.core.tenancy import ShopMismatch, shop_context
@@ -110,10 +110,29 @@ def test_void_stamp_needs_who_and_why_in_database(side_a: Side, staff_a: StaffMe
 
 
 def test_database_keeps_amount_whole_above_zero(side_a: Side, staff_a: StaffMember) -> None:
-    # Past the service, the table still refuses an amount of 0, below 0, or with cents (M1, whole shillings).
+    # Past the service, the table still refuses an amount of 0, below 0, or with cents (whole shillings above 0, Jack,
+    # 16 Nov 2026).
     for amount in (Decimal("0"), Decimal("-500"), Decimal("12000.50")):
         with pytest.raises(IntegrityError, match="amount_whole_above_zero"), transaction.atomic():
             _row(side_a, staff_a, amount=amount)
+
+
+def test_database_refuses_nan(side_a: Side, staff_a: StaffMember) -> None:
+    # PostgreSQL's numeric holds NaN, and NaN sorts above every number, so "above 0" alone would let it in; the rule's
+    # top, below MONEY_TOP, is what refuses it. Django refuses NaN before it reaches the table, so the test writes it
+    # with plain SQL, as a job writing past the ORM could.
+    values = [uuid.uuid7(), side_a.shop_id, side_a.pk, _drawer(side_a).pk, staff_a.pk, staff_a.pk]
+    with (
+        connection.cursor() as cursor,
+        pytest.raises(IntegrityError, match="amount_whole_above_zero"),
+        transaction.atomic(),
+    ):
+        cursor.execute(
+            "INSERT INTO money_payment (id, shop_id, side_id, account_id, method, amount, received_by_id,"
+            " received_at, created_by_id, created_at, void_reason)"
+            " VALUES (%s, %s, %s, %s, 'cash', 'NaN', %s, now(), %s, now(), '')",
+            values,
+        )
 
 
 def test_database_keeps_the_method_known(side_a: Side, staff_a: StaffMember) -> None:
@@ -189,8 +208,8 @@ def test_cash_payment_kept_into_the_sides_drawer(
 
 @pytest.mark.parametrize("amount", [Decimal("0"), Decimal("-500"), Decimal("12000.50"), Decimal("NaN"), 12000.0])
 def test_amount_above_zero_and_whole(shop_a: Shop, side_a: Side, staff_a: StaffMember, amount: object) -> None:
-    # M1 and whole shillings: nothing, money out, cents, a number that isn't one, and a float (rule 3) are each refused
-    # beside the amount, and nothing is kept.
+    # Whole shillings above 0 (Jack, 16 Nov 2026): nothing, money out, cents, a number that isn't one, and a float
+    # (rule 3, M1) are each refused beside the amount, and nothing is kept.
     with pytest.raises(ValidationError) as refusal:
         _take(side_a, staff_a, amount=amount)
     assert _codes(refusal) == {"amount": ["payment.amount_invalid"]}
@@ -322,7 +341,7 @@ def test_id_taken_never_overwrites(
     _take(side_a, staff_a, payment_id=payment_id)
     with pytest.raises(ValidationError) as refusal:
         _take(side_a, staff_a, payment_id=payment_id, amount=Decimal("5000"))
-    assert "id" in refusal.value.error_dict
+    assert _codes(refusal) == {"id": ["unique"]}
     with pytest.raises(IntegrityError):
         _take(side_b, staff_b, payment_id=payment_id, amount=Decimal("5000"))
     with shop_context(shop_a):
