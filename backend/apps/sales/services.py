@@ -100,7 +100,8 @@ def post_sale(
     `sale_id`: the laptop's UUIDv7, so the same sale sent twice clashes and is never kept twice (03 §5.5). `number`: the
     receipt's, as the laptop printed it. `step`: the rounding step the laptop worked the sale out with, copied onto it
     (T4). `occurred_at`: when it happened in the shop. `by`: who sold it, who took the money and handed it over. Read
-    inside the side's shop. Refuses, each beside its box: no lines (sale.no_lines), or nothing to pay (sale.total_zero);
+    inside the side's shop. Refuses, each beside its box: a receipt number blank or past 20 letters
+    (sale.number_missing, sale.number_too_long); no lines (sale.no_lines), or nothing to pay (sale.total_zero);
     a quantity that isn't above 0 with at most 3 places, whole unless weighed, or whose base quantity needs more
     (sale.quantity_invalid); a price that isn't whole shillings, the
     list and the floor above 0 (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step that
@@ -111,7 +112,7 @@ def post_sale(
     # the sale could land on the wrong shop day.
     if occurred_at.tzinfo is None:
         raise ValueError("post_sale was given an occurred_at with no time zone.")
-    sums = _checked_sums(lines, step, cash)
+    sums = _checked_sums(number, lines, step, cash)
     # Kept as its column holds it, two places: a step sent as "1.000" is whole, and would otherwise be refused by
     # Django's own check of a third place, with a code no screen has words for (MONEY-1's review). Never a rounding.
     step = fit_money(step)
@@ -263,10 +264,16 @@ def _check_shops(side: Side, counter: FromTheCounter, lines: Sequence[NewLine], 
             raise ShopMismatch("post_sale was given a product, a unit or a lot of another shop.")
 
 
-def _checked_sums(lines: Sequence[NewLine], step: Decimal, cash: CashTaken) -> list[LineSums]:
+def _checked_sums(number: str, lines: Sequence[NewLine], step: Decimal, cash: CashTaken) -> list[LineSums]:
     # Every box of the sale checked, all together, so the laptop's flag names every mistake at once (ADR-0040); then
     # each line's sums, by the same function the laptop used (SALE-1), and the money against the total.
     errors: dict[str, list[ValidationError]] = {}
+    # The receipt's number, how the paper in the customer's hand is found again: with a letter, and within its column,
+    # each with a sale's own code, before Django's `blank` and `max_length`, which no screen has words for.
+    if not number.strip():
+        errors["number"] = [ValidationError("A receipt has a number.", code="sale.number_missing")]
+    elif len(number) > Sale._meta.get_field("number").max_length:  # type: ignore[operator]
+        errors["number"] = [ValidationError("A receipt number this long can't be kept.", code="sale.number_too_long")]
     if not lines:
         errors["lines"] = [ValidationError("A sale has at least one line.", code="sale.no_lines")]
     if not _whole(step, above_zero=True):

@@ -5,10 +5,10 @@
 # selling unit, quantity, size and base quantity, the three prices it was sold with, its three sums, the buying price
 # the server fills and the lot. PaymentAllocation: a payment to a sale, with its amount. The rules: known lists; whole
 # shillings; list − discount = total on a sale and on each line; paid + credit = total; base quantity = quantity × size;
-# confirmed and handed over each whole; a sale written by someone. An index on a sale's number, a sale's lines, and an
-# allocation by sale and by payment. Then four triggers: the edit history on the sale (ADR-0036) and one that refuses
-# its DELETE (rule 7); the append-only one on its lines and its allocations (T2, T4, ADR-0021). Undone, the triggers go
-# first, then the tables.
+# confirmed and handed over each whole; a sale, a line and an allocation written by someone. An index on a sale's
+# number, a sale's lines, and an allocation by sale and by payment. Then four triggers: the edit history on the sale
+# (ADR-0036) and one that refuses its DELETE (rule 7); the append-only one on its lines and its allocations (T2, T4,
+# ADR-0021). Undone, the triggers go first, then the tables.
 
 import uuid
 from decimal import Decimal
@@ -501,6 +501,18 @@ class Migration(migrations.Migration):
                 ),
                 name="sales_saleline_cost_whole_above_zero",
                 violation_error_code="sale.cost_invalid",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="saleline",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("created_by__isnull", False)), name="sales_saleline_written_by_someone"
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="paymentallocation",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("created_by__isnull", False)), name="sales_paymentallocation_written_by_someone"
             ),
         ),
         RecordEditsV2("sale", type_code="sale"),

@@ -239,6 +239,10 @@ class SaleLine(AppendOnly):
                 name="sales_saleline_cost_whole_above_zero",
                 violation_error_code="sale.cost_invalid",
             ),
+            # X3: written at the counter by its seller, never by the system, as a payment is.
+            models.CheckConstraint(
+                condition=models.Q(created_by__isnull=False), name="sales_saleline_written_by_someone"
+            ),
         ]
         indexes = [
             # A sale's lines, read with it. Leads with `shop` (03 §9).
@@ -262,6 +266,10 @@ class PaymentAllocation(AppendOnly):
                 condition=_whole("amount", above_zero=True),
                 name="sales_paymentallocation_allocation_whole_above_zero",
                 violation_error_code="sale.allocation_invalid",
+            ),
+            # X3: written with its sale, by its seller, as the payment it links is (money_payment_typed_by_someone).
+            models.CheckConstraint(
+                condition=models.Q(created_by__isnull=False), name="sales_paymentallocation_written_by_someone"
             ),
         ]
         indexes = [

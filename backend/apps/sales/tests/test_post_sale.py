@@ -661,3 +661,24 @@ def test_line_id_taken_keeps_nothing(
     with pytest.raises(IntegrityError):
         _post(side_a, device_a, staff_a, again)
     assert _counts(side_a.shop_id) == (1, 2, 1, 1)
+
+
+def test_receipt_number_blank_or_too_long_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A receipt's number is how the paper in the customer's hand is found again: one of spaces, or past its 20 letters,
+    # is refused with a sale's own code, never Django's `blank` or `max_length`, which no screen has words for.
+    for number, code in (("   ", "sale.number_missing"), ("V1-" + "0" * 18, "sale.number_too_long")):
+        with shop_context(side_a.shop_id), pytest.raises(ValidationError) as refused:
+            post_sale(
+                sale_id=uuid.uuid7(),
+                side=side_a,
+                number=number,
+                counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
+                lines=_story_lines(*pumba),
+                step=ONE,
+                cash=CashTaken(payment_id=uuid.uuid7(), account=_drawer(side_a), amount=Decimal("61459")),
+                occurred_at=AT_10_14,
+                by=staff_a,
+            )
+        assert _codes(refused.value) == {"number": [code]}

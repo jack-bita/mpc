@@ -213,3 +213,20 @@ def test_two_sales_may_share_a_number(side_a: Side, device_a: Device, staff_a: S
     with shop_context(side_a.shop_id):
         assert Sale.objects.filter(number="D1-0001").count() == 2
     assert first.pk != second.pk
+
+
+def test_lines_and_allocations_name_who_wrote_them(
+    side_a: Side, device_a: Device, staff_a: StaffMember, bag: SellingUnit
+) -> None:
+    # X3: every write names the person, as a payment does (money_payment_typed_by_someone): a sale's line and its money
+    # link are written at the counter by its seller, never by the system, so the table refuses one that names nobody.
+    sale = _sale(side_a, device_a, staff_a)
+    with pytest.raises(IntegrityError, match="saleline_written_by_someone"), transaction.atomic():
+        _line(sale, bag, created_by=None)
+    payment = _payment(side_a, staff_a)
+    with (
+        shop_context(side_a.shop_id),
+        pytest.raises(IntegrityError, match="paymentallocation_written_by_someone"),
+        transaction.atomic(),
+    ):
+        PaymentAllocation.objects.create(shop_id=sale.shop_id, payment=payment, sale=sale, amount=Decimal("61459"))
