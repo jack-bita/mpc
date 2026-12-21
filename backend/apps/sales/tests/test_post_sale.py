@@ -331,6 +331,21 @@ def test_numbers_that_dont_fit_refused(
     }
 
 
+def test_floor_above_the_list_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # P2: floor ≤ list, always, in the price rows (CAT-2). A laptop that copied a floor above its list price has a bug:
+    # refused beside the floor, never a server error from the price check, which would make the push answer `retry` and
+    # the laptop send the same sale for ever (SALE-15).
+    bag, kilo = pumba
+    lines = _story_lines(bag, kilo)
+    lines[0] = replace(lines[0], floor_price=Decimal("70000"))
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines)
+    assert _codes(refused.value) == {"lines.0.floor_price": ["sale.price_invalid"]}
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
 def test_another_shops_rows_refused(
     side_a: Side,
     side_b: Side,

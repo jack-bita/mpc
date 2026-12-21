@@ -14,6 +14,15 @@ clashes and is never overwritten; and a broken rule is a flag, never a refusal (
 what can't be kept at all, a bug in the laptop's code: a row of no product this shop has, lines that don't add up to
 the laptop's own total, and post_sale's refusals.
 
+What only the server can check, as the laptop's copy of the catalog may be old (02 §17), is flagged about the sale, one
+flag of each kind however many lines broke it, on its side, naming its seller:
+
+    a product or a selling unit archived, or a product not sold on the sale's side    → not_for_sale
+    a line below its floor, with no approval (none travels in a sale before SALE-6)  → below_floor (M5)
+
+"Archived" is the product's status as the sale arrives, not as it was sold (Claude's default, SALE-15's card): a sale
+made before Baba archived the feed and pushed after is flagged too, and a manager dismisses it.
+
 The money is kept as the laptop agreed it with the customer (03 §5.5, Jack: B): each line's total as sent. The server
 works the sums out again with SALE-1's functions, and where its total differs, a total_mismatch flag says both:
 
@@ -33,12 +42,12 @@ from django.core.exceptions import ValidationError
 from django.db.models import Model
 from rest_framework import serializers
 
-from apps.catalog.models import Product, SellingUnit
+from apps.catalog.models import Product, ProductSide, ProductStatus, SellingUnit, SellingUnitStatus
 from apps.control.models import Flag, FlagKind
 from apps.control.services import raise_flag
 from apps.inventory.models import Batch
 from apps.people.models import Device, StaffMember
-from apps.sales.calculations import line_sums, sale_totals
+from apps.sales.calculations import PriceCheck, line_sums, price_check, sale_totals
 from apps.sales.models import Sale
 from apps.sales.services import CashTaken, FromTheCounter, NewLine, post_sale
 from apps.shops.models import PaymentAccount
@@ -155,8 +164,9 @@ def _drawer(cash: dict[str, Any]) -> PaymentAccount:
 
 
 def post_sale_document(document: Pushed, payload: dict[str, Any]) -> list[Flag]:
-    """Keep a cash sale a laptop pushed, through post_sale, at the laptop's numbers, and flag where the server's own
-    sums differ. The sale is its maker's: who sold it, took the money and handed it over (X3)."""
+    """Keep a cash sale a laptop pushed, through post_sale, at the laptop's numbers, and flag what only the server can
+    check: its own sums differing, an archived product or unit, a product off the side, a price below the floor. The
+    sale is its maker's: who sold it, took the money and handed it over (X3)."""
     # The side of the laptop that made it: for a rescued sale, the dying laptop's, not the loader's (SYNC-12). The push
     # checked its maker's keys on this same side.
     side = document.made_on.home_side
@@ -189,26 +199,49 @@ def post_sale_document(document: Pushed, payload: dict[str, Any]) -> list[Flag]:
         occurred_at=document.client_time,
         by=document.created_by,
     )
-    return _total_mismatch(sale, lines, payload["rounding_step"], seller=document.created_by)
+    seller = document.created_by
+    broken = _total_mismatch(sale, lines, payload["rounding_step"]) + _catalog_breaks(sale, lines)
+    # Each about the sale, on its side, naming its seller, who may say what happened at the counter. After post_sale,
+    # in the push's transaction: a sale refused leaves no flag.
+    return [
+        raise_flag(kind=kind, subject=sale, expected=expected, actual=actual, side=sale.side, people=[seller], by=None)
+        for kind, expected, actual in broken
+    ]
 
 
-def _total_mismatch(sale: Sale, lines: Sequence[NewLine], step: Decimal, *, seller: StaffMember) -> list[Flag]:
+# A rule a kept sale broke: its flag's kind, and what was expected and what is, for a kind that has numbers.
+_Broken = tuple[FlagKind, Decimal | None, Decimal | None]
+
+
+def _total_mismatch(sale: Sale, lines: Sequence[NewLine], step: Decimal) -> list[_Broken]:
     # The server's own sums, by the same functions the laptop uses (SALE-1), from the prices the laptop copied and the
     # step it worked with: the two agree unless one side's code is wrong. After post_sale, so every input is one it
-    # took. Where they differ, the sale stays at the laptop's numbers, the money that changed hands (03 §5.5), and a
-    # flag about the sale says both, on its side, naming its seller, who may say what the customer was told.
+    # took. Where they differ, the sale stays at the laptop's numbers, the money that changed hands (03 §5.5), and the
+    # flag says both: the server's total expected, the laptop's as it is.
     servers = sale_totals(
         [line_sums(line.quantity, line.list_price, line.unit_price, step) for line in lines], Decimal(0)
     ).total
-    if servers == sale.total:
-        return []
-    flag = raise_flag(
-        kind=FlagKind.TOTAL_MISMATCH,
-        subject=sale,
-        expected=servers,
-        actual=sale.total,
-        side=sale.side,
-        people=[seller],
-        by=None,
+    return [] if servers == sale.total else [(FlagKind.TOTAL_MISMATCH, servers, sale.total)]
+
+
+def _catalog_breaks(sale: Sale, lines: Sequence[NewLine]) -> list[_Broken]:
+    # The catalog as the server holds it now, which the laptop's copy may not have caught up with. The rows were read
+    # for the sale already (_new_lines); the sides in one more query, through the shop's guard.
+    sold_here = set(
+        ProductSide.objects.filter(
+            side=sale.side, sold_here=True, product__in=[line.product for line in lines]
+        ).values_list("product_id", flat=True)
     )
-    return [flag]
+    broken: list[_Broken] = []
+    if any(
+        line.product.status == ProductStatus.ARCHIVED
+        or line.selling_unit.status == SellingUnitStatus.ARCHIVED
+        or line.product.pk not in sold_here
+        for line in lines
+    ):
+        broken.append((FlagKind.NOT_FOR_SALE, None, None))
+    # By the prices the laptop copied, as the sale keeps them: with no floor, the list price is the floor (02 §9). The
+    # floor is never above the list here, as post_sale refused that (sale.price_invalid).
+    if any(price_check(line.list_price, line.floor_price, line.unit_price) == PriceCheck.BELOW_FLOOR for line in lines):
+        broken.append((FlagKind.BELOW_FLOOR, None, None))
+    return broken

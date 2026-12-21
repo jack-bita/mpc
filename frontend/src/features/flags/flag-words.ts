@@ -5,7 +5,8 @@
 // way. A device's missing numbers are counts of records, never money or a quantity (02 §13), kept exact all the same. A
 // tap that came after its day's pay was approved (WAGE-10) is said with its day, its time and the day it was sent, each
 // on the shop's own clock, so the sentence takes the shop's zone. A sale whose laptop total isn't the server's (SALE-15)
-// is said with its receipt's number and both totals, in whole shillings, and the gap between them, never below 0.
+// is said with its receipt's number and both totals, in whole shillings, and the gap between them, never below 0; one
+// that broke the catalog's rules (an archived product, a price below the floor), with its seller and its receipt.
 //
 // "use client": it asks use-intl for words (use-client.test.ts).
 "use client";
@@ -119,6 +120,10 @@ export function useWhatHappened(timezone: string): (flag: Flag) => {
           }),
         );
       }
+      case "not_for_sale":
+        return said(t("notForSale", { name, receipt: flag.receipt ?? "—" }));
+      case "below_floor":
+        return said(t("belowFloor", { name, receipt: flag.receipt ?? "—" }));
       case "late_record": {
         // Asha's Ingia of Monday 30/11 at 07:20, its day and minute by the time the server trusts, on the shop's clock,
         // never the laptop's own beside it, as the two may disagree (WAGE-10's review); sent on Wednesday 2/12, when the

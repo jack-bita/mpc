@@ -1241,6 +1241,8 @@
       "invalid_document": "Kumbukumbu haikukubalika",
       "late_record": "Imefika baada ya malipo kuidhinishwa",
       "total_mismatch": "Jumla ya kompyuta si ya seva",
+      "not_for_sale": "Iliuza bidhaa isiyouzwa",
+      "below_floor": "Bei chini ya bei ya chini kabisa",
       "another": "Tofauti nyingine"
     },
     "status": {
@@ -1299,6 +1301,8 @@
       "lateTapNoTime": "{name} alibonyeza {kind} {day}, lakini kompyuta iliituma {sent}, baada ya malipo ya {month} kuidhinishwa. Haikuhesabiwa kwenye malipo yake.",
       "lateRecord": "{name} aliandika kumbukumbu iliyofika baada ya malipo kuidhinishwa, kwa hiyo haikuhesabiwa kwenye malipo yake.",
       "totalMismatch": "Kompyuta ilihesabu risiti {receipt} kuwa {actual}, lakini seva ilihesabu {expected}: tofauti ya {difference}. Mauzo yamehifadhiwa kama kompyuta ilivyohesabu, kwa sababu ndiyo pesa aliyolipa mteja.",
+      "notForSale": "{name} aliuza, kwenye risiti {receipt}, bidhaa isiyouzwa tena, au isiyouzwa upande huu. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
+      "belowFloor": "{name} aliuza, kwenye risiti {receipt}, kwa bei chini ya bei ya chini kabisa, bila meneja kukubali. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
       "another": "Mfumo umeona tofauti ambayo toleo hili la programu halijui kuieleza."
     },
     "systemNote": {

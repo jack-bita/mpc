@@ -107,10 +107,10 @@ def post_sale(
     inside the side's shop. Refuses, each beside its box: a receipt number blank or past 20 letters
     (sale.number_missing, sale.number_too_long); no lines (sale.no_lines), or nothing to pay (sale.total_zero);
     a quantity that isn't above 0 with at most 3 places, whole unless weighed, or whose base quantity needs more
-    (sale.quantity_invalid); a price or a line total that isn't whole shillings, the list and the floor above 0
-    (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step that isn't whole above 0
-    (sale.step_invalid); cash that isn't the agreed total (sale.paid_not_total); and what take_cash_payment refuses,
-    beside the cash's boxes (cash.payment_id, cash.account). Returns the sale as saved."""
+    (sale.quantity_invalid); a price or a line total that isn't whole shillings, the list and the floor above 0, the
+    floor no higher than the list (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step
+    that isn't whole above 0 (sale.step_invalid); cash that isn't the agreed total (sale.paid_not_total); and what
+    take_cash_payment refuses, beside the cash's boxes (cash.payment_id, cash.account). Returns the sale as saved."""
     _check_shops(side, counter, lines, by)
     # A moment with no time zone is a bug too: 10:14 where? It would be read as the server's own zone, hours off, and
     # the sale could land on the wrong shop day.
@@ -298,6 +298,18 @@ def _checked_sums(number: str, lines: Sequence[NewLine], step: Decimal, cash: Ca
         for box, price, above_zero in prices:
             if not _whole(price, above_zero=above_zero):
                 errors[f"{where}.{box}"] = [ValidationError("A price is whole shillings.", code="sale.price_invalid")]
+        # P2: floor ≤ list, as the price rows keep them (CAT-2). A floor above its list is a bug in the laptop's copy,
+        # refused here: the price check SALE-15 runs after posting raises on it, a server error the push would answer
+        # with `retry`, and the laptop would send the same sale for ever.
+        if (
+            f"{where}.floor_price" not in errors
+            and f"{where}.list_price" not in errors
+            and line.floor_price is not None
+            and line.floor_price > line.list_price
+        ):
+            errors[f"{where}.floor_price"] = [
+                ValidationError("A floor is never above its list price.", code="sale.price_invalid")
+            ]
         # The unit sets the size, so the stock that leaves: pumba's kilo on a line of another product would take the
         # wrong product's stock (S2).
         if line.selling_unit.product_id != line.product.pk:

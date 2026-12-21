@@ -2,7 +2,9 @@
 (SALE-15; 02 §9, 03 §5.5, §6.3).
 
 The shop's story (E2, paid in full), as SALE-2's tests tell it: on shop A's Dawa laptop (device_a), Asha (staff_a, a
-seller on Dawa) sells a bag of pumba agreed at 61,000 and 0.35 kg loose at 1,310, so 459: 61,459 in cash. The laptop
+seller on Dawa) sells a bag of pumba agreed at 61,000 and 0.35 kg loose at 1,310, so 459: 61,459 in cash. Here the kilo
+has a floor of 1,300, so 1,310 is a bargain: with none, the floor is the list price itself (02 §9), and 1,310 would be
+below it, a below_floor flag on the story's own sale. The laptop
 pushes it as a `sale` document, version 1, through the push service, as the route runs it; the server keeps it whole
 and answers `accepted`. What breaks a rule is kept and flagged, never refused (accept, then flag); what can't be kept at
 all, a bug in the laptop's code, is set aside as invalid, and nothing of it stays. Here in `sync`, as the clock-in's
@@ -19,7 +21,8 @@ from typing import Any
 
 import pytest
 
-from apps.catalog.models import SellingUnit
+from apps.catalog.models import SellingUnit, SellingUnitStatus
+from apps.catalog.services import archive_product
 from apps.control.models import Flag, FlagKind, FlagPerson
 from apps.control.selectors import flag_detail
 from apps.core.permissions import Permission, RoleTemplate
@@ -82,7 +85,8 @@ def _payload(
                 "selling_unit": str(kilo.pk),
                 "quantity": "0.35",
                 "list_price": "1400",
-                "floor_price": None,
+                # A bargain down to 1,310 needs a floor at or below it (02 §9): with none, it would be below the floor.
+                "floor_price": "1300",
                 "unit_price": "1310",
                 "line_total": kilo_total,
                 "batch": None,
@@ -148,7 +152,7 @@ def test_e2_pushed_sale_kept(
     shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
 ) -> None:
     # Done when #1: kept whole, on the laptop's side, at the moment the money changed hands, and answered `accepted`
-    # with no flag: Asha holds both keys on Dawa and every number agrees.
+    # with no flag: Asha holds both keys on Dawa, every number agrees, and both lines are bargains above their floors.
     sent = _sent(asha, _payload(*pumba, side_a))
     answer = _push(device_a, sent)
     assert (answer.status, answer.flags) == ("accepted", [])
@@ -338,3 +342,67 @@ def test_carried_sale_on_its_own_side(
         shelves = set(StockMovement.objects.values_list("location__side_id", flat=True))
         assert Flag.objects.count() == 0
     assert shelves == {side_a.pk}
+
+
+# --- what only the server can check: flagged, the sale kept (accept, then flag) ---------------------------------------
+
+
+def _one_flag(shop: Shop, kind: FlagKind, answer: Answer, seller: StaffMember, side: Side) -> Flag:
+    # The sale kept, and one flag of `kind` about it, on its side, naming its seller, in the laptop's answer.
+    assert answer.status == "accepted"
+    assert _counts(shop) == (1, 2, 1, 1, 2)
+    [flag] = _flags(shop, kind)
+    with shop_context(shop):
+        sale = Sale.objects.get()
+    assert (flag.subject_type, flag.subject_id, flag.side_id) == ("sale", sale.pk, side.pk)
+    assert _named(flag) == [seller.pk]
+    assert {"id": str(flag.pk), "kind": kind.value} in answer.flags
+    return flag
+
+
+def test_archived_product_flagged(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Done when #5: Baba archived the pumba this morning; the Dawa laptop, offline, still sold it at 10:14. The money
+    # changed hands, so the sale is kept, and a manager is told.
+    bag, kilo = pumba
+    with shop_context(shop_a):
+        archive_product(bag.product, version=bag.product.version, reason="Haiuzwi tena", by=None)
+    answer = _push(device_a, _sent(asha, _payload(bag, kilo, side_a)))
+    _one_flag(shop_a, FlagKind.NOT_FOR_SALE, answer, asha, side_a)
+    assert _flags(shop_a, FlagKind.BELOW_FLOOR) == []
+
+
+def test_archived_unit_flagged(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The kilo was taken off the counter (archived), the bag still sold: a sale by the kilo is flagged all the same.
+    bag, kilo = pumba
+    with shop_context(shop_a):
+        SellingUnit.objects.filter(pk=kilo.pk).update(status=SellingUnitStatus.ARCHIVED)
+    answer = _push(device_a, _sent(asha, _payload(bag, kilo, side_a)))
+    _one_flag(shop_a, FlagKind.NOT_FOR_SALE, answer, asha, side_a)
+
+
+def test_product_off_the_side_flagged(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A feed sold only on Vyakula, sold on the Dawa laptop: Dawa's shelf and drawer have no such product. Kept, flagged.
+    with shop_context(shop_a):
+        foods = add_side(shop=shop_a, code="V", name="Vyakula", by=None)
+    feed_bag, feed_kilo = _pumba(foods, "Chakula cha kuku")
+    answer = _push(device_a, _sent(asha, _payload(feed_bag, feed_kilo, side_a)))
+    _one_flag(shop_a, FlagKind.NOT_FOR_SALE, answer, asha, side_a)
+
+
+def test_below_floor_flagged(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # E2: the bag at 59,000, under its floor of 60,000, and no approval travels with a sale before SALE-6. Kept at the
+    # price the customer paid, and flagged (M5): one flag about the sale, however many of its lines are below.
+    bag, kilo = pumba
+    payload = _payload(bag, kilo, side_a, total="59459")
+    payload["lines"][0] |= {"unit_price": "59000", "line_total": "59000"}
+    answer = _push(device_a, _sent(asha, payload))
+    _one_flag(shop_a, FlagKind.BELOW_FLOOR, answer, asha, side_a)
+    assert _flags(shop_a, FlagKind.NOT_FOR_SALE) == []
