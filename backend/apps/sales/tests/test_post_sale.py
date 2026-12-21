@@ -682,3 +682,50 @@ def test_receipt_number_blank_or_too_long_refused(
                 by=staff_a,
             )
         assert _codes(refused.value) == {"number": [code]}
+
+
+# --- the review's test gaps -------------------------------------------------------------------------------------------
+
+
+def test_cost_of_the_shops_day_not_utcs(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A sale at 00:30 on 20 Dec in Arusha is still 19 Dec in UTC: the buying price from 20 Dec counts, the shop's day,
+    # not the one from 15 Dec that the UTC date would read (02 §1, ADR-0011).
+    bag, kilo = pumba
+    _cost(bag, "1100", dt.date(2026, 12, 15))
+    _cost(bag, "1200", dt.date(2026, 12, 20))
+    just_after_midnight = dt.datetime(2026, 12, 19, 21, 30, tzinfo=dt.UTC)
+    sale = _post(side_a, device_a, staff_a, _story_lines(bag, kilo), occurred_at=just_after_midnight)
+    with shop_context(side_a.shop_id):
+        assert [line.unit_cost for line in SaleLine.objects.filter(sale=sale)] == [Decimal("1200")] * 2
+
+
+def test_another_shops_side_unit_or_lot_refused_alone(
+    side_a: Side,
+    side_b: Side,
+    device_a: Device,
+    staff_a: StaffMember,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # T1, each on its own: a side of shop B while shop A is open; shop B's unit on shop A's product; shop B's lot on
+    # shop A's line. Each fails loudly before anything is written.
+    with shop_context(side_a.shop_id), pytest.raises(ShopMismatch):
+        post_sale(
+            sale_id=uuid.uuid7(),
+            side=side_b,
+            number="V1-0012",
+            counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
+            lines=_story_lines(*pumba),
+            step=ONE,
+            cash=CashTaken(payment_id=uuid.uuid7(), account=_drawer(side_a), amount=Decimal("61459")),
+            occurred_at=AT_10_14,
+            by=staff_a,
+        )
+    their_bag, _ = _pumba(side_b, tracks_batches=True)
+    lines = _story_lines(*pumba)
+    with pytest.raises(ShopMismatch):
+        _post(side_a, device_a, staff_a, [replace(lines[0], selling_unit=their_bag), lines[1]])
+    with pytest.raises(ShopMismatch):
+        _post(side_a, device_a, staff_a, [replace(lines[0], batch=_batch(their_bag, "LT-B", None)), lines[1]])
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
