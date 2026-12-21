@@ -59,10 +59,12 @@ class FromTheCounter:
 
 @dataclass(frozen=True)
 class NewLine:
-    """One line as the laptop sold it: the product and its selling unit, how many, and the three prices it copied from
+    """One line as the laptop sold it: its id, the laptop's UUIDv7 (03 §6.2), so a return made on the laptop can name
+    it; the product and its selling unit, how many, and the three prices it copied from
     its own price list (02 §9): the list price of the sale's tier, the floor (None: no bargaining) and the price agreed.
     `batch`: the lot the laptop picked, for a drug; None for a product without lots (S3)."""
 
+    line_id: uuid.UUID
     product: Product
     selling_unit: SellingUnit
     quantity: Decimal
@@ -156,7 +158,10 @@ def post_sale(
         for line, line_sum in zip(lines, sums, strict=True):
             base_qty = _base_qty(line)
             cost = _unit_cost(line, business_date)
+            # An INSERT with the laptop's id: one another row holds, of this shop or another, clashes in the database
+            # and never overwrites it (03 §5.4); the whole sale goes with it.
             SaleLine(
+                id=line.line_id,
                 shop_id=side.shop_id,
                 sale=sale,
                 product=line.product,

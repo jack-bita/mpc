@@ -13,6 +13,7 @@ from decimal import Context, Decimal, localcontext
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 
 from apps.catalog.models import CostSource, ProductCost, SellingUnit
 from apps.catalog.services import NewUnit, StartingSide, add_product_with_units
@@ -87,6 +88,7 @@ def _drawer(side: Side) -> PaymentAccount:
 def _story_lines(bag: SellingUnit, kilo: SellingUnit) -> list[NewLine]:
     return [
         NewLine(
+            line_id=uuid.uuid7(),
             product=bag.product,
             selling_unit=bag,
             quantity=Decimal("1"),
@@ -95,6 +97,7 @@ def _story_lines(bag: SellingUnit, kilo: SellingUnit) -> list[NewLine]:
             unit_price=Decimal("61000"),
         ),
         NewLine(
+            line_id=uuid.uuid7(),
             product=kilo.product,
             selling_unit=kilo,
             quantity=Decimal("0.35"),
@@ -499,6 +502,7 @@ def test_thread_precision_never_cuts_a_quantity(
     # SALE-1's sums are, whatever the thread has set.
     _, kilo = pumba
     line = NewLine(
+        line_id=uuid.uuid7(),
         product=kilo.product,
         selling_unit=kilo,
         quantity=Decimal("1234.567"),
@@ -566,6 +570,7 @@ def test_base_quantity_with_four_places_refused(side_a: Side, device_a: Device, 
         )
         pack = SellingUnit.objects.get(product=product)
     line = NewLine(
+        line_id=uuid.uuid7(),
         product=product,
         selling_unit=pack,
         quantity=Decimal("0.333"),
@@ -627,3 +632,32 @@ def test_drawer_of_another_side_refused_beside_the_cash(
         )
     assert _codes(refused.value) == {"cash.account": ["payment.account_not_for_side"]}
     assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
+# --- the laptop's own line ids (the review) ---------------------------------------------------------------------------
+
+
+def test_lines_keep_the_laptops_ids(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # 03 §6.2: the laptop makes the ids of the sale, its lines and its payment. A line keeps its own, so a return made
+    # on the laptop later (SALE-11, SALE-13) names the line it knows, as no laptop pulls sales back (03 §6.1).
+    lines = _story_lines(*pumba)
+    sale = _post(side_a, device_a, staff_a, lines)
+    with shop_context(side_a.shop_id):
+        kept = set(SaleLine.objects.filter(sale=sale).values_list("id", flat=True))
+    assert kept == {line.line_id for line in lines}
+
+
+def test_line_id_taken_keeps_nothing(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A line id an earlier sale holds clashes in the database and never overwrites it (03 §5.4): the new sale is kept
+    # not at all, its cash and its stock with it, and the earlier line stays as it was.
+    first = _story_lines(*pumba)
+    _post(side_a, device_a, staff_a, first)
+    again = [replace(line, line_id=first[0].line_id) if index == 0 else line for index, line in enumerate(first)]
+    again = [replace(line, line_id=uuid.uuid7()) if index == 1 else line for index, line in enumerate(again)]
+    with pytest.raises(IntegrityError):
+        _post(side_a, device_a, staff_a, again)
+    assert _counts(side_a.shop_id) == (1, 2, 1, 1)
