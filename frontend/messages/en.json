@@ -1241,8 +1241,8 @@
       "invalid_document": "A record was refused",
       "late_record": "Came after the pay was approved",
       "total_mismatch": "The laptop's total isn't the server's",
-      "not_for_sale": "Sold a product not for sale",
-      "below_floor": "Price below the lowest price",
+      "not_for_sale": "A product not for sale was sold",
+      "below_floor": "Sold below the lowest price",
       "another": "Another flag"
     },
     "status": {

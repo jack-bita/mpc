@@ -193,6 +193,12 @@ describe("Chuja", () => {
     ).toBeNull();
     // "Aina zote" and the nine kinds, a late tap's (WAGE-10) and a sale's three (SALE-15) among them.
     expect(rows(sheet, "Aina").getAllByRole("radio")).toHaveLength(10);
+    // A sale's catalog flags by the names Jack chose, each with its subject (SALE-15's review).
+    for (const name of [
+      "Bidhaa isiyouzwa imeuzwa",
+      "Imeuzwa chini ya bei ya chini kabisa",
+    ])
+      expect(rows(sheet, "Aina").getByRole("radio", { name })).toBeTruthy();
     expect(screen.queryByText(/^Umechuja/)).toBeNull();
   });
 
