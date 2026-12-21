@@ -7,12 +7,13 @@
                              ├ Payment   61,459 cash, into the side's drawer (take_cash_payment, MONEY-1)
                              └ PaymentAllocation  that payment → this sale, 61,459
 
-One document, one transaction (03 §5.5): all of it is kept, or none. The sums are the server's own, worked out with the
-same functions the laptop uses (SALE-1), from the prices the laptop copied, so a new price never changes a sale already
-made (02 §17). The goods leave the side's shelf in the stock book (post_movements, STK-1), each line with the buying
-price the server copies onto it (ADR-0011), which no laptop ever holds. No route calls this yet: SALE-15's saving code
-will, for each sale a laptop pushes, and it asks who may (sale.write, sale.take_payment) and flags what only the server
-can check (an archived product, a price below the floor).
+One document, one transaction (03 §5.5): all of it is kept, or none. Each line keeps its total as the laptop agreed it
+with the customer, the money that changed hands (Jack, SALE-15: B); its list amount is the server's own, worked out
+with the same function the laptop uses (SALE-1), from the prices the laptop copied, so a new price never changes a sale
+already made (02 §17), and its discount lies between the two. The goods leave the side's shelf in the stock book
+(post_movements, STK-1), each line with the buying price the server copies onto it (ADR-0011), which no laptop ever
+holds. No route calls this yet: SALE-15's saving code will, for each sale a laptop pushes, and it asks who may
+(sale.write, sale.take_payment) and flags what only the server can check (an archived product, a price below the floor).
 So post_sale asks no key and raises no flag. What it refuses is what can't be kept at all, a bug in the laptop's code,
 never a person's mistake: no lines, money that isn't the total, a unit of another product, a number its column can't
 hold. Each with its code, beside its box, all together (ADR-0040). A row of another shop is a server error (T1).
@@ -62,6 +63,8 @@ class NewLine:
     """One line as the laptop sold it: its id, the laptop's UUIDv7 (03 §6.2), so a return made on the laptop can name
     it; the product and its selling unit, how many, and the three prices it copied from
     its own price list (02 §9): the list price of the sale's tier, the floor (None: no bargaining) and the price agreed.
+    `line_total`: the line's amount as the laptop worked it out and the customer paid it, kept as sent, even where the
+    server's own sum differs (03 §5.5, Jack, SALE-15: B); the difference is the caller's to flag.
     `batch`: the lot the laptop picked, for a drug; None for a product without lots (S3)."""
 
     line_id: uuid.UUID
@@ -71,6 +74,7 @@ class NewLine:
     list_price: Decimal
     floor_price: Decimal | None
     unit_price: Decimal
+    line_total: Decimal
     batch: Batch | None = None
 
 
@@ -95,18 +99,18 @@ def post_sale(
     occurred_at: dt.datetime,
     by: StaffMember,
 ) -> Sale:
-    """Keep a one-screen cash sale, paid in full and handed over at once (02 §14): the sale, its lines with the server's
-    sums, the cash into the side's drawer, and the allocation saying that cash paid this sale, in one transaction.
+    """Keep a one-screen cash sale, paid in full and handed over at once (02 §14): the sale, its lines with their agreed
+    totals, the cash into the side's drawer, and the allocation saying that cash paid this sale, in one transaction.
     `sale_id`: the laptop's UUIDv7, so the same sale sent twice clashes and is never kept twice (03 §5.5). `number`: the
     receipt's, as the laptop printed it. `step`: the rounding step the laptop worked the sale out with, copied onto it
     (T4). `occurred_at`: when it happened in the shop. `by`: who sold it, who took the money and handed it over. Read
     inside the side's shop. Refuses, each beside its box: a receipt number blank or past 20 letters
     (sale.number_missing, sale.number_too_long); no lines (sale.no_lines), or nothing to pay (sale.total_zero);
     a quantity that isn't above 0 with at most 3 places, whole unless weighed, or whose base quantity needs more
-    (sale.quantity_invalid); a price that isn't whole shillings, the
-    list and the floor above 0 (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step that
-    isn't whole above 0 (sale.step_invalid); cash that isn't the total (sale.paid_not_total); and what take_cash_payment
-    refuses, beside the cash's boxes (cash.payment_id, cash.account). Returns the sale as saved."""
+    (sale.quantity_invalid); a price or a line total that isn't whole shillings, the list and the floor above 0
+    (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step that isn't whole above 0
+    (sale.step_invalid); cash that isn't the agreed total (sale.paid_not_total); and what take_cash_payment refuses,
+    beside the cash's boxes (cash.payment_id, cash.account). Returns the sale as saved."""
     _check_shops(side, counter, lines, by)
     # A moment with no time zone is a bug too: 10:14 where? It would be read as the server's own zone, hours off, and
     # the sale could land on the wrong shop day.
@@ -267,7 +271,7 @@ def _check_shops(side: Side, counter: FromTheCounter, lines: Sequence[NewLine], 
 
 def _checked_sums(number: str, lines: Sequence[NewLine], step: Decimal, cash: CashTaken) -> list[LineSums]:
     # Every box of the sale checked, all together, so the laptop's flag names every mistake at once (ADR-0040); then
-    # each line's sums, by the same function the laptop used (SALE-1), and the money against the total.
+    # each line's sums, its agreed total beside the server's list amount, and the money against the agreed total.
     errors: dict[str, list[ValidationError]] = {}
     # The receipt's number, how the paper in the customer's hand is found again: with a letter, and within its column,
     # each with a sale's own code, before Django's `blank` and `max_length`, which no screen has words for.
@@ -289,6 +293,8 @@ def _checked_sums(number: str, lines: Sequence[NewLine], step: Decimal, cash: Ca
         if line.floor_price is not None:
             prices.append(("floor_price", line.floor_price, True))
         prices.append(("unit_price", line.unit_price, False))
+        # The agreed total is money the customer paid: whole shillings, never below 0, as a price is.
+        prices.append(("line_total", line.line_total, False))
         for box, price, above_zero in prices:
             if not _whole(price, above_zero=above_zero):
                 errors[f"{where}.{box}"] = [ValidationError("A price is whole shillings.", code="sale.price_invalid")]
@@ -304,7 +310,7 @@ def _checked_sums(number: str, lines: Sequence[NewLine], step: Decimal, cash: Ca
         errors["cash"] = [ValidationError("A cash sale is paid in full.", code="sale.paid_not_total")]
     if errors:
         raise ValidationError(errors)
-    sums = [line_sums(line.quantity, line.list_price, line.unit_price, step) for line in lines]
+    sums = [_agreed(line, line_sums(line.quantity, line.list_price, line.unit_price, step)) for line in lines]
     total = sale_totals(sums, Decimal(0)).total
     if total == 0:
         # Goods given away are a loss with a reason (STK-6), not a sale; and a cash payment of 0 is none (MONEY-1).
@@ -313,6 +319,16 @@ def _checked_sums(number: str, lines: Sequence[NewLine], step: Decimal, cash: Ca
     if cash.amount != total:
         raise ValidationError({"cash": [ValidationError("A cash sale is paid in full.", code="sale.paid_not_total")]})
     return sums
+
+
+def _agreed(line: NewLine, server: LineSums) -> LineSums:
+    # The line as the laptop agreed it (Jack, SALE-15: B): its total the laptop's, the money that changed hands; its
+    # list amount the server's, from the copied list price; the discount what lies between, so list − discount = total
+    # holds on the line, as its table asks, even when the two sums differ. Below 0 when the line is above its list
+    # price, as SALE-1's is. Plain subtraction of two checked money amounts: exact, never rounded.
+    with localcontext(_EXACT):
+        discount = server.list_amount - line.line_total
+    return LineSums(list_amount=server.list_amount, line_total=line.line_total, discount=discount)
 
 
 def _whole(value: object, *, above_zero: bool) -> bool:

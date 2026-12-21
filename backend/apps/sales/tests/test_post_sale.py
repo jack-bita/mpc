@@ -96,6 +96,7 @@ def _story_lines(bag: SellingUnit, kilo: SellingUnit) -> list[NewLine]:
             list_price=Decimal("65000"),
             floor_price=Decimal("60000"),
             unit_price=Decimal("61000"),
+            line_total=Decimal("61000"),
         ),
         NewLine(
             line_id=uuid.uuid7(),
@@ -105,6 +106,7 @@ def _story_lines(bag: SellingUnit, kilo: SellingUnit) -> list[NewLine]:
             list_price=Decimal("1400"),
             floor_price=None,
             unit_price=Decimal("1310"),
+            line_total=Decimal("459"),
         ),
     ]
 
@@ -195,6 +197,48 @@ def test_e2_cash_sale_kept(
         assert (payment.amount, payment.received_by_id, payment.received_at) == (Decimal("61459"), staff_a.pk, AT_10_14)
         allocation = PaymentAllocation.objects.get()
         assert (allocation.payment_id, allocation.sale_id, allocation.amount) == (payment.pk, sale.pk, Decimal("61459"))
+
+
+def test_agreed_line_totals_kept(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # 03 §5.5, Jack (SALE-15): B. The laptop made the kilo line 460, where the server makes 459, and Asha took 61,460.
+    # The sale keeps the laptop's numbers, what the customer agreed and paid: the line's 460, its discount the list
+    # amount's 490 less that, the sale's totals the sum of its lines, so the sale and the drawer agree. The server's own
+    # 459 goes on SALE-15's total_mismatch flag, not here.
+    bag, kilo = pumba
+    lines = _story_lines(bag, kilo)
+    lines[1] = replace(lines[1], line_total=Decimal("460"))
+    sale = _post(side_a, device_a, staff_a, lines, amount=Decimal("61460"))
+    with shop_context(side_a.shop_id):
+        sale = Sale.objects.get(pk=sale.pk)
+        totals = (sale.list_total, sale.discount_total, sale.total, sale.paid, sale.credit)
+        assert totals == (Decimal("65490"), Decimal("4030"), Decimal("61460"), Decimal("61460"), Decimal("0"))
+        kilo_line = SaleLine.objects.get(sale=sale, selling_unit=kilo)
+        assert (kilo_line.list_amount, kilo_line.line_total, kilo_line.discount) == (
+            Decimal("490"),
+            Decimal("460"),
+            Decimal("30"),
+        )
+        assert Payment.objects.get().amount == Decimal("61460")
+
+
+def test_agreed_line_total_not_whole_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The laptop's line total is money: whole shillings, never below 0, a Decimal. A total with cents, or one below
+    # 0, is a bug in the laptop's code, refused beside its line's box with the other price codes.
+    bag, kilo = pumba
+    lines = _story_lines(bag, kilo)
+    lines[0] = replace(lines[0], line_total=Decimal("61000.50"))
+    lines[1] = replace(lines[1], line_total=Decimal("-459"))
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines)
+    assert _codes(refused.value) == {
+        "lines.0.line_total": ["sale.price_invalid"],
+        "lines.1.line_total": ["sale.price_invalid"],
+    }
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
 
 
 def test_business_date_is_the_shops_day(
@@ -510,6 +554,7 @@ def test_thread_precision_never_cuts_a_quantity(
         list_price=Decimal("1400"),
         floor_price=None,
         unit_price=Decimal("1310"),
+        line_total=Decimal("1617283"),
     )
     with localcontext(Context(prec=5)):
         sale = _post(side_a, device_a, staff_a, [line], amount=Decimal("1617283"))
@@ -526,7 +571,7 @@ def test_nothing_to_pay_refused(
 ) -> None:
     # Goods given away are a loss with a reason (STK-6), not a sale: a total of 0 is refused before anything is written,
     # with a sale's code, never the payment's 0 refused after the sale was inserted.
-    lines = [replace(line, unit_price=Decimal("0")) for line in _story_lines(*pumba)]
+    lines = [replace(line, unit_price=Decimal("0"), line_total=Decimal("0")) for line in _story_lines(*pumba)]
     with pytest.raises(ValidationError) as refused:
         _post(side_a, device_a, staff_a, lines, amount=Decimal("0"))
     assert _codes(refused.value) == {"lines": ["sale.total_zero"]}
@@ -578,6 +623,7 @@ def test_base_quantity_with_four_places_refused(side_a: Side, device_a: Device, 
         list_price=Decimal("3000"),
         floor_price=None,
         unit_price=Decimal("3000"),
+        line_total=Decimal("999"),
     )
     with pytest.raises(ValidationError) as refused:
         _post(side_a, device_a, staff_a, [line], amount=Decimal("999"))
