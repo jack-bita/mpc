@@ -13,7 +13,6 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
 
 from apps.catalog.models import CostSource, ProductCost, SellingUnit
 from apps.catalog.services import NewUnit, StartingSide, add_product_with_units
@@ -210,12 +209,17 @@ def test_posted_twice_kept_once(
     side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
 ) -> None:
     # 03 §5.5: the sale's id is the laptop's, so the same sale posted again clashes on it before anything else is
-    # written: one sale, two lines, one payment, one allocation, never two of each.
-    sale_id, payment_id = uuid.uuid7(), uuid.uuid7()
-    _post(side_a, device_a, staff_a, _story_lines(*pumba), sale_id=sale_id, payment_id=payment_id)
-    with pytest.raises((ValidationError, IntegrityError)):
-        _post(side_a, device_a, staff_a, _story_lines(*pumba), sale_id=sale_id, payment_id=payment_id)
+    # written: one sale, two lines, one payment, one allocation, two stock lines, never two of each. Posted again with
+    # a payment id of its own, so the sale's id alone must stop it, not the payment's clash (the review): without the
+    # sale's own guard, its save would overwrite the first and post its cash and its stock a second time.
+    sale_id = uuid.uuid7()
+    _post(side_a, device_a, staff_a, _story_lines(*pumba), sale_id=sale_id)
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, _story_lines(*pumba), sale_id=sale_id)
+    assert _codes(refused.value) == {"id": ["unique"]}
     assert _counts(side_a.shop_id) == (1, 2, 1, 1)
+    with shop_context(side_a.shop_id):
+        assert StockMovement.objects.count() == 2
 
 
 # --- refused, with a code ---------------------------------------------------------------------------------------------
