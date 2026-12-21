@@ -28,6 +28,7 @@ from apps.control.selectors import flag_detail
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import shop_context
 from apps.inventory.models import StockMovement
+from apps.inventory.services import find_or_add_batch
 from apps.money.models import Payment
 from apps.people.models import Device, StaffMember
 from apps.people.services import grant_permission
@@ -257,6 +258,68 @@ def test_amounts_too_big_invalid_never_retry(
     assert _counts(shop_a) == (0, 0, 0, 0, 0)
 
 
+def test_line_id_another_shop_holds_is_taken(
+    shop_a: Shop,
+    shop_b: Shop,
+    side_a: Side,
+    side_b: Side,
+    device_a: Device,
+    asha: StaffMember,
+    staff_b: StaffMember,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # A line's id is the laptop's own (03 §6.2). One shop B's sale already holds clashes in the database, never
+    # overwriting shop B's line: `id.taken`, the same answer as for any id of another shop's, telling nothing of it (03
+    # §5.4); nothing kept here, and shop B's sale as it was (SALE-2's note).
+    with shop_context(shop_b):
+        their_laptop = Device.objects.create(
+            shop=shop_b, home_side=side_b, name="Laptop ya Pembejeo", code=1, key_hash="b" * 64
+        )
+    theirs = _payload(*pumba_units(side_b), side_b)
+    assert _push(their_laptop, _sent(staff_b, theirs)).status == "accepted"
+    ours = _payload(*pumba, side_a)
+    ours["lines"][0]["id"] = theirs["lines"][0]["id"]
+    answer = _push(device_a, _sent(asha, ours))
+    assert (answer.status, answer.code, answer.fields) == ("invalid", "id.taken", {})
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
+    assert _counts(shop_b) == (1, 2, 1, 1, 2)
+
+
+def test_payment_id_used_again_invalid(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A second sale naming the first one's payment: a bug in the laptop's code, which makes a new id for each payment.
+    # Answered beside the cash, never as the sale's own id taken, which would say "the same sale again" (SALE-2's note).
+    first = _payload(*pumba, side_a)
+    _push(device_a, _sent(asha, first))
+    second = _payload(*pumba, side_a)
+    second["cash"]["payment_id"] = first["cash"]["payment_id"]
+    answer = _push(device_a, _sent(asha, second, seq=2))
+    assert (answer.status, answer.fields) == ("invalid", {"cash.payment_id": ["unique"]})
+    assert _counts(shop_a) == (1, 2, 1, 1, 2)
+
+
+def test_another_shops_lot_invalid(
+    shop_a: Shop,
+    side_a: Side,
+    side_b: Side,
+    device_a: Device,
+    asha: StaffMember,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # A lot of shop B is no lot here: does_not_exist beside the line's batch, as for a product (03 §5.4).
+    their_bag, _ = pumba_units(side_b, tracks_batches=True)
+    with shop_context(side_b.shop_id):
+        their_lot = find_or_add_batch(
+            their_bag.product, lot_number="LT-B", expiry_date=dt.date(2027, 6, 30), received_at=AT_10_14, by=None
+        )
+    payload = _payload(*pumba, side_a)
+    payload["lines"][0]["batch"] = str(their_lot.pk)
+    answer = _push(device_a, _sent(asha, payload))
+    assert (answer.status, answer.fields) == ("invalid", {"lines.0.batch": ["does_not_exist"]})
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
+
+
 def test_thread_precision_never_refuses_a_right_total(
     shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
 ) -> None:
@@ -350,10 +413,11 @@ def test_no_take_payment_flagged(
 def test_both_keys_missing_one_flag(
     shop_a: Shop, side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
 ) -> None:
-    # Juma holds no key at all on Dawa: one rule broken, a sale he may not make, so one flag.
+    # Juma holds no key at all on Dawa: one rule broken, a sale he may not make, so one flag; the sale kept.
     answer = _push(device_a, _sent(staff_a, _payload(*pumba, side_a)))
     assert answer.status == "accepted"
     assert len(_flags(shop_a, FlagKind.PERMISSION_BREAK)) == 1
+    assert _counts(shop_a) == (1, 2, 1, 1, 2)
 
 
 # --- a rescued sale (SYNC-12) -----------------------------------------------------------------------------------------
@@ -451,3 +515,45 @@ def test_below_floor_flagged(
     answer = _push(device_a, _sent(asha, payload))
     _one_flag(shop_a, FlagKind.BELOW_FLOOR, answer, asha, side_a)
     assert _flags(shop_a, FlagKind.NOT_FOR_SALE) == []
+
+
+def test_a_sale_breaking_both_rules_gets_both_flags(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The pumba archived, and its bag sold below its floor: two rules, two flags about the one sale, each its own kind,
+    # so each is closed for its own reason.
+    bag, kilo = pumba
+    with shop_context(shop_a):
+        archive_product(bag.product, version=bag.product.version, reason="Haiuzwi tena", by=None)
+    payload = _payload(bag, kilo, side_a, total="59459")
+    payload["lines"][0] |= {"unit_price": "59000", "line_total": "59000"}
+    answer = _push(device_a, _sent(asha, payload))
+    assert answer.status == "accepted"
+    assert sorted(flag["kind"] for flag in answer.flags) == ["below_floor", "not_for_sale"]
+
+
+def test_total_mismatch_with_a_step_of_50(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A shop that rounds to 50: 0.35 × 1,310 = 458.5, so 450 on the server, and its list amount 490, so 500. A laptop
+    # that rounded the line up to 500 took 61,500: kept, and the flag says the server's 61,450 beside it.
+    payload = _payload(*pumba, side_a, kilo_total="500", total="61500")
+    payload["rounding_step"] = "50"
+    answer = _push(device_a, _sent(asha, payload))
+    assert answer.status == "accepted"
+    [flag] = _flags(shop_a, FlagKind.TOTAL_MISMATCH)
+    assert (flag.expected, flag.actual) == (Decimal("61450"), Decimal("61500"))
+
+
+def test_a_refused_sale_leaves_no_catalog_flag(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The pumba archived, and the cash not the total: refused, all of it rolled back, so no not_for_sale flag about a
+    # sale that was never kept; only the push's own invalid_document flag about its line.
+    bag, kilo = pumba
+    with shop_context(shop_a):
+        archive_product(bag.product, version=bag.product.version, reason="Haiuzwi tena", by=None)
+    answer = _push(device_a, _sent(asha, _payload(bag, kilo, side_a, cash="61000")))
+    assert answer.status == "invalid"
+    assert _flags(shop_a, FlagKind.NOT_FOR_SALE) == []
+    assert len(_flags(shop_a, FlagKind.INVALID_DOCUMENT)) == 1
