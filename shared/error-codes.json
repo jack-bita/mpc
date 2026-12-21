@@ -680,7 +680,7 @@
       ]
     },
     {
-      "note": "Payments (MONEY-1, apps/money/services.py and models.py): take_cash_payment's own refusals, an amount that isn't whole shillings above 0 or past what the column holds, an account that isn't a cash drawer, is archived or doesn't serve the side; and the table's rules behind them, an amount and a method we don't know. No screen sends them yet: SALE-2 moves to sentences the ones a sale's answer can carry.",
+      "note": "Payments (MONEY-1, apps/money/services.py and models.py): take_cash_payment's own refusals, an amount that isn't whole shillings above 0 or past what the column holds, an account that isn't a cash drawer, is archived or doesn't serve the side; and the table's rules behind them, an amount and a method we don't know. No screen sends them yet: a sale's post_sale says them beside its cash (cash.amount, cash.account, SALE-2), and SALE-15 moves to sentences the ones a pushed sale's answer can carry.",
       "codes": [
         "payment.account_archived",
         "payment.account_not_for_side",

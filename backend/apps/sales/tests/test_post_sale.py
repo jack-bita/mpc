@@ -4,6 +4,7 @@ The shop's story (E2, paid in full): on shop A's side (side_a), Asha (staff_a) s
 (list 65,000, floor 60,000) and 0.35 kg loose at 1,310 (list 1,400 a kilo, no floor): 0.35 × 1,310 = 458.5, so 459. The
 total is 61,459; she takes it in cash into the side's drawer, on the laptop device_a, at 10:14 in Arusha. The server
 keeps one sale, two lines, one payment and one allocation, each test inside `shop_context(shop_a)`, as a visit does.
+The card's story sells on Vyakula (V1-0012); the tests' side is the fixture's Dawa side, so its receipt is D1-0012.
 """
 
 import datetime as dt
@@ -473,7 +474,7 @@ def test_step_with_extra_zeros_kept(
         sale = post_sale(
             sale_id=uuid.uuid7(),
             side=side_a,
-            number="V1-0012",
+            number="D1-0012",
             counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
             lines=_story_lines(*pumba),
             step=Decimal("1.000"),
@@ -622,7 +623,7 @@ def test_drawer_of_another_side_refused_beside_the_cash(
         post_sale(
             sale_id=uuid.uuid7(),
             side=side_a,
-            number="V1-0012",
+            number="D1-0012",
             counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
             lines=_story_lines(*pumba),
             step=ONE,
@@ -714,7 +715,7 @@ def test_another_shops_side_unit_or_lot_refused_alone(
         post_sale(
             sale_id=uuid.uuid7(),
             side=side_b,
-            number="V1-0012",
+            number="D1-0012",
             counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
             lines=_story_lines(*pumba),
             step=ONE,

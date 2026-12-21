@@ -1,7 +1,7 @@
 """apps/sales/services.py — every write to the sale's tables (02 §9, 03 §5.5): today a cash sale kept whole (SALE-2).
 
     10:14  Asha sells a bag of pumba at 61,000 and 0.35 kg at 1,310, and takes 61,459 in cash:
-           post_sale(...)  → Sale D1-0012 · completed · 61,459
+           post_sale(...)  → Sale V1-0012 · completed · 61,459
                              ├ SaleLine  1 × Mfuko 50 kg   61,000 (4,000 off)
                              ├ SaleLine  0.35 × Kilo         459 (31 off)
                              ├ Payment   61,459 cash, into the side's drawer (take_cash_payment, MONEY-1)
@@ -147,7 +147,8 @@ def post_sale(
             handed_over_by=by,
             handed_over_at=occurred_at,
         )
-        # The row's own checks first, as take_cash_payment does: an id this shop already holds is refused beside `id`.
+        # The row's own checks, before anything is written: an id this shop already holds is refused beside `id`, the
+        # answer of the same sale sent again (03 §5.5).
         sale.full_clean()
         # An INSERT, never an UPDATE: an id another row holds, of this shop or another, clashes loudly and never
         # overwrites it (03 §5.4). The sale comes first, so a second post of it stops here, before its cash or its
