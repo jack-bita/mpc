@@ -1671,6 +1671,10 @@
       "change": "Change: {amount}",
       "short": "Still owed: {amount}",
       "invalid": "Type a whole number of shillings, with no cents."
+    },
+    "stock": {
+      "over": "This laptop shows only {stock} in stock.",
+      "overBlocked": "This laptop shows only {stock} in stock, and the shop blocks selling more than there is."
     }
   },
   "slip": {

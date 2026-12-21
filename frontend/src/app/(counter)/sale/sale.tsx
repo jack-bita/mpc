@@ -31,9 +31,13 @@ import type { FoundProduct, FoundSize } from "./found";
 import { addOne, type SaleLine, workOut } from "./lines";
 import { CashBox } from "./cash-box";
 import { LinesList } from "./lines-list";
+import { useLineStocks } from "./stock-warning";
 
 /** The shop's rounding step, for the whole shop: prices are shared by the sides, so their rounding is too (CORE-4). */
 const ROUNDING_STEP = "money.rounding_step";
+/** Whether a side blocks selling more than its shelf holds: per side, as each side keeps its own stock (CORE-4). Off
+ * by default: a warning, then a flag (ADR-0010). Only "true" blocks: a damaged row reads as off, as the default. */
+const BLOCK_NEGATIVE = "stock.block_negative";
 
 export function SaleScreen() {
   const t = useTranslations("sale");
@@ -72,6 +76,11 @@ function TheSale() {
         : workOut(lines, new Decimal(stepText)),
     [lines, stepText],
   );
+
+  // This side's stock of each product on the sale, and whether the side blocks selling past it (ADR-0010).
+  const stocks = useLineStocks(lines);
+  const side = useThisDevice()?.homeSide.id ?? null;
+  const blocked = useRule(BLOCK_NEGATIVE, side) === "true";
 
   // Where the keyboard goes: the search box, the screen's, and each line's quantity box, by line.
   const box = useRef<HTMLInputElement>(null);
@@ -139,6 +148,8 @@ function TheSale() {
         }}
         onClear={() => change([])}
         afterClear={() => box.current}
+        stocks={stocks}
+        blocked={blocked}
       />
       {lines.length > 0 ? (
         <CashBox typed={given} total={worked?.total} onType={setGiven} />

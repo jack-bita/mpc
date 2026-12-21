@@ -1671,6 +1671,10 @@
       "change": "Chenji: {amount}",
       "short": "Bado: {amount}",
       "invalid": "Andika kiasi kwa shilingi nzima, bila senti."
+    },
+    "stock": {
+      "over": "Kompyuta hii inaonyesha mzigo wa {stock} tu.",
+      "overBlocked": "Kompyuta hii inaonyesha mzigo wa {stock} tu, na duka limezuia kuuza zaidi ya mzigo uliopo."
     }
   },
   "slip": {

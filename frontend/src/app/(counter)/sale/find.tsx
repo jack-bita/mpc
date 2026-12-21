@@ -21,12 +21,10 @@ import { useSlashToSearch } from "@/components/search-key";
 import { useSettled } from "@/components/use-settled";
 import { useThisDevice } from "@/features/devices/this-device";
 import { Decimal } from "@/lib/decimal";
-import { formatMoney, formatStock } from "@/lib/format";
-import type { UnitCode } from "@/lib/units";
+import { formatMoney } from "@/lib/format";
 import type { ProductRow } from "@/offline/db";
 import { shopDayNow, useSides } from "@/offline/reference";
 import { findByBarcode, findProducts } from "@/offline/search";
-import { baseWords, stockUnits } from "@/offline/stock";
 import { useShopDatabase } from "@/offline/this-shop";
 import { useProductSearch } from "@/offline/use-product-search";
 
@@ -36,6 +34,7 @@ import {
   readFound,
   useFound,
 } from "./found";
+import { stockText } from "./stock-text";
 
 /** The longest text the box takes: a product's name and a word or two more, or the longest barcode. */
 const TYPED_MOST = 100;
@@ -197,11 +196,11 @@ function FoundItem({
   const { product } = item;
 
   // "mifuko 26 + kilo 35.5": in its vipimo, biggest first, the base unit's words from the books (STK-2).
-  const stock = formatStock(
+  const stock = stockText(
     item.stock,
-    stockUnits(item.sizes.map((size) => size.unit)),
-    baseWords(product.base_unit as UnitCode, words),
-    (part) => words("stock.part", part),
+    product,
+    item.sizes.map((size) => size.unit),
+    words,
   );
   // The sides it is sold on, by name, in the shop's order; none known yet while the sides are read.
   const soldOn = (sides ?? [])

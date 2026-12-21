@@ -1,11 +1,12 @@
 // lines-list.tsx — *Mauzo haya* on the Uza screen (SALE-3): each line with its quantity box, its price, its total and
 // its ✕, then the *Jumla*, and *Futa mauzo yote* behind a sheet that asks first (clear-sheet.tsx). It only shows and
-// hands on what the seller does: the lines themselves and their sums are lines.ts's, kept by the screen.
+// hands on what the seller does: the lines themselves and their sums are lines.ts's, kept by the screen. And a
+// warning under a product's last line when the sale takes more than this side's shelf holds (stock-warning.ts).
 //
 // "use client": it asks use-intl for words, and keeps whether the sheet is open, in the browser.
 "use client";
 
-import { X } from "lucide-react";
+import { CircleAlert, X } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -15,6 +16,8 @@ import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 
 import { type SaleLine, wholeQuantity, type Worked } from "./lines";
+import { type LineStock, overStock } from "./stock-warning";
+import { stockText } from "./stock-text";
 
 /** The sheet that asks before emptying the sale, loaded only at the tap (clear-sheet.tsx). */
 const ClearSheet = lazy(() => import("./clear-sheet"));
@@ -30,8 +33,14 @@ export function LinesList({
   onClear,
   afterClear,
   quantityBox,
+  stocks,
+  blocked,
 }: {
   lines: readonly SaleLine[];
+  /** Each product's stock on this side, read live; undefined while it is read, so no warning shows yet. */
+  stocks: ReadonlyMap<string, LineStock> | undefined;
+  /** Whether this side's `stock.block_negative` is on today: the warning then says the shop blocks it. */
+  blocked: boolean;
   /** Each line's sums and the *Jumla*; undefined while the shop's step is still read. */
   worked: Worked | undefined;
   onQuantity: (id: string, typed: string) => void;
@@ -43,7 +52,15 @@ export function LinesList({
   quantityBox: (id: string, box: HTMLInputElement | null) => void;
 }) {
   const t = useTranslations("sale.lines");
+  const stockWords = useTranslations("sale.stock");
+  const words = useTranslations();
   const [asking, setAsking] = useState(false);
+
+  // The products the sale takes more of than the shelf holds, each warned of once, under its last line: a bag and a
+  // kilo of pumba say it once, as the two take from one shelf.
+  const over =
+    stocks === undefined ? new Set<string>() : overStock(lines, stocks);
+  const lastOf = new Map(lines.map((line) => [line.product.id, line.id]));
 
   if (lines.length === 0)
     return <p className="text-muted-foreground">{t("empty")}</p>;
@@ -102,6 +119,21 @@ export function LinesList({
               {wrong ? (
                 <p id={errorId} className="col-span-full text-destructive">
                   {t("quantityInvalid")}
+                </p>
+              ) : null}
+              {over.has(line.product.id) &&
+              lastOf.get(line.product.id) === line.id ? (
+                // A warning, never a stop (ADR-0010): the faded red the shop keeps for warnings (ADR-0039).
+                <p className="col-span-full flex items-start gap-2 font-medium text-destructive">
+                  <CircleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
+                  {stockWords(blocked ? "overBlocked" : "over", {
+                    stock: stockText(
+                      stocks?.get(line.product.id)?.stock ?? new Decimal("0"),
+                      line.product,
+                      stocks?.get(line.product.id)?.units ?? [],
+                      words,
+                    ),
+                  })}
                 </p>
               ) : null}
             </li>

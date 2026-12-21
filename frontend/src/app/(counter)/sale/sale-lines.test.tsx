@@ -194,9 +194,12 @@ describe("taking lines off", () => {
     await waitFor(() => quantity(BAG));
 
     fireEvent.click(screen.getByRole("button", { name: "Futa mauzo yote" }));
-    const sheet = await screen.findByRole("dialog", {
-      name: "Futa mauzo yote?",
-    });
+    // The sheet's code loads at the first tap (clear-sheet.tsx): in a busy test run, compiling it takes a moment.
+    const sheet = await screen.findByRole(
+      "dialog",
+      { name: "Futa mauzo yote?" },
+      { timeout: 3000 },
+    );
     expect(
       within(sheet).getByText("Bidhaa 1 itaondolewa kwenye mauzo haya."),
     ).toBeDefined();
@@ -206,7 +209,9 @@ describe("taking lines off", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Futa mauzo yote" }));
     fireEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
+      within(
+        await screen.findByRole("dialog", {}, { timeout: 3000 }),
+      ).getByRole("button", {
         name: "Futa",
       }),
     );
