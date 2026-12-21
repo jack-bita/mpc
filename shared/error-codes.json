@@ -689,6 +689,20 @@
         "payment.method_unknown",
         "payment.not_cash_drawer"
       ]
+    },
+    {
+      "note": "Sales' table rules (SALE-2, apps/sales/models.py), the last guard behind post_sale, which works every number out itself (03 §5.6): a sale's status and price tier are set by the server; its number, step, totals, lines' sums and buying prices are copied or worked out by post_sale, never typed on a screen; a bug in our code alone could break one.",
+      "codes": [
+        "sale.allocation_invalid",
+        "sale.cost_invalid",
+        "sale.number_missing",
+        "sale.price_invalid",
+        "sale.price_tier_unknown",
+        "sale.quantity_invalid",
+        "sale.status_unknown",
+        "sale.step_invalid",
+        "sale.totals_invalid"
+      ]
     }
   ]
 }
