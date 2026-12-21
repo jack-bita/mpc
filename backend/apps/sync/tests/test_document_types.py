@@ -32,8 +32,8 @@ def _post_nothing(document: Document, payload: dict[str, Any]) -> list[Flag]:
     return []
 
 
-TICKET_V1 = DocumentType("ticket", 1, _TicketShape, _post_nothing, Permission.SALE_WRITE)
-TICKET_V2 = DocumentType("ticket", 2, _TicketShape, _post_nothing, Permission.SALE_WRITE)
+TICKET_V1 = DocumentType("ticket", 1, _TicketShape, _post_nothing, frozenset({Permission.SALE_WRITE}))
+TICKET_V2 = DocumentType("ticket", 2, _TicketShape, _post_nothing, frozenset({Permission.SALE_WRITE}))
 
 
 @pytest.fixture

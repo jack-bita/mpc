@@ -53,4 +53,4 @@ def post_ticket(document: Document, payload: dict[str, Any]) -> list[Flag]:
     return [raise_flag(kind=payload["broke"], subject=ticket, people=[document.created_by], by=None)]
 
 
-TICKET = DocumentType("ticket", 1, TicketShape, post_ticket, Permission.SALE_WRITE)
+TICKET = DocumentType("ticket", 1, TicketShape, post_ticket, frozenset({Permission.SALE_WRITE}))

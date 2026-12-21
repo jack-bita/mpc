@@ -1,10 +1,8 @@
 """apps/sync/document_types.py — the list of document types a push takes, each in the versions of its shape the
-server still reads, with its saving code and the permission its maker needs, if any (SYNC-4; 03 §6.3, §6.8).
+server still reads, with its saving code and the keys its maker needs, if any (SYNC-4; 03 §6.3, §6.8).
 
     ("clock", 2)  its shape, its saving code, no key        (ATT-3: with its photo, or why it has none)
     ("clock", 1)  kept until every laptop sends version 2   (ATT-1; the laptop's side is SYNC-11's)
-    ("sale", 2)   its shape, its saving code, sale.write   (SALE-2)
-    ("sale", 1)   kept until every laptop sends version 2
 
 A card that adds an offline document type lists it here, from its app's documents.py, with the other three parts
 rule 6 asks for: its schema version, the device side, and tests on both sides. The four may come in two cards, the
@@ -69,21 +67,22 @@ class DocumentType:
     payload: type[serializers.Serializer[Any]]  # what a correct payload looks like; a wrong one is invalid
     # Saves it, inside the push's own transaction for this one document, and hands back the flags it raised.
     post: Callable[[Document, dict[str, Any]], list[Flag]]
-    # What its maker needs, on the laptop's side; checked again as it arrives (apps/sync/push.py): a maker without it
-    # gets a permission_break flag, never a refusal. None for a type everyone working at the shop may make, on any of
-    # its laptops: a clock-in (Jack, ATT-1). Baraka works on Vyakula, and clocks in on the Dawa laptop when Vyakula's
+    # The keys its maker needs, every one, on the laptop's side; checked again as it arrives (apps/sync/push.py): a
+    # maker missing any gets one permission_break flag, never a refusal. A cash sale needs two, sale.write and
+    # sale.take_payment (SALE-15, MONEY-1). Empty for a type everyone working at the shop may make, on any of its
+    # laptops: a clock-in (Jack, ATT-1). Baraka works on Vyakula, and clocks in on the Dawa laptop when Vyakula's
     # is off; a key checked on the laptop's side would flag him each time. A maker who wasn't working when they made
     # it is still flagged, whatever the type (X2).
-    permission: Permission | None
+    permissions: frozenset[Permission]
 
 
 # The types a push takes, by name and version. The clock-in first (ATT-1); the sale joins with SALE-2.
 DOCUMENT_TYPES: dict[tuple[str, int], DocumentType] = {
     # A tap of Ingia or Toka (apps/staffpay/documents.py). No key: anyone working at the shop may clock in on any of its
     # laptops (Jack, ATT-1).
-    ("clock", 2): DocumentType("clock", 2, ClockShapeV2, post_clock, None),
+    ("clock", 2): DocumentType("clock", 2, ClockShapeV2, post_clock, frozenset()),
     # The app before ATT-3, with no camera: kept until every laptop has updated, its taps saved as old_app.
-    ("clock", 1): DocumentType("clock", 1, ClockShape, post_clock_v1, None),
+    ("clock", 1): DocumentType("clock", 1, ClockShape, post_clock_v1, frozenset()),
 }
 
 
