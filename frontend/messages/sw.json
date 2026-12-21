@@ -1651,6 +1651,20 @@
       "notSoldHere": "Haiuzwi upande huu.",
       "soldOn": "Haiuzwi upande huu: inauzwa {sides}.",
       "noPrice": "Haina bei"
+    },
+    "lines": {
+      "title": "Mauzo haya",
+      "empty": "Bado hakuna bidhaa kwenye mauzo haya.",
+      "name": "{product} · {size}",
+      "quantity": "Idadi: {line}",
+      "times": "× {price}",
+      "remove": "Ondoa {line}",
+      "quantityInvalid": "Andika idadi kamili, kuanzia 1 hadi 99,999.",
+      "total": "Jumla",
+      "clear": "Futa mauzo yote",
+      "clearTitle": "Futa mauzo yote?",
+      "clearSure": "{count, plural, one {Bidhaa # itaondolewa kwenye mauzo haya.} other {Bidhaa zote # zitaondolewa kwenye mauzo haya.}}",
+      "clearAction": "Futa"
     }
   },
   "slip": {

@@ -1651,6 +1651,20 @@
       "notSoldHere": "Not sold on this side.",
       "soldOn": "Not sold on this side: sold on {sides}.",
       "noPrice": "No price"
+    },
+    "lines": {
+      "title": "This sale",
+      "empty": "Nothing in this sale yet.",
+      "name": "{product} · {size}",
+      "quantity": "Quantity: {line}",
+      "times": "× {price}",
+      "remove": "Remove {line}",
+      "quantityInvalid": "Type a whole number, from 1 to 99,999.",
+      "total": "Total",
+      "clear": "Clear the whole sale",
+      "clearTitle": "Clear the whole sale?",
+      "clearSure": "{count, plural, one {The # item will be taken off this sale.} other {All # items will be taken off this sale.}}",
+      "clearAction": "Clear"
     }
   },
   "slip": {

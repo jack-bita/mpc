@@ -105,9 +105,18 @@ export function useShopDay(): string | undefined {
   const minute = useMinutes();
   return useLiveQuery(async () => {
     if (db === null || timezone === undefined) return undefined;
-    return shopToday(timezone, await serverNow(db));
+    return shopDayNow(db, timezone);
     // `minute` isn't read inside: it is here so the query runs again as it changes.
   }, [db, timezone, minute]);
+}
+
+/** The shop's day at this moment, read once: for a screen that acts at a key, as a scan's Enter does, and must not
+ * wait for the hook's first read (SALE-3). The same answer as useShopDay's. */
+export async function shopDayNow(
+  db: ShopDatabase,
+  timezone: string,
+): Promise<string> {
+  return shopToday(timezone, await serverNow(db));
 }
 
 /** Now, in milliseconds since 1970, by the laptop's clock put right by the offset the last pull kept. Read
