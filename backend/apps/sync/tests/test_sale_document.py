@@ -32,7 +32,7 @@ from apps.money.models import Payment
 from apps.people.models import Device, StaffMember
 from apps.people.services import grant_permission
 from apps.sales.models import PaymentAllocation, Sale, SaleLine
-from apps.sales.tests.test_post_sale import _drawer, _pumba
+from apps.sales.tests.helpers import drawer_of, pumba_units
 from apps.shops.models import Shop, Side
 from apps.shops.services import add_side
 from apps.sync.push import Answer, Carried, Sent, push
@@ -48,7 +48,7 @@ RECEIVED_AT = dt.datetime(2026, 12, 19, 7, 15, tzinfo=dt.UTC)
 
 @pytest.fixture
 def pumba(side_a: Side) -> tuple[SellingUnit, SellingUnit]:
-    return _pumba(side_a)
+    return pumba_units(side_a)
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ def _payload(
                 "batch": None,
             },
         ],
-        "cash": {"payment_id": str(uuid.uuid7()), "account": str(_drawer(side).pk), "amount": cash or total},
+        "cash": {"payment_id": str(uuid.uuid7()), "account": str(drawer_of(side).pk), "amount": cash or total},
     }
 
 
@@ -168,7 +168,7 @@ def test_e2_pushed_sale_kept(
         )
         assert (sale.device_id, sale.device_seq, sale.created_by_id) == (device_a.pk, 1, asha.pk)
         assert (sale.occurred_at, sale.client_time, sale.received_at) == (AT_10_14, AT_10_14, RECEIVED_AT)
-        assert Payment.objects.get().account_id == _drawer(side_a).pk
+        assert Payment.objects.get().account_id == drawer_of(side_a).pk
         assert Flag.objects.count() == 0
 
 
@@ -281,11 +281,11 @@ def test_another_shops_product_invalid(
 ) -> None:
     # A product and a drawer of shop B are no rows here: the same answer as ones that never were, telling nothing of
     # shop B (03 §5.4); both named at once, as every mistake is (ADR-0040, the review).
-    their_bag, _ = _pumba(side_b)
+    their_bag, _ = pumba_units(side_b)
     payload = _payload(*pumba, side_a)
     payload["lines"][0]["product"] = str(their_bag.product_id)
     payload["lines"][0]["selling_unit"] = str(their_bag.pk)
-    payload["cash"]["account"] = str(_drawer(side_b).pk)
+    payload["cash"]["account"] = str(drawer_of(side_b).pk)
     answer = _push(device_a, _sent(asha, payload))
     assert (answer.status, answer.fields) == (
         "invalid",
@@ -309,7 +309,7 @@ def test_another_shops_drawer_invalid(
 ) -> None:
     # The lines all right, the cash into shop B's drawer: no drawer here, and nothing kept, in either shop.
     payload = _payload(*pumba, side_a)
-    payload["cash"]["account"] = str(_drawer(side_b).pk)
+    payload["cash"]["account"] = str(drawer_of(side_b).pk)
     answer = _push(device_a, _sent(asha, payload))
     assert (answer.status, answer.fields) == ("invalid", {"cash.account": ["does_not_exist"]})
     assert _counts(shop_a) == (0, 0, 0, 0, 0)
@@ -383,7 +383,7 @@ def test_carried_sale_on_its_own_side(
     with shop_context(shop_a):
         sale = Sale.objects.get()
         assert (sale.side_id, sale.device_id) == (side_a.pk, vyakula_laptop.pk)
-        assert Payment.objects.get().account_id == _drawer(side_a).pk
+        assert Payment.objects.get().account_id == drawer_of(side_a).pk
         shelves = set(StockMovement.objects.values_list("location__side_id", flat=True))
         assert Flag.objects.count() == 0
     assert shelves == {side_a.pk}
@@ -435,7 +435,7 @@ def test_product_off_the_side_flagged(
     # A feed sold only on Vyakula, sold on the Dawa laptop: Dawa's shelf and drawer have no such product. Kept, flagged.
     with shop_context(shop_a):
         foods = add_side(shop=shop_a, code="V", name="Vyakula", by=None)
-    feed_bag, feed_kilo = _pumba(foods, "Chakula cha kuku")
+    feed_bag, feed_kilo = pumba_units(foods, "Chakula cha kuku")
     answer = _push(device_a, _sent(asha, _payload(feed_bag, feed_kilo, side_a)))
     _one_flag(shop_a, FlagKind.NOT_FOR_SALE, answer, asha, side_a)
 
