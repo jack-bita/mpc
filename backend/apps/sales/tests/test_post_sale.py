@@ -15,14 +15,16 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
-from apps.catalog.models import SellingUnit
+from apps.catalog.models import CostSource, ProductCost, SellingUnit
 from apps.catalog.services import NewUnit, StartingSide, add_product_with_units
 from apps.core.tenancy import ShopMismatch, shop_context
+from apps.inventory.models import Batch, MovementType, StockBalance, StockMovement
+from apps.inventory.services import find_or_add_batch
 from apps.money.models import Payment, PaymentMethod
 from apps.people.models import Device, StaffMember
 from apps.sales.models import PaymentAllocation, PriceTier, Sale, SaleLine, SaleStatus
 from apps.sales.services import CashTaken, FromTheCounter, NewLine, post_sale
-from apps.shops.models import PaymentAccount, PaymentAccountKind, PaymentAccountSide, Side
+from apps.shops.models import PaymentAccount, PaymentAccountKind, PaymentAccountSide, Side, StockLocation
 
 pytestmark = pytest.mark.django_db
 
@@ -31,7 +33,9 @@ AT_10_14 = dt.datetime(2026, 12, 19, 7, 14, tzinfo=dt.UTC)  # 10:14 in Arusha (U
 ONE = Decimal("1")
 
 
-def _pumba(side: Side, name: str = "Pumba ya mahindi") -> tuple[SellingUnit, SellingUnit]:
+def _pumba(
+    side: Side, name: str = "Pumba ya mahindi", *, tracks_batches: bool = False
+) -> tuple[SellingUnit, SellingUnit]:
     # Pumba by the bag (50 kg, 65,000, floor 60,000) and by the kilo (1 kg, 1,400, weighed, no floor), as E2 lists it.
     with shop_context(side.shop_id):
         product = add_product_with_units(
@@ -63,6 +67,7 @@ def _pumba(side: Side, name: str = "Pumba ya mahindi") -> tuple[SellingUnit, Sel
                 ),
             ],
             by=None,
+            tracks_batches=tracks_batches,
         )
         units = {unit.name: unit for unit in SellingUnit.objects.filter(product=product)}
         return units["Mfuko 50 kg"], units["Kilo"]
@@ -333,3 +338,116 @@ def test_time_with_no_zone_is_a_bug(
     # 10:14 where? Read in the server's own zone, the sale could land on the wrong shop day: a bug, a ValueError.
     with pytest.raises(ValueError, match="no time zone"):
         _post(side_a, device_a, staff_a, _story_lines(*pumba), occurred_at=AT_10_14.replace(tzinfo=None))
+
+
+# --- its stock and its buying prices (step 4) -------------------------------------------------------------------------
+
+
+def _shelf(side: Side) -> StockLocation:
+    # The side's one stock place, made with the side (SHOP-2).
+    with shop_context(side.shop_id):
+        return StockLocation.objects.get(side=side, is_default=True)
+
+
+def _cost(unit: SellingUnit, cost: str, day: dt.date) -> None:
+    # A buying price written straight to its table: set_cost refuses a day gone by, and the story's sale is in the past.
+    with shop_context(unit.shop_id):
+        ProductCost.objects.create(
+            shop_id=unit.shop_id,
+            product_id=unit.product_id,
+            cost=Decimal(cost),
+            effective_from=day,
+            source=CostSource.MANUAL,
+        )
+
+
+def _batch(unit: SellingUnit, lot: str, cost: Decimal | None) -> Batch:
+    with shop_context(unit.shop_id):
+        return find_or_add_batch(
+            unit.product,
+            lot_number=lot,
+            expiry_date=dt.date(2027, 6, 30),
+            received_at=AT_10_14,
+            by=None,
+            unit_cost=cost,
+        )
+
+
+def test_sale_takes_its_stock(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # S1, S2: each line takes its base quantity off the side's shelf, in the stock book, the sale named as its source
+    # and dated when it happened: −50 kg for the bag, −0.35 kg loose. The shelf had nothing, so its total goes below 0,
+    # kept all the same (D10): the money changed hands, and STK-9 flags it at the day's close.
+    sale = _post(side_a, device_a, staff_a, _story_lines(*pumba))
+    with shop_context(side_a.shop_id):
+        book = StockMovement.objects.filter(source_id=sale.pk).order_by("id")
+        assert [row.quantity for row in book] == [Decimal("-50"), Decimal("-0.35")]
+        for row in book:
+            assert (row.type, row.source_type, row.location_id) == (MovementType.SALE, "sale", _shelf(side_a).pk)
+            assert (row.product_id, row.batch_id, row.occurred_at, row.created_by_id) == (
+                pumba[0].product_id,
+                None,
+                AT_10_14,
+                staff_a.pk,
+            )
+        assert StockBalance.objects.get(product_id=pumba[0].product_id).quantity == Decimal("-50.35")
+
+
+def test_cost_from_the_latest_buying_price(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # ADR-0011: the buying price in force on the sale's day, copied onto each line and its stock line (T4): 1,100 a kg
+    # from 15 Dec, not 1,000 from before nor 1,200 from after. The laptop never sends one (02 §17).
+    bag, kilo = pumba
+    _cost(bag, "1000", dt.date(2026, 12, 1))
+    _cost(bag, "1100", dt.date(2026, 12, 15))
+    _cost(bag, "1200", dt.date(2026, 12, 20))
+    sale = _post(side_a, device_a, staff_a, _story_lines(bag, kilo))
+    with shop_context(side_a.shop_id):
+        assert [line.unit_cost for line in SaleLine.objects.filter(sale=sale)] == [Decimal("1100")] * 2
+        assert [row.unit_cost for row in StockMovement.objects.filter(source_id=sale.pk)] == [Decimal("1100")] * 2
+
+
+def test_cost_unknown_left_empty(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # No buying price yet: unknown, never a guess (ADR-0011). The profit report says "unknown on N lines" (02 §15).
+    sale = _post(side_a, device_a, staff_a, _story_lines(*pumba))
+    with shop_context(side_a.shop_id):
+        assert [line.unit_cost for line in SaleLine.objects.filter(sale=sale)] == [None, None]
+        assert [row.unit_cost for row in StockMovement.objects.filter(source_id=sale.pk)] == [None, None]
+
+
+def test_cost_from_the_batch(side_a: Side, device_a: Device, staff_a: StaffMember) -> None:
+    # D11: a lot that knows its own cost gives it, whatever the product's latest buying price says; a lot with none
+    # falls back on that price. Here "pumba" stands for any product with lots (a drug, in the shop).
+    bag, kilo = _pumba(side_a, tracks_batches=True)
+    _cost(bag, "1100", dt.date(2026, 12, 15))
+    costed, uncosted = _batch(bag, "LT-1", Decimal("950")), _batch(bag, "LT-2", None)
+    lines = _story_lines(bag, kilo)
+    lines = [replace(lines[0], batch=costed), replace(lines[1], batch=uncosted)]
+    sale = _post(side_a, device_a, staff_a, lines)
+    with shop_context(side_a.shop_id):
+        sold = SaleLine.objects.filter(sale=sale).order_by("id")
+        assert [(line.batch_id, line.unit_cost) for line in sold] == [
+            (costed.pk, Decimal("950")),
+            (uncosted.pk, Decimal("1100")),
+        ]
+        book = StockMovement.objects.filter(source_id=sale.pk).order_by("id")
+        assert [(row.batch_id, row.unit_cost) for row in book] == [
+            (costed.pk, Decimal("950")),
+            (uncosted.pk, Decimal("1100")),
+        ]
+
+
+def test_refused_stock_line_leaves_nothing(side_a: Side, device_a: Device, staff_a: StaffMember) -> None:
+    # 03 §5.5, all or nothing: a product with lots sold with no lot is refused by the stock book (S3,
+    # stock.batch_required), after the sale, its lines, its cash and its allocation were written in the same
+    # transaction. None of them stays: no sale without its stock, no cash in the drawer for a sale that isn't kept.
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, _story_lines(*_pumba(side_a, tracks_batches=True)))
+    assert refused.value.code == "stock.batch_required"
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+    with shop_context(side_a.shop_id):
+        assert not StockMovement.objects.exists()

@@ -9,8 +9,10 @@
 
 One document, one transaction (03 §5.5): all of it is kept, or none. The sums are the server's own, worked out with the
 same functions the laptop uses (SALE-1), from the prices the laptop copied, so a new price never changes a sale already
-made (02 §17). No route calls this yet: SALE-15's saving code will, for each sale a laptop pushes, and it asks who may
-(sale.write, sale.take_payment) and flags what only the server can check (an archived product, a price below the floor).
+made (02 §17). The goods leave the side's shelf in the stock book (post_movements, STK-1), each line with the buying
+price the server copies onto it (ADR-0011), which no laptop ever holds. No route calls this yet: SALE-15's saving code
+will, for each sale a laptop pushes, and it asks who may (sale.write, sale.take_payment) and flags what only the server
+can check (an archived product, a price below the floor).
 So post_sale asks no key and raises no flag. What it refuses is what can't be kept at all, a bug in the laptop's code,
 never a person's mistake: no lines, money that isn't the total, a unit of another product, a number its column can't
 hold. Each with its code, beside its box, all together (ADR-0040). A row of another shop is a server error (T1).
@@ -26,15 +28,18 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import ValidationError
 
 from apps.catalog.models import Product, SellingUnit
+from apps.catalog.selectors import buying_price
 from apps.core.changes import recording_changes
+from apps.core.links import link_type_of
 from apps.core.numbers import fit_money, fit_quantity
 from apps.core.tenancy import ShopMismatch, current_shop
-from apps.inventory.models import Batch
+from apps.inventory.models import Batch, MovementType
+from apps.inventory.services import StockLine, post_movements
 from apps.money.services import take_cash_payment
 from apps.people.models import Device, StaffMember
 from apps.sales.calculations import LineSums, line_sums, sale_totals
 from apps.sales.models import PaymentAllocation, PriceTier, Sale, SaleLine, SaleStatus
-from apps.shops.models import PaymentAccount, Shop, Side
+from apps.shops.models import PaymentAccount, Shop, Side, StockLocation
 
 
 @dataclass(frozen=True)
@@ -102,6 +107,8 @@ def post_sale(
     sums = _checked_sums(lines, step, cash)
     totals = sale_totals(sums, cash.amount)
     shop = Shop.objects.get(pk=side.shop_id)  # the shop's row, for its time zone; not a guarded table
+    # 02 §1: the shop's own day, as its drawer and its report count it, not the server's UTC one. Its buying prices too.
+    business_date = occurred_at.astimezone(ZoneInfo(shop.timezone)).date()
     with recording_changes(side.shop_id):
         sale = Sale(
             id=sale_id,
@@ -122,8 +129,7 @@ def post_sale(
             paid=totals.paid,
             credit=totals.credit,
             occurred_at=occurred_at,
-            # 02 §1: the shop's own day, as its drawer and its report count it, not the server's UTC one.
-            business_date=occurred_at.astimezone(ZoneInfo(shop.timezone)).date(),
+            business_date=business_date,
             # One screen, one person, one moment: the seller took the money and handed the goods over.
             confirmed_by=by,
             confirmed_at=occurred_at,
@@ -136,7 +142,12 @@ def post_sale(
         # overwrites it (03 §5.4). The sale comes first, so a second post of it stops here, before its cash or its
         # stock: post_movements has no guard of its own against a repeat (STK-1), the sale's id is that guard.
         sale.save(force_insert=True)
+        # Where the stock leaves from: the side's one shelf (D2); R1 has no other place to sell from.
+        shelf = StockLocation.objects.get(side=side, is_default=True)
+        stock: list[StockLine] = []
         for line, line_sum in zip(lines, sums, strict=True):
+            base_qty = line.quantity * line.selling_unit.factor
+            cost = _unit_cost(line, business_date)
             SaleLine(
                 shop_id=side.shop_id,
                 sale=sale,
@@ -144,16 +155,22 @@ def post_sale(
                 selling_unit=line.selling_unit,
                 quantity=line.quantity,
                 factor=line.selling_unit.factor,
-                base_qty=line.quantity * line.selling_unit.factor,
+                base_qty=base_qty,
                 list_price=line.list_price,
                 floor_price=line.floor_price,
                 unit_price=line.unit_price,
                 line_total=line_sum.line_total,
                 list_amount=line_sum.list_amount,
                 discount=line_sum.discount,
+                unit_cost=cost,
                 batch=line.batch,
                 created_by=by,
             ).save(force_insert=True)
+            # Out of the stock, in the base unit (S2): the bag's −50 kg. The same buying price as the line, so the stock
+            # book and the sale tell one story of what the goods cost (T4).
+            stock.append(
+                StockLine(location=shelf, product=line.product, quantity=-base_qty, batch=line.batch, unit_cost=cost)
+            )
         # The cash, through the one service that keeps a payment: it checks and locks the drawer, the first lock in 03
         # §5.5's order (then the products, then the change numbers). Its own atomic() joins this block.
         payment = take_cash_payment(
@@ -169,7 +186,30 @@ def post_sale(
         PaymentAllocation(shop_id=side.shop_id, payment=payment, sale=sale, amount=payment.amount, created_by=by).save(
             force_insert=True
         )
+        # The goods off the shelf, last: post_movements locks each product in id order, after the drawer, so two sales
+        # never wait on each other in a ring (03 §5.5), and names each total it changes for the laptops (STK-2), its
+        # numbers coming at this block's end. Never refused below 0 (D10): the money changed hands; STK-9 flags it.
+        # A line it refuses (a drug with no lot, S3) undoes the whole sale, its cash included: all or nothing.
+        post_movements(
+            type=MovementType.SALE,
+            lines=stock,
+            source_type=link_type_of(sale),
+            source_id=sale.pk,
+            occurred_at=occurred_at,
+            by=by,
+        )
     return sale
+
+
+def _unit_cost(line: NewLine, day: dt.date) -> Decimal | None:
+    # What one base unit cost the shop, copied onto the line (T4): a lot's own, for a drug whose delivery said (D11),
+    # else the product's buying price in force on the sale's day (ADR-0011); None when neither is known, never a guess.
+    # Read here, on the server, as no laptop ever holds a buying price (02 §17); by the system (by=None), as no person
+    # sees it here.
+    if line.batch is not None and line.batch.unit_cost is not None:
+        return line.batch.unit_cost
+    latest = buying_price(line.product, on=day, by=None)
+    return None if latest is None else latest.cost
 
 
 def _check_shops(side: Side, counter: FromTheCounter, lines: Sequence[NewLine], by: StaffMember) -> None:
