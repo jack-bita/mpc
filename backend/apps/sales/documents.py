@@ -125,20 +125,27 @@ def _rows[Row: Model](model: type[Row], ids: Sequence[uuid.UUID | None]) -> dict
     return {row.pk: row for row in model._default_manager.filter(pk__in=wanted)}
 
 
-def _new_lines(lines: list[dict[str, Any]]) -> list[NewLine]:
-    # Each line with its rows, every id this shop doesn't hold named at once, beside its box, with DRF's own code for a
-    # row that isn't there (does_not_exist), so the counter's warning names the line.
+def _rows_named(payload: dict[str, Any]) -> tuple[list[NewLine], PaymentAccount]:
+    # Each line with its rows, and the drawer the cash went into: every id this shop doesn't hold named at once, beside
+    # its box, with DRF's own code for a row that isn't there (does_not_exist), so the counter's warning names every
+    # mistake together (ADR-0040), a line's product and the cash's drawer alike (the review). Whether the drawer is this
+    # side's, and a drawer at all, is take_cash_payment's to check (MONEY-1).
+    lines: list[dict[str, Any]] = payload["lines"]
     products = _rows(Product, [line["product"] for line in lines])
     units = _rows(SellingUnit, [line["selling_unit"] for line in lines])
     batches = _rows(Batch, [line["batch"] for line in lines])
+    account = PaymentAccount.objects.filter(pk=payload["cash"]["account"]).first()
     missing: dict[str, list[ValidationError]] = {}
     for index, line in enumerate(lines):
         for box, found in (("product", products), ("selling_unit", units), ("batch", batches)):
             if line[box] is not None and line[box] not in found:
                 missing[f"lines.{index}.{box}"] = [ValidationError("No such row here.", code="does_not_exist")]
-    if missing:
+    if account is None:
+        missing["cash.account"] = [ValidationError("No such row here.", code="does_not_exist")]
+    # A missing drawer is in `missing` already; named here too, so the type checker knows it is found below.
+    if missing or account is None:
         raise ValidationError(missing)
-    return [
+    new_lines = [
         NewLine(
             line_id=line["id"],
             product=products[line["product"]],
@@ -152,15 +159,7 @@ def _new_lines(lines: list[dict[str, Any]]) -> list[NewLine]:
         )
         for line in lines
     ]
-
-
-def _drawer(cash: dict[str, Any]) -> PaymentAccount:
-    # The drawer the cash went into, of this shop, or none: refused beside the cash's box, as post_sale names its own.
-    # Whether it is this side's drawer, and a drawer at all, is take_cash_payment's to check (MONEY-1).
-    account = PaymentAccount.objects.filter(pk=cash["account"]).first()
-    if account is None:
-        raise ValidationError({"cash.account": [ValidationError("No such row here.", code="does_not_exist")]})
-    return account
+    return new_lines, account
 
 
 def post_sale_document(document: Pushed, payload: dict[str, Any]) -> list[Flag]:
@@ -170,11 +169,10 @@ def post_sale_document(document: Pushed, payload: dict[str, Any]) -> list[Flag]:
     # The side of the laptop that made it: for a rescued sale, the dying laptop's, not the loader's (SYNC-12). The push
     # checked its maker's keys on this same side.
     side = document.made_on.home_side
-    lines = _new_lines(payload["lines"])
-    account = _drawer(payload["cash"])
+    lines, account = _rows_named(payload)
     # The laptop's own total, its lines added up: a laptop that says otherwise has a bug, and which of its numbers the
     # customer paid can't be told. Refused, beside the total, before anything is written. After the rows above, so a
-    # line's missing product is named first; the agreed totals are whole money by their shape, so the sum is exact.
+    # missing product or drawer is named first; the agreed totals are whole money by their shape, so the sum is exact.
     laptops_total = sum((line.line_total for line in lines), Decimal(0))
     if payload["total"] != laptops_total:
         raise ValidationError(
@@ -226,7 +224,7 @@ def _total_mismatch(sale: Sale, lines: Sequence[NewLine], step: Decimal) -> list
 
 def _catalog_breaks(sale: Sale, lines: Sequence[NewLine]) -> list[_Broken]:
     # The catalog as the server holds it now, which the laptop's copy may not have caught up with. The rows were read
-    # for the sale already (_new_lines); the sides in one more query, through the shop's guard.
+    # for the sale already (_rows_named); the sides in one more query, through the shop's guard.
     sold_here = set(
         ProductSide.objects.filter(
             side=sale.side, sold_here=True, product__in=[line.product for line in lines]

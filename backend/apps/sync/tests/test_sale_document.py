@@ -266,8 +266,8 @@ def test_another_shops_product_invalid(
     asha: StaffMember,
     pumba: tuple[SellingUnit, SellingUnit],
 ) -> None:
-    # A product of shop B is no product here: the same answer as one that never was, telling nothing of shop B (03
-    # §5.4); its drawer too.
+    # A product and a drawer of shop B are no rows here: the same answer as ones that never were, telling nothing of
+    # shop B (03 §5.4); both named at once, as every mistake is (ADR-0040, the review).
     their_bag, _ = _pumba(side_b)
     payload = _payload(*pumba, side_a)
     payload["lines"][0]["product"] = str(their_bag.product_id)
@@ -276,10 +276,30 @@ def test_another_shops_product_invalid(
     answer = _push(device_a, _sent(asha, payload))
     assert (answer.status, answer.fields) == (
         "invalid",
-        {"lines.0.product": ["does_not_exist"], "lines.0.selling_unit": ["does_not_exist"]},
+        {
+            "lines.0.product": ["does_not_exist"],
+            "lines.0.selling_unit": ["does_not_exist"],
+            "cash.account": ["does_not_exist"],
+        },
     )
     assert _counts(shop_a) == (0, 0, 0, 0, 0)
     assert _counts(shop_b) == (0, 0, 0, 0, 0)
+
+
+def test_another_shops_drawer_invalid(
+    shop_a: Shop,
+    side_a: Side,
+    side_b: Side,
+    device_a: Device,
+    asha: StaffMember,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # The lines all right, the cash into shop B's drawer: no drawer here, and nothing kept, in either shop.
+    payload = _payload(*pumba, side_a)
+    payload["cash"]["account"] = str(_drawer(side_b).pk)
+    answer = _push(device_a, _sent(asha, payload))
+    assert (answer.status, answer.fields) == ("invalid", {"cash.account": ["does_not_exist"]})
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
 
 
 # --- keys: flagged, never refused (MONEY-1, SYNC-5) -------------------------------------------------------------------
