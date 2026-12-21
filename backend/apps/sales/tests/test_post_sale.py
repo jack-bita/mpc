@@ -346,6 +346,36 @@ def test_floor_above_the_list_refused(
     assert _counts(side_a.shop_id) == (0, 0, 0, 0)
 
 
+def test_amounts_too_big_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # 20,000,000 kg fits a quantity's column, and 65,000 a price's, but their product, 1.3 million million, fits no
+    # money column: refused beside its line with a sale's code, never a server error, which the push would answer with
+    # `retry`, and the laptop would send the same sale for ever (SALE-15's review).
+    bag, kilo = pumba
+    lines = _story_lines(bag, kilo)
+    lines[1] = replace(lines[1], quantity=Decimal("20000000"), list_price=Decimal("65000"))
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines)
+    assert _codes(refused.value) == {"lines.1": ["sale.amount_too_big"]}
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
+def test_sale_total_too_big_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Each line's list amount fits (9,230,769 bags × 65,000 = 599,999,985,000), but the server's two of them together
+    # don't. The laptop's agreed totals are small, so only the server's own sums can't be kept, which SALE-15 compares
+    # after posting: refused up front, beside the lines, so that comparison can never fail.
+    bag, kilo = pumba
+    many = replace(_story_lines(bag, kilo)[0], quantity=Decimal("9230769"), line_total=Decimal("1"))
+    lines = [many, replace(many, line_id=uuid.uuid7())]
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines, amount=Decimal("2"))
+    assert _codes(refused.value) == {"lines": ["sale.amount_too_big"]}
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
 def test_another_shops_rows_refused(
     side_a: Side,
     side_b: Side,

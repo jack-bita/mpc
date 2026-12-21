@@ -245,6 +245,18 @@ def test_wrong_shape_invalid(
     assert _counts(shop_a) == (0, 0, 0, 0, 0)
 
 
+def test_amounts_too_big_invalid_never_retry(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A laptop bug: 20,000,000 kg at 65,000, whose amount fits no money column. Answered `invalid`, set aside, never
+    # `retry`, which would bring the same sale back at every push, with every record behind it waiting (the review).
+    payload = _payload(*pumba, side_a)
+    payload["lines"][1] |= {"quantity": "20000000", "list_price": "65000"}
+    answer = _push(device_a, _sent(asha, payload))
+    assert (answer.status, answer.fields) == ("invalid", {"lines.1": ["sale.amount_too_big"]})
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
+
+
 def test_another_shops_product_invalid(
     shop_a: Shop,
     shop_b: Shop,

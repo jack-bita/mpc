@@ -109,7 +109,8 @@ def post_sale(
     a quantity that isn't above 0 with at most 3 places, whole unless weighed, or whose base quantity needs more
     (sale.quantity_invalid); a price or a line total that isn't whole shillings, the list and the floor above 0, the
     floor no higher than the list (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step
-    that isn't whole above 0 (sale.step_invalid); cash that isn't the agreed total (sale.paid_not_total); and what
+    that isn't whole above 0 (sale.step_invalid); a line or a total its money column can't hold, the server's own sums
+    included (sale.amount_too_big); cash that isn't the agreed total (sale.paid_not_total); and what
     take_cash_payment refuses, beside the cash's boxes (cash.payment_id, cash.account). Returns the sale as saved."""
     _check_shops(side, counter, lines, by)
     # A moment with no time zone is a bug too: 10:14 where? It would be read as the server's own zone, hours off, and
@@ -322,8 +323,29 @@ def _checked_sums(number: str, lines: Sequence[NewLine], step: Decimal, cash: Ca
         errors["cash"] = [ValidationError("A cash sale is paid in full.", code="sale.paid_not_total")]
     if errors:
         raise ValidationError(errors)
-    sums = [_agreed(line, line_sums(line.quantity, line.list_price, line.unit_price, step)) for line in lines]
-    total = sale_totals(sums, Decimal(0)).total
+    # Each line's sums, the server's own and as the laptop agreed them. Every input fits its column, but a product of
+    # two may not: 20,000,000 kg × 65,000 fits no money column, and line_sums raises. Refused beside the line with a
+    # sale's code, as every bug in the laptop's code is, never a server error, which the push would answer with
+    # `retry`, and the laptop would send the same sale for ever (SALE-15's review).
+    servers: list[LineSums] = []
+    for index, line in enumerate(lines):
+        try:
+            servers.append(line_sums(line.quantity, line.list_price, line.unit_price, step))
+        except ValueError:
+            errors[f"lines.{index}"] = [
+                ValidationError("This line's amounts can't be kept.", code="sale.amount_too_big")
+            ]
+    if errors:
+        raise ValidationError(errors)
+    sums = [_agreed(line, server) for line, server in zip(lines, servers, strict=True)]
+    try:
+        total = sale_totals(sums, Decimal(0)).total
+        # The server's own total too, which SALE-15 compares with the laptop's after posting (total_mismatch): checked
+        # here, so that comparison can never fail on a sale already kept.
+        sale_totals(servers, Decimal(0))
+    except ValueError:
+        too_big = ValidationError("This sale's total can't be kept.", code="sale.amount_too_big")
+        raise ValidationError({"lines": [too_big]}) from None
     if total == 0:
         # Goods given away are a loss with a reason (STK-6), not a sale; and a cash payment of 0 is none (MONEY-1).
         raise ValidationError({"lines": [ValidationError("A sale has something to pay.", code="sale.total_zero")]})

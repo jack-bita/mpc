@@ -694,6 +694,7 @@
       "note": "Sales (SALE-2, apps/sales/services.py and models.py): post_sale's own refusals, a receipt number blank or too long, a sale with no lines or nothing to pay, cash that isn't the total, a unit of another product, a quantity, a price or a step its column can't hold, each a bug in the laptop's code, never a person's mistake, as the counter screen works every number out; and the tables' rules behind them, the last guard (03 §5.6), for what the server sets itself: a sale's status and price tier, its totals and its lines' sums and buying prices. No screen gets one: SALE-15 answers a pushed sale they refuse as invalid, set aside under the laptop's warning by its code. With them the sale document's own (SALE-15, apps/sales/documents.py): a laptop whose lines don't add up to its own total.",
       "codes": [
         "sale.allocation_invalid",
+        "sale.amount_too_big",
         "sale.cost_invalid",
         "sale.no_lines",
         "sale.number_missing",
