@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.83 · 20 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.84 · 21 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.84** (21 Dec 2026, SALE-15): §13, two new Flag kinds, raised about a sale pushed from a laptop and kept: `not_for_sale`, a product or selling unit archived, or a product not sold on the sale's side; `below_floor`, a line below its floor with no approval, until SALE-6 carries one (M5; 04 v1.297). Marked **(v1.84)**.
 
 **Changes in v1.83** (20 Dec 2026, SALE-1's card): §9 and §15 item 3, a line keeps its `list_amount`, rounded as its total is, and its `discount` is `list_amount` − `line_total`, so the discount is whole shillings and list − discount = total on every line and every sale; before, (list − unit) × quantity left half a shilling on 0.35 kg at 1,310 (Jack: A, 04 v1.289). Marked **(v1.83)**.
 
@@ -693,7 +695,7 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 ## 13. Control — module `control`
 
 **Flag** [R1] ✚ — one review queue for every difference and every offline rule break.
-- `kind`: `cash_difference` · `count_difference` · `delivery_difference` · `transfer_difference` · `negative_stock` · `duplicate_code` · `late_record` · `unverified_time` · `missing_clock_out` · `suspended_staff_activity` · `device_gap` · `balance_mismatch` · `open_bag_difference` · `production_loss` · `total_mismatch` · `permission_break` · `drawer_conflict` **(v1.1)** · `invalid_document` **(v1.21)** · …
+- `kind`: `cash_difference` · `count_difference` · `delivery_difference` · `transfer_difference` · `negative_stock` · `duplicate_code` · `late_record` · `unverified_time` · `missing_clock_out` · `suspended_staff_activity` · `device_gap` · `balance_mismatch` · `open_bag_difference` · `production_loss` · `total_mismatch` · `permission_break` · `drawer_conflict` **(v1.1)** · `invalid_document` **(v1.21)** · `not_for_sale` · `below_floor` **(v1.84)** · …
 - `subject`, `expected`, `actual`, `difference`, `people`, `side`
 - `status`: `open` → `explained` → `resolved` | `dismissed` (by, note)
 - A manager who finds the reason may resolve or dismiss a flag straight from `open`, with their own note. `resolved` and `dismissed` are final **(v1.8)**.
