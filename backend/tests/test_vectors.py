@@ -5,8 +5,8 @@ If the two differ by one shilling, the sale is flagged as a total mismatch (ADR-
 are written once, in JSON files, and both languages must pass the very same files: pytest here, Vitest from
 UI-1 on. Each case's `name` becomes its test id, so a failure names the case.
 
-This runner lives in backend/tests/, outside `apps`: later files will hold other apps' calculations (sales,
-from SALE-1), and a test inside apps/core/tests may import only core (ADR-0035). No database for the
+This runner lives in backend/tests/, outside `apps`: the files hold more than one app's calculations (sale.json is
+the sales app's, SALE-1), and a test inside apps/core/tests may import only core (ADR-0035). No database for the
 calculations, which are pure; fold.json's runner alone asks the database, as the server folds a search's words
 inside PostgreSQL (CAT-7).
 """
@@ -20,6 +20,7 @@ import pytest
 from django.db import connection
 
 from apps.core import numbers
+from apps.sales import calculations
 
 # The repo's shared/ folder, beside backend/: this file is backend/tests/test_vectors.py, two folders down.
 VECTORS = Path(__file__).resolve().parents[2] / "shared" / "test-vectors"
@@ -88,6 +89,39 @@ def test_vectors_units(case: dict[str, Any]) -> None:
 
     assert [str(count) for count in counts] == case["expect"]["counts"]
     assert str(rest) == case["expect"]["rest"]
+
+
+@pytest.mark.parametrize("case", cases_in("sale.json"))
+def test_vectors_sale(case: dict[str, Any]) -> None:
+    # One case is one sale: each line's sums and price check, then the sale's totals from those very lines, as SALE-2's
+    # server and SALE-3's counter will call them (SALE-1).
+    step = Decimal(case["step"])
+    lines = []
+    for line in case["lines"]:
+        list_price, unit_price = Decimal(line["list_price"]), Decimal(line["unit_price"])
+        # null in the file is an empty floor: no bargaining (02 §9).
+        floor_price = None if line["floor_price"] is None else Decimal(line["floor_price"])
+        sums = calculations.line_sums(Decimal(line["quantity"]), list_price, unit_price, step)
+        check = calculations.price_check(list_price, floor_price, unit_price)
+
+        # As text, as the other books are: two places, never "-0.00".
+        assert {
+            "list_amount": str(sums.list_amount),
+            "line_total": str(sums.line_total),
+            "discount": str(sums.discount),
+            "check": str(check),
+        } == line["expect"]
+        lines.append(sums)
+
+    totals = calculations.sale_totals(lines, Decimal(case["paid"]))
+
+    assert {
+        "list_total": str(totals.list_total),
+        "discount_total": str(totals.discount_total),
+        "total": str(totals.total),
+        "paid": str(totals.paid),
+        "credit": str(totals.credit),
+    } == case["expect"]
 
 
 @pytest.mark.django_db

@@ -1,0 +1,140 @@
+{
+  "about": "shared/test-vectors/sale.json: the answer book for a sale's sums (SALE-1, 02 §9, 03 §8). Each case is one sale. For each line, line_sums(quantity, list_price, unit_price, step) gives list_amount = quantity × list price and line_total = quantity × unit price, each rounded half-up to the step with round_money, and discount = list_amount − line_total, so a line's list less its discount is its total, in whole shillings (Jack: A, 02 v1.83); price_check(list_price, floor_price, unit_price) says list, bargained (below the list, down to the floor), below_floor (needs a manager's approval, M5) or above_list; an empty floor (null) means no bargaining, so any lower price is below_floor. sale_totals(lines, paid) adds the lines up, never rounding again, and credit = total − paid. Each line is rounded before the lines are added: two lines of 458.50 make 459 + 459 = 918, never 917. E2's numbers are here, and the kilo line 0.35 × 1,310 = 458.5, which a version written with floats makes 458.4999… and rounds to 458. Python (backend/tests/test_vectors.py) and TypeScript (frontend/src/lib/vectors.sale.test.ts) must both give every expect exactly. Every number is text, in quotes: a bare JSON number is read as a float. Fake numbers only.",
+  "cases": [
+    {
+      "name": "e2_bargained_to_61000",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": "60000", "unit_price": "61000", "expect": { "list_amount": "65000.00", "line_total": "61000.00", "discount": "4000.00", "check": "bargained" } }
+      ],
+      "paid": "61000",
+      "expect": { "list_total": "65000.00", "discount_total": "4000.00", "total": "61000.00", "paid": "61000.00", "credit": "0.00" }
+    },
+    {
+      "name": "e2_below_floor_59000",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": "60000", "unit_price": "59000", "expect": { "list_amount": "65000.00", "line_total": "59000.00", "discount": "6000.00", "check": "below_floor" } }
+      ],
+      "paid": "59000",
+      "expect": { "list_total": "65000.00", "discount_total": "6000.00", "total": "59000.00", "paid": "59000.00", "credit": "0.00" }
+    },
+    {
+      "name": "e2_at_the_list_price",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": "60000", "unit_price": "65000", "expect": { "list_amount": "65000.00", "line_total": "65000.00", "discount": "0.00", "check": "list" } }
+      ],
+      "paid": "65000",
+      "expect": { "list_total": "65000.00", "discount_total": "0.00", "total": "65000.00", "paid": "65000.00", "credit": "0.00" }
+    },
+    {
+      "name": "e2_down_to_the_floor",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": "60000", "unit_price": "60000", "expect": { "list_amount": "65000.00", "line_total": "60000.00", "discount": "5000.00", "check": "bargained" } }
+      ],
+      "paid": "60000",
+      "expect": { "list_total": "65000.00", "discount_total": "5000.00", "total": "60000.00", "paid": "60000.00", "credit": "0.00" }
+    },
+    {
+      "name": "jumla_list_bargained",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "62000", "floor_price": "60000", "unit_price": "61000", "expect": { "list_amount": "62000.00", "line_total": "61000.00", "discount": "1000.00", "check": "bargained" } }
+      ],
+      "paid": "61000",
+      "expect": { "list_total": "62000.00", "discount_total": "1000.00", "total": "61000.00", "paid": "61000.00", "credit": "0.00" }
+    },
+    {
+      "name": "weighed_half_goes_up",
+      "step": "1",
+      "lines": [
+        { "quantity": "0.35", "list_price": "1400", "floor_price": "1300", "unit_price": "1310", "expect": { "list_amount": "490.00", "line_total": "459.00", "discount": "31.00", "check": "bargained" } }
+      ],
+      "paid": "459",
+      "expect": { "list_total": "490.00", "discount_total": "31.00", "total": "459.00", "paid": "459.00", "credit": "0.00" }
+    },
+    {
+      "name": "weighed_below_half_goes_down",
+      "step": "1",
+      "lines": [
+        { "quantity": "0.333", "list_price": "1400", "floor_price": "1300", "unit_price": "1310", "expect": { "list_amount": "466.00", "line_total": "436.00", "discount": "30.00", "check": "bargained" } }
+      ],
+      "paid": "436",
+      "expect": { "list_total": "466.00", "discount_total": "30.00", "total": "436.00", "paid": "436.00", "credit": "0.00" }
+    },
+    {
+      "name": "story_bag_and_kilo_part_on_credit",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": "60000", "unit_price": "61000", "expect": { "list_amount": "65000.00", "line_total": "61000.00", "discount": "4000.00", "check": "bargained" } },
+        { "quantity": "0.35", "list_price": "1400", "floor_price": "1300", "unit_price": "1310", "expect": { "list_amount": "490.00", "line_total": "459.00", "discount": "31.00", "check": "bargained" } }
+      ],
+      "paid": "40000",
+      "expect": { "list_total": "65490.00", "discount_total": "4031.00", "total": "61459.00", "paid": "40000.00", "credit": "21459.00" }
+    },
+    {
+      "name": "round_each_line_then_add",
+      "step": "1",
+      "lines": [
+        { "quantity": "0.35", "list_price": "1310", "floor_price": "1300", "unit_price": "1310", "expect": { "list_amount": "459.00", "line_total": "459.00", "discount": "0.00", "check": "list" } },
+        { "quantity": "0.35", "list_price": "1310", "floor_price": "1300", "unit_price": "1310", "expect": { "list_amount": "459.00", "line_total": "459.00", "discount": "0.00", "check": "list" } }
+      ],
+      "paid": "918",
+      "expect": { "list_total": "918.00", "discount_total": "0.00", "total": "918.00", "paid": "918.00", "credit": "0.00" }
+    },
+    {
+      "name": "no_floor_at_the_list_price",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": null, "unit_price": "65000", "expect": { "list_amount": "65000.00", "line_total": "65000.00", "discount": "0.00", "check": "list" } }
+      ],
+      "paid": "65000",
+      "expect": { "list_total": "65000.00", "discount_total": "0.00", "total": "65000.00", "paid": "65000.00", "credit": "0.00" }
+    },
+    {
+      "name": "no_floor_any_lower_is_below_floor_all_on_credit",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": null, "unit_price": "64000", "expect": { "list_amount": "65000.00", "line_total": "64000.00", "discount": "1000.00", "check": "below_floor" } }
+      ],
+      "paid": "0",
+      "expect": { "list_total": "65000.00", "discount_total": "1000.00", "total": "64000.00", "paid": "0.00", "credit": "64000.00" }
+    },
+    {
+      "name": "above_the_list_price",
+      "step": "1",
+      "lines": [
+        { "quantity": "1", "list_price": "65000", "floor_price": "60000", "unit_price": "66000", "expect": { "list_amount": "65000.00", "line_total": "66000.00", "discount": "-1000.00", "check": "above_list" } }
+      ],
+      "paid": "66000",
+      "expect": { "list_total": "65000.00", "discount_total": "-1000.00", "total": "66000.00", "paid": "66000.00", "credit": "0.00" }
+    },
+    {
+      "name": "step_50_each_amount_rounded",
+      "step": "50",
+      "lines": [
+        { "quantity": "0.35", "list_price": "1400", "floor_price": "1300", "unit_price": "1310", "expect": { "list_amount": "500.00", "line_total": "450.00", "discount": "50.00", "check": "bargained" } }
+      ],
+      "paid": "450",
+      "expect": { "list_total": "500.00", "discount_total": "50.00", "total": "450.00", "paid": "450.00", "credit": "0.00" }
+    },
+    {
+      "name": "twenty_bags_part_on_credit",
+      "step": "1",
+      "lines": [
+        { "quantity": "20", "list_price": "65000", "floor_price": "60000", "unit_price": "61000", "expect": { "list_amount": "1300000.00", "line_total": "1220000.00", "discount": "80000.00", "check": "bargained" } }
+      ],
+      "paid": "1000000",
+      "expect": { "list_total": "1300000.00", "discount_total": "80000.00", "total": "1220000.00", "paid": "1000000.00", "credit": "220000.00" }
+    },
+    {
+      "name": "no_lines_all_zero",
+      "step": "1",
+      "lines": [],
+      "paid": "0",
+      "expect": { "list_total": "0.00", "discount_total": "0.00", "total": "0.00", "paid": "0.00", "credit": "0.00" }
+    }
+  ]
+}

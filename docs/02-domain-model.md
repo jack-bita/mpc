@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.82 · 18 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.83 · 20 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.83** (20 Dec 2026, SALE-1's card): §9 and §15 item 3, a line keeps its `list_amount`, rounded as its total is, and its `discount` is `list_amount` − `line_total`, so the discount is whole shillings and list − discount = total on every line and every sale; before, (list − unit) × quantity left half a shilling on 0.35 kg at 1,310 (Jack: A, 04 v1.289). Marked **(v1.83)**.
 
 **Changes in v1.82** (18 Dec 2026, CAT-8's review): §6, a product keeps one photo (`photo`); §13, a fourth kind of attachment, a product's photo, opened only through its product's own route, by the product's sides, never by keys on the whole shop; and only it may be added by the system, with no person named, as the demo's seed does (04 v1.263). Marked **(v1.82)**.
 
@@ -537,7 +539,7 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 **SaleLine** [R1] → Sale
 - `product`, `selling_unit`, `quantity` (in selling units; decimals if weighed), `factor` (copied), `base_qty` = quantity × factor
 - `list_price` (copied from the tier's price when the line is written), `floor_price` (copied), `unit_price` (agreed)
-- `line_total` = quantity × unit price, rounded; `discount` = (list − unit) × quantity
+- `line_total` = quantity × unit price, rounded; `list_amount` = quantity × list price, rounded the same way; `discount` = `list_amount` − `line_total`, so a line's list − discount is its total, in whole shillings **(v1.83)**
 - `below_floor_approval`, `unit_cost` (copied by the server at posting — devices never hold buying prices **(v1.1)**: the batch cost for drugs, otherwise the latest ProductCost; empty = unknown)
 - `batch_picks` (drugs: which batch, how much; earliest expiry first if nobody picks)
 - [R2] `handed_over_at` per line
@@ -755,7 +757,7 @@ stateDiagram-v2
 
 1. **Stock on hand** (location, product, batch) = the sum of movements. Shown in selling units, biggest first.
 2. **Waiting to be collected** [R2] = confirmed lines not yet handed over. **Available** = on hand − waiting.
-3. **Line total** = quantity × unit price, rounded. **Discount** = (list − unit) × quantity.
+3. **Line total** = quantity × unit price, rounded. **List amount** = quantity × list price, rounded the same way. **Discount** = list amount − line total, so list − discount = total, in whole shillings **(v1.83)**.
 4. **Paid** = the sum of allocations. **Credit** at confirmation = total − paid.
 5. **Balance** = the sum of entries. **Open debt** = amount − allocations. **Age** = days since `occurred_at`.
 6. **Expected cash** = opening + cash payments − cash change given + money in − money out.
