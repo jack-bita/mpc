@@ -24,6 +24,7 @@ from apps.people.models import Device, StaffMember
 from apps.sales.models import PaymentAllocation, PriceTier, Sale, SaleLine, SaleStatus
 from apps.sales.services import CashTaken, FromTheCounter, NewLine, post_sale
 from apps.shops.models import PaymentAccount, PaymentAccountKind, PaymentAccountSide, Side, StockLocation
+from apps.shops.services import add_side
 
 pytestmark = pytest.mark.django_db
 
@@ -586,3 +587,43 @@ def test_cash_named_with_the_others(
     with pytest.raises(ValidationError) as refused:
         _post(side_a, device_a, staff_a, lines, amount=61459.0)  # type: ignore[arg-type]
     assert _codes(refused.value) == {"lines.0.unit_price": ["sale.price_invalid"], "cash": ["sale.paid_not_total"]}
+
+
+# --- the cash's own refusals, beside the cash (the review) ------------------------------------------------------------
+
+
+def test_payment_id_of_another_sale_refused_beside_the_cash(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A new sale that names an earlier sale's payment id is a bug in the laptop's code, not the same sale sent again:
+    # so its refusal is said beside the cash's id, never beside the sale's own `id`, which means "already kept"
+    # (SALE-15 answers that one duplicate, safe; this one invalid).
+    payment_id = uuid.uuid7()
+    _post(side_a, device_a, staff_a, _story_lines(*pumba), payment_id=payment_id)
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, _story_lines(*pumba), payment_id=payment_id)
+    assert _codes(refused.value) == {"cash.payment_id": ["unique"]}
+    assert _counts(side_a.shop_id) == (1, 2, 1, 1)
+
+
+def test_drawer_of_another_side_refused_beside_the_cash(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The drawer is take_cash_payment's to check (MONEY-1): side V's drawer for a sale of side D is refused with its
+    # code, said beside the cash's account, and nothing of the sale stays.
+    with shop_context(side_a.shop_id):
+        vyakula = add_side(shop=side_a.shop, code="V", name="Vyakula", by=None)
+    with shop_context(side_a.shop_id), pytest.raises(ValidationError) as refused:
+        post_sale(
+            sale_id=uuid.uuid7(),
+            side=side_a,
+            number="V1-0012",
+            counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
+            lines=_story_lines(*pumba),
+            step=ONE,
+            cash=CashTaken(payment_id=uuid.uuid7(), account=_drawer(vyakula), amount=Decimal("61459")),
+            occurred_at=AT_10_14,
+            by=staff_a,
+        )
+    assert _codes(refused.value) == {"cash.account": ["payment.account_not_for_side"]}
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)

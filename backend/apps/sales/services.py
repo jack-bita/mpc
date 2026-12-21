@@ -103,7 +103,7 @@ def post_sale(
     (sale.quantity_invalid); a price that isn't whole shillings, the
     list and the floor above 0 (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step that
     isn't whole above 0 (sale.step_invalid); cash that isn't the total (sale.paid_not_total); and what take_cash_payment
-    refuses of the drawer. Returns the sale as saved."""
+    refuses, beside the cash's boxes (cash.payment_id, cash.account). Returns the sale as saved."""
     _check_shops(side, counter, lines, by)
     # A moment with no time zone is a bug too: 10:14 where? It would be read as the server's own zone, hours off, and
     # the sale could land on the wrong shop day.
@@ -188,15 +188,20 @@ def post_sale(
             )
         # The cash, through the one service that keeps a payment: it checks and locks the drawer, the first lock in 03
         # §5.5's order (then the products, then the change numbers). Its own atomic() joins this block.
-        payment = take_cash_payment(
-            payment_id=cash.payment_id,
-            side=side,
-            account=cash.account,
-            amount=cash.amount,
-            received_by=by,
-            received_at=occurred_at,
-            by=by,
-        )
+        try:
+            payment = take_cash_payment(
+                payment_id=cash.payment_id,
+                side=side,
+                account=cash.account,
+                amount=cash.amount,
+                received_by=by,
+                received_at=occurred_at,
+                by=by,
+            )
+        except ValidationError as refusal:
+            # Its refusals said beside the cash, never beside the sale's own boxes: a payment id another sale holds is a
+            # bug in the laptop's code, where the sale's own `id` taken means the same sale sent again (03 §5.5).
+            raise _beside_the_cash(refusal) from refusal
         # The whole payment pays this sale: cash only, and the cash is the total (checked above).
         PaymentAllocation(shop_id=side.shop_id, payment=payment, sale=sale, amount=payment.amount, created_by=by).save(
             force_insert=True
@@ -214,6 +219,16 @@ def post_sale(
             by=by,
         )
     return sale
+
+
+# take_cash_payment's boxes, and the cash's where post_sale's caller wrote them (CashTaken).
+_CASH_BOXES = {"id": "cash.payment_id", "amount": "cash.amount", "account": "cash.account"}
+
+
+def _beside_the_cash(refusal: ValidationError) -> ValidationError:
+    # The payment's refusal, each mistake moved to the cash's own box; one that names no box stays the cash's.
+    problems = refusal.error_dict if hasattr(refusal, "error_dict") else {"cash": refusal.error_list}
+    return ValidationError({_CASH_BOXES.get(box, "cash"): errors for box, errors in problems.items()})
 
 
 def _unit_cost(line: NewLine, day: dt.date) -> Decimal | None:
