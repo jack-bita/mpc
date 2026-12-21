@@ -98,8 +98,9 @@ def post_sale(
     `sale_id`: the laptop's UUIDv7, so the same sale sent twice clashes and is never kept twice (03 §5.5). `number`: the
     receipt's, as the laptop printed it. `step`: the rounding step the laptop worked the sale out with, copied onto it
     (T4). `occurred_at`: when it happened in the shop. `by`: who sold it, who took the money and handed it over. Read
-    inside the side's shop. Refuses, each beside its box: no lines (sale.no_lines); a quantity that isn't above 0 with
-    at most 3 places, or whose base quantity needs more (sale.quantity_invalid); a price that isn't whole shillings, the
+    inside the side's shop. Refuses, each beside its box: no lines (sale.no_lines), or nothing to pay (sale.total_zero);
+    a quantity that isn't above 0 with at most 3 places, whole unless weighed, or whose base quantity needs more
+    (sale.quantity_invalid); a price that isn't whole shillings, the
     list and the floor above 0 (sale.price_invalid); a unit of another product (sale.unit_not_of_product); a step that
     isn't whole above 0 (sale.step_invalid); cash that isn't the total (sale.paid_not_total); and what take_cash_payment
     refuses of the drawer. Returns the sale as saved."""
@@ -252,7 +253,7 @@ def _checked_sums(lines: Sequence[NewLine], step: Decimal, cash: CashTaken) -> l
         errors["step"] = [ValidationError("A rounding step is whole shillings above 0.", code="sale.step_invalid")]
     for index, line in enumerate(lines):
         where = f"lines.{index}"
-        if not _quantity(line.quantity, line.selling_unit.factor):
+        if not _quantity(line.quantity, line.selling_unit):
             errors[f"{where}.quantity"] = [
                 ValidationError("A quantity is above 0, with at most 3 places.", code="sale.quantity_invalid")
             ]
@@ -269,13 +270,19 @@ def _checked_sums(lines: Sequence[NewLine], step: Decimal, cash: CashTaken) -> l
             errors[f"{where}.product"] = [
                 ValidationError("This unit sells another product.", code="sale.unit_not_of_product")
             ]
+    # The cash named with the rest when it is no amount at all: a Decimal, never a float (rule 3), and finite, as a
+    # signalling NaN raises when compared, a server error. Against the total only once the lines are right, below.
+    if not isinstance(cash.amount, Decimal) or not cash.amount.is_finite():
+        errors["cash"] = [ValidationError("A cash sale is paid in full.", code="sale.paid_not_total")]
     if errors:
         raise ValidationError(errors)
     sums = [line_sums(line.quantity, line.list_price, line.unit_price, step) for line in lines]
-    # Cash only until DEBT-5, so the cash is the whole total: less would be credit, more would be change (MONEY-4).
     total = sale_totals(sums, Decimal(0)).total
-    # A Decimal, never a float (rule 3), and finite first: a signalling NaN raises when compared, a server error.
-    if not isinstance(cash.amount, Decimal) or not cash.amount.is_finite() or cash.amount != total:
+    if total == 0:
+        # Goods given away are a loss with a reason (STK-6), not a sale; and a cash payment of 0 is none (MONEY-1).
+        raise ValidationError({"lines": [ValidationError("A sale has something to pay.", code="sale.total_zero")]})
+    # Cash only until DEBT-5, so the cash is the whole total: less would be credit, more would be change (MONEY-4).
+    if cash.amount != total:
         raise ValidationError({"cash": [ValidationError("A cash sale is paid in full.", code="sale.paid_not_total")]})
     return sums
 
@@ -291,15 +298,18 @@ def _whole(value: object, *, above_zero: bool) -> bool:
     return value > 0 if above_zero else value >= 0
 
 
-def _quantity(quantity: object, factor: Decimal) -> bool:
-    # A quantity above 0 with at most 3 places, and its base quantity too: 0.333 of a half-kilo pack is 0.1665 kg, which
-    # the stock book can't hold. Refused, never rounded: no rounding rule for quantities is agreed (ADR-0024).
+def _quantity(quantity: object, unit: SellingUnit) -> bool:
+    # A quantity above 0 with at most 3 places, whole unless its unit is weighed (02 §9: 2.5 kilo, never 0.35 of a
+    # bag), and its base quantity with at most 3 places too: 0.333 of a half-kilo pack is 0.1665 kg, which the stock
+    # book can't hold. Refused, never rounded: no rounding rule for quantities is agreed (ADR-0024).
     if not isinstance(quantity, Decimal) or not quantity.is_finite() or quantity <= 0:
+        return False
+    if not unit.is_weighed and quantity != quantity.to_integral_value():
         return False
     try:
         fit_quantity(quantity)
         with localcontext(_EXACT):
-            fit_quantity(quantity * factor)
+            fit_quantity(quantity * unit.factor)
     except ValueError:
         return False
     return True

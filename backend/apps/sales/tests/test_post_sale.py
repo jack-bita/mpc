@@ -510,3 +510,79 @@ def test_thread_precision_never_cuts_a_quantity(
     with shop_context(side_a.shop_id):
         assert SaleLine.objects.get(sale=sale).base_qty == Decimal("1234.567")
         assert StockMovement.objects.get(source_id=sale.pk).quantity == Decimal("-1234.567")
+
+
+# --- refused up front (the review) ------------------------------------------------------------------------------------
+
+
+def test_nothing_to_pay_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Goods given away are a loss with a reason (STK-6), not a sale: a total of 0 is refused before anything is written,
+    # with a sale's code, never the payment's 0 refused after the sale was inserted.
+    lines = [replace(line, unit_price=Decimal("0")) for line in _story_lines(*pumba)]
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines, amount=Decimal("0"))
+    assert _codes(refused.value) == {"lines": ["sale.total_zero"]}
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
+def test_part_of_a_whole_unit_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # 02 §9: only a weighed unit takes decimals. 0.35 of a bag is no bag the laptop's keypad can make: a bug, refused.
+    bag, kilo = pumba
+    lines = _story_lines(bag, kilo)
+    lines[0] = replace(lines[0], quantity=Decimal("0.35"))
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines)
+    assert _codes(refused.value) == {"lines.0.quantity": ["sale.quantity_invalid"]}
+
+
+def test_base_quantity_with_four_places_refused(side_a: Side, device_a: Device, staff_a: StaffMember) -> None:
+    # 0.333 of a half-kilo pack is 0.1665 kg, which the stock book can't hold: refused, never rounded (no rounding
+    # rule for quantities is agreed, ADR-0024), though 0.333 alone fits.
+    with shop_context(side_a.shop_id):
+        product = add_product_with_units(
+            side_a.shop,
+            product_id=uuid.uuid7(),
+            name="Mbegu za majani",
+            base_unit="kg",
+            sides=[StartingSide(side_a)],
+            units=[
+                NewUnit(
+                    unit_id=uuid.uuid7(),
+                    price_id=uuid.uuid7(),
+                    name="Pakiti nusu kilo",
+                    word_one="pakiti",
+                    word_many="pakiti",
+                    factor=Decimal("0.5"),
+                    retail=Decimal("3000"),
+                    is_weighed=True,
+                )
+            ],
+            by=None,
+        )
+        pack = SellingUnit.objects.get(product=product)
+    line = NewLine(
+        product=product,
+        selling_unit=pack,
+        quantity=Decimal("0.333"),
+        list_price=Decimal("3000"),
+        floor_price=None,
+        unit_price=Decimal("3000"),
+    )
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, [line], amount=Decimal("999"))
+    assert _codes(refused.value) == {"lines.0.quantity": ["sale.quantity_invalid"]}
+
+
+def test_cash_named_with_the_others(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Every mistake at once (ADR-0040): cash that isn't a Decimal is named beside a price with cents, not after it.
+    lines = _story_lines(*pumba)
+    lines[0] = replace(lines[0], unit_price=Decimal("61000.50"))
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines, amount=61459.0)  # type: ignore[arg-type]
+    assert _codes(refused.value) == {"lines.0.unit_price": ["sale.price_invalid"], "cash": ["sale.paid_not_total"]}
