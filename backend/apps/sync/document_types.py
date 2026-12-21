@@ -3,6 +3,7 @@ server still reads, with its saving code and the keys its maker needs, if any (S
 
     ("clock", 2)  its shape, its saving code, no key        (ATT-3: with its photo, or why it has none)
     ("clock", 1)  kept until every laptop sends version 2   (ATT-1; the laptop's side is SYNC-11's)
+    ("sale", 1)   its shape, its saving code, sale.write + sale.take_payment   (SALE-15; the laptop's: SALE-4)
 
 A card that adds an offline document type lists it here, from its app's documents.py, with the other three parts
 rule 6 asks for: its schema version, the device side, and tests on both sides. The four may come in two cards, the
@@ -23,6 +24,7 @@ from rest_framework import serializers
 from apps.control.models import Flag
 from apps.core.permissions import Permission
 from apps.people.models import Device, StaffMember
+from apps.sales.documents import SaleShape, post_sale_document
 from apps.staffpay.documents import ClockShape, ClockShapeV2, post_clock, post_clock_v1
 
 
@@ -80,13 +82,18 @@ class DocumentType:
     permissions: frozenset[Permission]
 
 
-# The types a push takes, by name and version. The clock-in first (ATT-1); the sale joins with SALE-2.
+# The types a push takes, by name and version. The clock-in first (ATT-1), then the sale (SALE-15).
 DOCUMENT_TYPES: dict[tuple[str, int], DocumentType] = {
     # A tap of Ingia or Toka (apps/staffpay/documents.py). No key: anyone working at the shop may clock in on any of its
     # laptops (Jack, ATT-1).
     ("clock", 2): DocumentType("clock", 2, ClockShapeV2, post_clock, frozenset()),
     # The app before ATT-3, with no camera: kept until every laptop has updated, its taps saved as old_app.
     ("clock", 1): DocumentType("clock", 1, ClockShape, post_clock_v1, frozenset()),
+    # A cash sale (apps/sales/documents.py): its seller writes it and takes its money, so both keys, on the side of the
+    # laptop that made it. Missing either is one permission_break flag, the sale kept (MONEY-1, SYNC-5).
+    ("sale", 1): DocumentType(
+        "sale", 1, SaleShape, post_sale_document, frozenset({Permission.SALE_WRITE, Permission.SALE_TAKE_PAYMENT})
+    ),
 }
 
 

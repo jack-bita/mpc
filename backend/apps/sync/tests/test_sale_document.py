@@ -1,0 +1,340 @@
+"""apps/sync/tests/test_sale_document.py — a cash sale a laptop pushes, kept by the sale document's saving code
+(SALE-15; 02 §9, 03 §5.5, §6.3).
+
+The shop's story (E2, paid in full), as SALE-2's tests tell it: on shop A's Dawa laptop (device_a), Asha (staff_a, a
+seller on Dawa) sells a bag of pumba agreed at 61,000 and 0.35 kg loose at 1,310, so 459: 61,459 in cash. The laptop
+pushes it as a `sale` document, version 1, through the push service, as the route runs it; the server keeps it whole
+and answers `accepted`. What breaks a rule is kept and flagged, never refused (accept, then flag); what can't be kept at
+all, a bug in the laptop's code, is set aside as invalid, and nothing of it stays. Here in `sync`, as the clock-in's
+push tests are (test_clock_in.py): `sales` is the layer below, and may not import the push (ADR-0043).
+
+Fake data only: the repo is public.
+"""
+
+import datetime as dt
+import uuid
+from collections.abc import Callable
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from apps.catalog.models import SellingUnit
+from apps.control.models import Flag, FlagKind, FlagPerson
+from apps.control.selectors import flag_detail
+from apps.core.permissions import Permission, RoleTemplate
+from apps.core.tenancy import shop_context
+from apps.inventory.models import StockMovement
+from apps.money.models import Payment
+from apps.people.models import Device, StaffMember
+from apps.people.services import grant_permission
+from apps.sales.models import PaymentAllocation, Sale, SaleLine
+from apps.sales.tests.test_post_sale import _drawer, _pumba
+from apps.shops.models import Shop, Side
+from apps.shops.services import add_side
+from apps.sync.push import Answer, Carried, Sent, push
+
+pytestmark = pytest.mark.django_db
+
+GiveRole = Callable[[StaffMember, RoleTemplate, Side | None], None]
+
+# Fake data only (rule 10): a made-up sale at a made-up time, 10:14 in Arusha, pushed a minute later.
+AT_10_14 = dt.datetime(2026, 12, 19, 7, 14, tzinfo=dt.UTC)
+RECEIVED_AT = dt.datetime(2026, 12, 19, 7, 15, tzinfo=dt.UTC)
+
+
+@pytest.fixture
+def pumba(side_a: Side) -> tuple[SellingUnit, SellingUnit]:
+    return _pumba(side_a)
+
+
+@pytest.fixture
+def asha(staff_a: StaffMember, side_a: Side, give_role: GiveRole) -> StaffMember:
+    # A seller on Dawa: she writes a sale and takes its money there (sale.write, sale.take_payment).
+    give_role(staff_a, RoleTemplate.SELLER, side_a)
+    return staff_a
+
+
+def _payload(
+    bag: SellingUnit, kilo: SellingUnit, side: Side, *, kilo_total: str = "459", total: str = "61459", cash: str = ""
+) -> dict[str, Any]:
+    # The story's sale as the laptop writes it: ids and numbers as text, as JSON carries them (rule 3). `kilo_total`:
+    # what the laptop made the kilo line; `total` its own total; `cash` what was taken, the total unless said.
+    return {
+        "number": "D1-0012",
+        "rounding_step": "1",
+        "total": total,
+        "lines": [
+            {
+                "id": str(uuid.uuid7()),
+                "product": str(bag.product_id),
+                "selling_unit": str(bag.pk),
+                "quantity": "1",
+                "list_price": "65000",
+                "floor_price": "60000",
+                "unit_price": "61000",
+                "line_total": "61000",
+                "batch": None,
+            },
+            {
+                "id": str(uuid.uuid7()),
+                "product": str(kilo.product_id),
+                "selling_unit": str(kilo.pk),
+                "quantity": "0.35",
+                "list_price": "1400",
+                "floor_price": None,
+                "unit_price": "1310",
+                "line_total": kilo_total,
+                "batch": None,
+            },
+        ],
+        "cash": {"payment_id": str(uuid.uuid7()), "account": str(_drawer(side).pk), "amount": cash or total},
+    }
+
+
+def _sent(maker: StaffMember, payload: dict[str, Any], *, seq: int = 1, carried: Carried | None = None) -> Sent:
+    return Sent(
+        id=uuid.uuid7(),
+        type="sale",
+        schema_version=1,
+        device_seq=seq,
+        client_time=AT_10_14,
+        created_by=maker.pk,
+        payload=payload,
+        carried_from=carried,
+    )
+
+
+def _push(device: Device, sent: Sent) -> Answer:
+    # The push as the route runs it: inside the laptop's shop, which its key opened.
+    with shop_context(device.shop_id):
+        [answer] = push(
+            device,
+            [sent],
+            received_at=RECEIVED_AT,
+            sent_at=RECEIVED_AT,
+            unsent_count=0,
+            app_version="2026.12.1",
+            outages=[],
+        )
+    return answer
+
+
+def _counts(shop: Shop) -> tuple[int, int, int, int, int]:
+    with shop_context(shop):
+        return (
+            Sale.objects.count(),
+            SaleLine.objects.count(),
+            Payment.objects.count(),
+            PaymentAllocation.objects.count(),
+            StockMovement.objects.count(),
+        )
+
+
+def _flags(shop: Shop, kind: FlagKind) -> list[Flag]:
+    with shop_context(shop):
+        return list(Flag.objects.filter(kind=kind).order_by("id"))
+
+
+def _named(flag: Flag) -> list[uuid.UUID]:
+    with shop_context(flag.shop_id):
+        return list(FlagPerson.objects.filter(flag=flag).values_list("staff_id", flat=True))
+
+
+# --- the story --------------------------------------------------------------------------------------------------------
+
+
+def test_e2_pushed_sale_kept(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Done when #1: kept whole, on the laptop's side, at the moment the money changed hands, and answered `accepted`
+    # with no flag: Asha holds both keys on Dawa and every number agrees.
+    sent = _sent(asha, _payload(*pumba, side_a))
+    answer = _push(device_a, sent)
+    assert (answer.status, answer.flags) == ("accepted", [])
+    assert _counts(shop_a) == (1, 2, 1, 1, 2)
+    with shop_context(shop_a):
+        sale = Sale.objects.get()
+        assert (sale.pk, sale.side_id, sale.number, sale.total, sale.paid) == (
+            sent.id,
+            side_a.pk,
+            "D1-0012",
+            Decimal("61459"),
+            Decimal("61459"),
+        )
+        assert (sale.device_id, sale.device_seq, sale.created_by_id) == (device_a.pk, 1, asha.pk)
+        assert (sale.occurred_at, sale.client_time, sale.received_at) == (AT_10_14, AT_10_14, RECEIVED_AT)
+        assert Payment.objects.get().account_id == _drawer(side_a).pk
+        assert Flag.objects.count() == 0
+
+
+def test_pushed_twice_same_answer(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The answer was lost on the way, so the laptop sends the sale again: the first answer again, and nothing doubled,
+    # not its cash, not its stock (03 §5.5).
+    sent = _sent(asha, _payload(*pumba, side_a))
+    _push(device_a, sent)
+    again = _push(device_a, sent)
+    assert (again.status, again.first) == ("duplicate", "accepted")
+    assert _counts(shop_a) == (1, 2, 1, 1, 2)
+
+
+# --- the laptop's numbers kept (Jack: B) ------------------------------------------------------------------------------
+
+
+def test_laptop_total_kept_and_flagged(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Done when #2: the laptop made the kilo line 460 where the server makes 459, and Asha took 61,460. The sale keeps
+    # 61,460, the money that changed hands; a total_mismatch flag about the sale says both, on Dawa, naming Asha, and
+    # the answer names it.
+    answer = _push(device_a, _sent(asha, _payload(*pumba, side_a, kilo_total="460", total="61460")))
+    assert answer.status == "accepted"
+    [flag] = _flags(shop_a, FlagKind.TOTAL_MISMATCH)
+    assert answer.flags == [{"id": str(flag.pk), "kind": "total_mismatch"}]
+    with shop_context(shop_a):
+        sale = Sale.objects.get()
+        assert (sale.total, sale.paid, Payment.objects.get().amount) == (
+            Decimal("61460"),
+            Decimal("61460"),
+            Decimal("61460"),
+        )
+    assert (flag.subject_type, flag.subject_id, flag.side_id) == ("sale", sale.pk, side_a.pk)
+    assert (flag.expected, flag.actual, flag.difference) == (Decimal("61459"), Decimal("61460"), Decimal("1"))
+    assert _named(flag) == [asha.pk]
+    # Its page names the receipt, so the manager can find the paper in the customer's hand.
+    with shop_context(shop_a):
+        assert flag_detail(flag, viewer=asha).facts.receipt == "D1-0012"
+
+
+# --- set aside: a bug in the laptop's code ----------------------------------------------------------------------------
+
+
+def test_lines_not_adding_up_invalid(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The lines say 61,459, the laptop's total 61,460: which one the customer paid can't be told.
+    answer = _push(device_a, _sent(asha, _payload(*pumba, side_a, total="61460")))
+    assert (answer.status, answer.fields) == ("invalid", {"total": ["sale.total_not_lines"]})
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
+
+
+def test_cash_not_the_total_invalid(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A cash sale is paid in full until DEBT-5: less would be credit, which this shape can't say.
+    answer = _push(device_a, _sent(asha, _payload(*pumba, side_a, cash="61000")))
+    assert (answer.status, answer.fields) == ("invalid", {"cash": ["sale.paid_not_total"]})
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
+
+
+def test_wrong_shape_invalid(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # No cash, and a price as no number: the shape names both, with DRF's own codes.
+    payload = _payload(*pumba, side_a)
+    del payload["cash"]
+    payload["lines"][0]["unit_price"] = "elfu sitini"
+    answer = _push(device_a, _sent(asha, payload))
+    assert (answer.status, answer.fields) == ("invalid", {"cash": ["required"], "lines.0.unit_price": ["invalid"]})
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
+
+
+def test_another_shops_product_invalid(
+    shop_a: Shop,
+    shop_b: Shop,
+    side_a: Side,
+    side_b: Side,
+    device_a: Device,
+    asha: StaffMember,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # A product of shop B is no product here: the same answer as one that never was, telling nothing of shop B (03
+    # §5.4); its drawer too.
+    their_bag, _ = _pumba(side_b)
+    payload = _payload(*pumba, side_a)
+    payload["lines"][0]["product"] = str(their_bag.product_id)
+    payload["lines"][0]["selling_unit"] = str(their_bag.pk)
+    payload["cash"]["account"] = str(_drawer(side_b).pk)
+    answer = _push(device_a, _sent(asha, payload))
+    assert (answer.status, answer.fields) == (
+        "invalid",
+        {"lines.0.product": ["does_not_exist"], "lines.0.selling_unit": ["does_not_exist"]},
+    )
+    assert _counts(shop_a) == (0, 0, 0, 0, 0)
+    assert _counts(shop_b) == (0, 0, 0, 0, 0)
+
+
+# --- keys: flagged, never refused (MONEY-1, SYNC-5) -------------------------------------------------------------------
+
+
+def test_no_sale_write_flagged(
+    shop_a: Shop, side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Done when #4: Juma may take money on Dawa but was never given sale.write: his sale is kept, one flag names him.
+    with shop_context(shop_a):
+        grant_permission(staff_a, Permission.SALE_TAKE_PAYMENT, side=side_a, by=None)
+    answer = _push(device_a, _sent(staff_a, _payload(*pumba, side_a)))
+    assert answer.status == "accepted"
+    [flag] = _flags(shop_a, FlagKind.PERMISSION_BREAK)
+    assert _named(flag) == [staff_a.pk]
+    assert _counts(shop_a) == (1, 2, 1, 1, 2)
+
+
+def test_no_take_payment_flagged(
+    shop_a: Shop,
+    side_a: Side,
+    device_a: Device,
+    staff_a: StaffMember,
+    give_role: GiveRole,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # An Order writer writes orders and takes no money (sale.write alone): a cash sale in her name is kept, and flagged.
+    give_role(staff_a, RoleTemplate.ORDER_WRITER, side_a)
+    answer = _push(device_a, _sent(staff_a, _payload(*pumba, side_a)))
+    assert answer.status == "accepted"
+    assert len(_flags(shop_a, FlagKind.PERMISSION_BREAK)) == 1
+    assert _counts(shop_a) == (1, 2, 1, 1, 2)
+
+
+def test_both_keys_missing_one_flag(
+    shop_a: Shop, side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Juma holds no key at all on Dawa: one rule broken, a sale he may not make, so one flag.
+    answer = _push(device_a, _sent(staff_a, _payload(*pumba, side_a)))
+    assert answer.status == "accepted"
+    assert len(_flags(shop_a, FlagKind.PERMISSION_BREAK)) == 1
+
+
+# --- a rescued sale (SYNC-12) -----------------------------------------------------------------------------------------
+
+
+def test_carried_sale_on_its_own_side(
+    shop_a: Shop,
+    side_a: Side,
+    device_a: Device,
+    asha: StaffMember,
+    staff_a2: StaffMember,
+    give_role: GiveRole,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # Done when #6: the Dawa laptop is dying; Neema, Vyakula's manager, loads its rescue file on the Vyakula laptop. The
+    # sale Asha made on Dawa is Dawa's: on Dawa's side, its cash in Dawa's drawer, its goods off Dawa's shelf; and
+    # Asha's keys are read on Dawa, where she holds them, so no flag. The Vyakula laptop is the one whose key sent it.
+    with shop_context(shop_a):
+        foods = add_side(shop=shop_a, code="V", name="Vyakula", by=None)
+        vyakula_laptop = Device.objects.create(
+            shop=shop_a, home_side=foods, name="Laptop ya Vyakula", code=2, key_hash="c" * 64
+        )
+    give_role(staff_a2, RoleTemplate.MANAGER, foods)
+    rescued = Carried(device=device_a.pk, device_seq=1, loaded_by=staff_a2.pk)
+    answer = _push(vyakula_laptop, _sent(asha, _payload(*pumba, side_a), carried=rescued))
+    assert (answer.status, answer.flags) == ("accepted", [])
+    with shop_context(shop_a):
+        sale = Sale.objects.get()
+        assert (sale.side_id, sale.device_id) == (side_a.pk, vyakula_laptop.pk)
+        assert Payment.objects.get().account_id == _drawer(side_a).pk
+        shelves = set(StockMovement.objects.values_list("location__side_id", flat=True))
+        assert Flag.objects.count() == 0
+    assert shelves == {side_a.pk}

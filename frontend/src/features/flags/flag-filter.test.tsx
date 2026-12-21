@@ -191,8 +191,8 @@ describe("Chuja", () => {
     expect(
       within(sheet).queryByRole("radiogroup", { name: "Upande" }),
     ).toBeNull();
-    // "Aina zote" and the six kinds, a late tap's among them (WAGE-10).
-    expect(rows(sheet, "Aina").getAllByRole("radio")).toHaveLength(7);
+    // "Aina zote" and the seven kinds, a late tap's (WAGE-10) and a sale's total (SALE-15) among them.
+    expect(rows(sheet, "Aina").getAllByRole("radio")).toHaveLength(8);
     expect(screen.queryByText(/^Umechuja/)).toBeNull();
   });
 

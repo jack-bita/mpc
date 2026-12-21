@@ -4,7 +4,8 @@
 // Every sentence is a whole one in the word books, never glued from parts, so each language orders its words its own
 // way. A device's missing numbers are counts of records, never money or a quantity (02 §13), kept exact all the same. A
 // tap that came after its day's pay was approved (WAGE-10) is said with its day, its time and the day it was sent, each
-// on the shop's own clock, so the sentence takes the shop's zone.
+// on the shop's own clock, so the sentence takes the shop's zone. A sale whose laptop total isn't the server's (SALE-15)
+// is said with its receipt's number and both totals, in whole shillings, and the gap between them, never below 0.
 //
 // "use client": it asks use-intl for words (use-client.test.ts).
 "use client";
@@ -17,7 +18,12 @@ import type {
 } from "@/features/attendance/attendance-month";
 import { useRefusedRecordWords } from "@/i18n/refused-record";
 import { Decimal } from "@/lib/decimal";
-import { clockPart, formatDayMonth, weekdayOf } from "@/lib/format";
+import {
+  clockPart,
+  formatDayMonth,
+  formatMoney,
+  weekdayOf,
+} from "@/lib/format";
 import { shopToday } from "@/offline/rules";
 
 import { type Flag, type FlagNote, isRaised } from "./flags";
@@ -98,6 +104,21 @@ export function useWhatHappened(timezone: string): (flag: Flag) => {
       }
       case "invalid_document":
         return said(t("recordRefused"));
+      case "total_mismatch": {
+        // The laptop's total is the sale's (actual), the money the customer paid; the server's own sum is what it
+        // expected (Jack, SALE-15: B). The gap is said as an amount, whichever side is higher. A flag about a sale has
+        // its receipt's number; "—" stands in should an older server send none.
+        const actual = new Decimal(flag.actual ?? "0");
+        const expected = new Decimal(flag.expected ?? "0");
+        return said(
+          t("totalMismatch", {
+            receipt: flag.receipt ?? "—",
+            actual: formatMoney(actual),
+            expected: formatMoney(expected),
+            difference: formatMoney(actual.minus(expected).abs()),
+          }),
+        );
+      }
       case "late_record": {
         // Asha's Ingia of Monday 30/11 at 07:20, its day and minute by the time the server trusts, on the shop's clock,
         // never the laptop's own beside it, as the two may disagree (WAGE-10's review); sent on Wednesday 2/12, when the

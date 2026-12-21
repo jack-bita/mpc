@@ -45,6 +45,7 @@ export const RAISED_KINDS = [
   "permission_break",
   "invalid_document",
   "late_record",
+  "total_mismatch",
 ] as const satisfies readonly FlagKind[];
 export type RaisedKind = (typeof RAISED_KINDS)[number];
 

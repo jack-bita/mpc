@@ -81,6 +81,9 @@ class FlagSerializer(FlagLineSerializer):
     loaded_by = serializers.CharField(
         allow_null=True, source="facts.loaded_by", help_text="Who loaded that rescue file."
     )
+    receipt = serializers.CharField(
+        allow_null=True, source="facts.receipt", help_text="A sale's receipt number, for a flag about a sale."
+    )
     about_loading = serializers.BooleanField(
         help_text="Whether it is about loading that rescue file, not about the record in it."
     )

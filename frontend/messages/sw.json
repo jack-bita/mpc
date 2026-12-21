@@ -1240,6 +1240,7 @@
       "permission_break": "Hakuwa na ruhusa",
       "invalid_document": "Kumbukumbu haikukubalika",
       "late_record": "Imefika baada ya malipo kuidhinishwa",
+      "total_mismatch": "Jumla ya kompyuta si ya seva",
       "another": "Tofauti nyingine"
     },
     "status": {
@@ -1297,6 +1298,7 @@
       "lateTap": "{name} alibonyeza {kind} {day}, saa {time}, lakini kompyuta iliituma {sent}, baada ya malipo ya {month} kuidhinishwa. Haikuhesabiwa kwenye malipo yake.",
       "lateTapNoTime": "{name} alibonyeza {kind} {day}, lakini kompyuta iliituma {sent}, baada ya malipo ya {month} kuidhinishwa. Haikuhesabiwa kwenye malipo yake.",
       "lateRecord": "{name} aliandika kumbukumbu iliyofika baada ya malipo kuidhinishwa, kwa hiyo haikuhesabiwa kwenye malipo yake.",
+      "totalMismatch": "Kompyuta ilihesabu risiti {receipt} kuwa {actual}, lakini seva ilihesabu {expected}: tofauti ya {difference}. Mauzo yamehifadhiwa kama kompyuta ilivyohesabu, kwa sababu ndiyo pesa aliyolipa mteja.",
       "another": "Mfumo umeona tofauti ambayo toleo hili la programu halijui kuieleza."
     },
     "systemNote": {

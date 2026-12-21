@@ -7094,6 +7094,11 @@
                         "nullable": true,
                         "description": "Who loaded that rescue file."
                     },
+                    "receipt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A sale's receipt number, for a flag about a sale."
+                    },
                     "about_loading": {
                         "type": "boolean",
                         "description": "Whether it is about loading that rescue file, not about the record in it."
@@ -7132,6 +7137,7 @@
                     "people",
                     "raised_at",
                     "ready_notes",
+                    "receipt",
                     "refused_for",
                     "side",
                     "status",
