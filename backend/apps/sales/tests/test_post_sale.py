@@ -9,7 +9,7 @@ keeps one sale, two lines, one payment and one allocation, each test inside `sho
 import datetime as dt
 import uuid
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -455,3 +455,58 @@ def test_refused_stock_line_leaves_nothing(side_a: Side, device_a: Device, staff
     assert _counts(side_a.shop_id) == (0, 0, 0, 0)
     with shop_context(side_a.shop_id):
         assert not StockMovement.objects.exists()
+
+
+# --- numbers as their columns hold them (the review) ------------------------------------------------------------------
+
+
+def test_step_with_extra_zeros_kept(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A laptop may send its step as "1.000": whole, so kept as 1.00, never refused with Django's own code for a third
+    # place, which no screen has words for (as MONEY-1's review found for a payment's amount).
+    with shop_context(side_a.shop_id):
+        sale = post_sale(
+            sale_id=uuid.uuid7(),
+            side=side_a,
+            number="V1-0012",
+            counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
+            lines=_story_lines(*pumba),
+            step=Decimal("1.000"),
+            cash=CashTaken(payment_id=uuid.uuid7(), account=_drawer(side_a), amount=Decimal("61459")),
+            occurred_at=AT_10_14,
+            by=staff_a,
+        )
+    assert str(sale.rounding_step) == "1.00"
+
+
+def test_signalling_nan_cash_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Decimal("sNaN") raises when compared, a server error, not a refusal: so it is refused by name, as any cash that
+    # isn't the total is.
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, _story_lines(*pumba), amount=Decimal("sNaN"))
+    assert _codes(refused.value) == {"cash": ["sale.paid_not_total"]}
+
+
+def test_thread_precision_never_cuts_a_quantity(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Python keeps its decimal settings per thread, and other code may lower them: at 5 digits, 1,234.567 kg × 1 would
+    # be 1,234.6 kg, and the stock book would be 0.033 kg short. The base quantity is worked out with 40 digits, as
+    # SALE-1's sums are, whatever the thread has set.
+    _, kilo = pumba
+    line = NewLine(
+        product=kilo.product,
+        selling_unit=kilo,
+        quantity=Decimal("1234.567"),
+        list_price=Decimal("1400"),
+        floor_price=None,
+        unit_price=Decimal("1310"),
+    )
+    with localcontext(Context(prec=5)):
+        sale = _post(side_a, device_a, staff_a, [line], amount=Decimal("1617283"))
+    with shop_context(side_a.shop_id):
+        assert SaleLine.objects.get(sale=sale).base_qty == Decimal("1234.567")
+        assert StockMovement.objects.get(source_id=sale.pk).quantity == Decimal("-1234.567")

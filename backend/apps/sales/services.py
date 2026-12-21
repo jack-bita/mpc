@@ -22,7 +22,7 @@ import datetime as dt
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
@@ -40,6 +40,10 @@ from apps.people.models import Device, StaffMember
 from apps.sales.calculations import LineSums, line_sums, sale_totals
 from apps.sales.models import PaymentAllocation, PriceTier, Sale, SaleLine, SaleStatus
 from apps.shops.models import PaymentAccount, Shop, Side, StockLocation
+
+# Enough digits for a quantity × a size, whatever the caller's thread has set: each has at most 14 digits, so the
+# product has at most 28, and Python's default keeps 28 only if nobody lowered it. The same 40 as SALE-1's sums.
+_EXACT = Context(prec=40)
 
 
 @dataclass(frozen=True)
@@ -105,6 +109,9 @@ def post_sale(
     if occurred_at.tzinfo is None:
         raise ValueError("post_sale was given an occurred_at with no time zone.")
     sums = _checked_sums(lines, step, cash)
+    # Kept as its column holds it, two places: a step sent as "1.000" is whole, and would otherwise be refused by
+    # Django's own check of a third place, with a code no screen has words for (MONEY-1's review). Never a rounding.
+    step = fit_money(step)
     totals = sale_totals(sums, cash.amount)
     shop = Shop.objects.get(pk=side.shop_id)  # the shop's row, for its time zone; not a guarded table
     # 02 §1: the shop's own day, as its drawer and its report count it, not the server's UTC one. Its buying prices too.
@@ -146,7 +153,7 @@ def post_sale(
         shelf = StockLocation.objects.get(side=side, is_default=True)
         stock: list[StockLine] = []
         for line, line_sum in zip(lines, sums, strict=True):
-            base_qty = line.quantity * line.selling_unit.factor
+            base_qty = _base_qty(line)
             cost = _unit_cost(line, business_date)
             SaleLine(
                 shop_id=side.shop_id,
@@ -166,10 +173,17 @@ def post_sale(
                 batch=line.batch,
                 created_by=by,
             ).save(force_insert=True)
-            # Out of the stock, in the base unit (S2): the bag's −50 kg. The same buying price as the line, so the stock
-            # book and the sale tell one story of what the goods cost (T4).
+            # Out of the stock, in the base unit (S2): the bag's −50 kg. copy_negate, never a minus sign, which
+            # rounds to the thread's own digits. The same buying price as the line, so the stock book and the sale tell
+            # one story of what the goods cost (T4).
             stock.append(
-                StockLine(location=shelf, product=line.product, quantity=-base_qty, batch=line.batch, unit_cost=cost)
+                StockLine(
+                    location=shelf,
+                    product=line.product,
+                    quantity=base_qty.copy_negate(),
+                    batch=line.batch,
+                    unit_cost=cost,
+                )
             )
         # The cash, through the one service that keeps a payment: it checks and locks the drawer, the first lock in 03
         # §5.5's order (then the products, then the change numbers). Its own atomic() joins this block.
@@ -260,7 +274,8 @@ def _checked_sums(lines: Sequence[NewLine], step: Decimal, cash: CashTaken) -> l
     sums = [line_sums(line.quantity, line.list_price, line.unit_price, step) for line in lines]
     # Cash only until DEBT-5, so the cash is the whole total: less would be credit, more would be change (MONEY-4).
     total = sale_totals(sums, Decimal(0)).total
-    if not isinstance(cash.amount, Decimal) or cash.amount != total:
+    # A Decimal, never a float (rule 3), and finite first: a signalling NaN raises when compared, a server error.
+    if not isinstance(cash.amount, Decimal) or not cash.amount.is_finite() or cash.amount != total:
         raise ValidationError({"cash": [ValidationError("A cash sale is paid in full.", code="sale.paid_not_total")]})
     return sums
 
@@ -283,7 +298,15 @@ def _quantity(quantity: object, factor: Decimal) -> bool:
         return False
     try:
         fit_quantity(quantity)
-        fit_quantity(quantity * factor)
+        with localcontext(_EXACT):
+            fit_quantity(quantity * factor)
     except ValueError:
         return False
     return True
+
+
+def _base_qty(line: NewLine) -> Decimal:
+    # What leaves the stock, in the base unit (S2): the bag's 50 kg. With 40 digits, as checked by _quantity above, so
+    # the line keeps exactly quantity × size, which its table's rule asks.
+    with localcontext(_EXACT):
+        return fit_quantity(line.quantity * line.selling_unit.factor)
