@@ -77,7 +77,7 @@ def _post(
     amount: Decimal = Decimal("61459"),
     occurred_at: dt.datetime = AT_10_14,
 ) -> Sale:
-    # post_sale as SALE-15's saving code will call it: the laptop's ids, its number and its facts.
+    # post_sale as the sale document's saving code calls it (SALE-15): the laptop's ids, its number and its facts.
     with shop_context(side.shop_id):
         return post_sale(
             sale_id=sale_id or uuid.uuid7(),

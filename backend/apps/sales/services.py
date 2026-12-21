@@ -12,8 +12,9 @@ with the customer, the money that changed hands (Jack, SALE-15: B); its list amo
 with the same function the laptop uses (SALE-1), from the prices the laptop copied, so a new price never changes a sale
 already made (02 §17), and its discount lies between the two. The goods leave the side's shelf in the stock book
 (post_movements, STK-1), each line with the buying price the server copies onto it (ADR-0011), which no laptop ever
-holds. No route calls this yet: SALE-15's saving code will, for each sale a laptop pushes, and it asks who may
-(sale.write, sale.take_payment) and flags what only the server can check (an archived product, a price below the floor).
+holds. The sale document's saving code calls it, for each sale a laptop pushes (apps/sales/documents.py, SALE-15): the
+push asks who may (sale.write, sale.take_payment), and the saving code flags what only the server can check (an archived
+product, a price below the floor, its own sums differing).
 So post_sale asks no key and raises no flag. What it refuses is what can't be kept at all, a bug in the laptop's code,
 never a person's mistake: no lines, money that isn't the total, a unit of another product, a number its column can't
 hold. Each with its code, beside its box, all together (ADR-0040). A row of another shop is a server error (T1).

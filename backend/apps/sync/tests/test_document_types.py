@@ -1,14 +1,14 @@
 """apps/sync/tests/test_document_types.py — the list of document types a push takes (SYNC-4, SYNC-13; 03 §6.3, §6.8).
 
 A laptop sends each document with its type and the version of its shape, and the list (apps/sync/document_types.py)
-says, for each pair, what a correct one looks like, which code saves it, and the permission its maker needs:
+says, for each pair, what a correct one looks like, which code saves it, and the keys its maker needs:
 
-    ("sale", 2)   its shape, its saving code, sale.write
-    ("sale", 1)   kept while some laptops still send the old shape (03 §6.8)
+    ("ticket", 2)   its shape, its saving code, sale.write
+    ("ticket", 1)   kept while some laptops still send the old shape (03 §6.8)
 
-A pair that isn't listed is refused, with a code that says which half is unknown. The real list holds one type today,
-the clock-in in one version (ATT-1), so most of these tests list pretend ones, two versions of a "ticket", for as long
-as each test runs (monkeypatch puts the list back after it). The last ones read the real list.
+A pair that isn't listed is refused, with a code that says which half is unknown. The real list holds the clock-in in
+two versions (ATT-1, ATT-3) and the sale in one (SALE-15), so most of these tests list pretend ones, two versions of a
+"ticket", for as long as each test runs (monkeypatch puts the list back after it). The last ones read the real list.
 """
 
 from typing import Any
@@ -38,7 +38,7 @@ TICKET_V2 = DocumentType("ticket", 2, _TicketShape, _post_nothing, frozenset({Pe
 
 @pytest.fixture
 def pretend_types(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Both versions of the ticket on the list, the way SALE-2 will list a sale's while laptops update.
+    # Both versions of the ticket on the list, the way a sale's two will be listed while laptops update.
     monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), TICKET_V1)
     monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 2), TICKET_V2)
 
@@ -81,8 +81,8 @@ def test_an_unknown_version_of_a_known_type_is_refused() -> None:
 
 def test_every_type_is_listed_under_its_own_name_and_version() -> None:
     # A typo in the list, ("sale", 2) holding the clock-in's entry, would send every sale to the wrong saving code. Each
-    # entry says its own name and version, and must be listed under them. The real list: the clock-in today, and every
-    # type that joins it (SALE-2 and on).
+    # entry says its own name and version, and must be listed under them. The real list: the clock-in and the sale
+    # (SALE-15), and every type that joins them.
     for (name, schema_version), entry in DOCUMENT_TYPES.items():
         assert (entry.name, entry.schema_version) == (name, schema_version)
 

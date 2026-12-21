@@ -8,8 +8,8 @@ A line, a bargain and a sale, as the counter works them out offline and the serv
     the sale: total 61,459, paid 40,000                  → credit 21,459
 
 The TypeScript twin is frontend/src/lib/sale.ts. Both pass shared/test-vectors/sale.json, so a sale comes to the same
-shilling on both sides; if it didn't, SALE-2 would flag it as a total mismatch. A new case goes in that book, never in
-one side's tests alone.
+shilling on both sides; if it didn't, the pushed sale would be flagged as a total mismatch (SALE-15). A new case goes in
+that book, never in one side's tests alone.
 
 The rounding step is an argument, never read here: the caller reads the setting money.rounding_step, and SALE-2 copies
 it onto the sale (T4), so a sale's totals can be worked out again years later, whatever the setting says then.

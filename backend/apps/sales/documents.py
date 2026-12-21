@@ -26,7 +26,7 @@ made before Baba archived the feed and pushed after is flagged too, and a manage
 The money is kept as the laptop agreed it with the customer (03 §5.5, Jack: B): each line's total as sent. The server
 works the sums out again with SALE-1's functions, and where its total differs, a total_mismatch flag says both:
 
-    Vyakula laptop: 61,459, paid 61,459    server: 61,460    → kept at 61,459; flag, expected 61,460, actual 61,459
+    Vyakula laptop: 61,460, paid 61,460    server: 61,459    → kept at 61,460; flag, expected 61,459, actual 61,460
 
 A sale names no side: it is the side of the laptop that made it, its cash in that side's drawer and its goods off that
 side's shelf. For a sale a rescue file carried, the dying laptop's side, not the loader's (made_on, SYNC-12).
@@ -221,7 +221,8 @@ def _total_mismatch(sale: Sale, lines: Sequence[NewLine], step: Decimal) -> list
     # The server's own sums, by the same functions the laptop uses (SALE-1), from the prices the laptop copied and the
     # step it worked with: the two agree unless one side's code is wrong. After post_sale, so every input is one it
     # took. Where they differ, the sale stays at the laptop's numbers, the money that changed hands (03 §5.5), and the
-    # flag says both: the server's total expected, the laptop's as it is.
+    # flag says both: the server's total expected, the laptop's as it is. Only the totals are compared, as the card
+    # asks: two lines off by +1 and −1 come to the same money, which is what the customer paid, and raise no flag.
     servers = sale_totals(
         [line_sums(line.quantity, line.list_price, line.unit_price, step) for line in lines], Decimal(0)
     ).total

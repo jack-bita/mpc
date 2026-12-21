@@ -2,7 +2,10 @@
 # Two new flag kinds (SALE-15), for a sale a laptop pushed against the catalog's rules, kept all the same: not_for_sale
 # (an archived product or unit, or a product not sold on the sale's side) and below_floor (a price below the floor with
 # no approval). The database's rule names every kind (control_flag_kind_known), so it is taken off and put back with
-# the new list; the field's choices change only in Django, not in the database. No row is touched.
+# the new list; the field's choices change only in Django, not in the database. No row is touched: the rule holds every
+# flag already kept, so adding it reads the table once. Undone, the rule goes back to 18 kinds, which fails while a flag
+# of either new kind is kept, as it should: undoing this must never lose one. Django names people's and shops' latest
+# migrations by itself, as a flag links to its side and to the people it names.
 
 from django.db import migrations, models
 

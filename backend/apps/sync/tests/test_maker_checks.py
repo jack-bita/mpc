@@ -162,8 +162,8 @@ def test_a_type_that_needs_no_key_raises_no_key_flag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Clocking in needs no key: anyone working at the shop may clock in on any of its laptops (Jack, ATT-1). Baraka
-    # works on Vyakula; one morning its laptop is off, so he clocks in on the Dawa laptop, where he holds no key. A
-    # type that names no key (permission None) is saved with no permission_break flag, whatever the maker holds.
+    # works on Vyakula; one morning its laptop is off, so he clocks in on the Dawa laptop, where he holds no key. A type
+    # that names no key (an empty set of permissions) is saved with no permission_break flag, whatever the maker holds.
     monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), dataclasses.replace(TICKET, permissions=frozenset()))
     give_role(staff_a, RoleTemplate.SELLER, foods)
     [answer] = _push(device_a, [_sent(1, staff_a)])
