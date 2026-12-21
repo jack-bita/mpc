@@ -16,7 +16,7 @@ Fake data only: the repo is public.
 import datetime as dt
 import uuid
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from typing import Any
 
 import pytest
@@ -255,6 +255,19 @@ def test_amounts_too_big_invalid_never_retry(
     answer = _push(device_a, _sent(asha, payload))
     assert (answer.status, answer.fields) == ("invalid", {"lines.1": ["sale.amount_too_big"]})
     assert _counts(shop_a) == (0, 0, 0, 0, 0)
+
+
+def test_thread_precision_never_refuses_a_right_total(
+    shop_a: Shop, side_a: Side, device_a: Device, asha: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Python keeps its decimal settings per thread, and other code may lower them: at 5 digits, 61,000 + 1,308,690 would
+    # be 1,369,700, not the laptop's 1,369,690, and a right sale would be refused as sale.total_not_lines. The laptop's
+    # total is added up with 40 digits, as every sum of a sale is (SALE-1, SALE-2; the review).
+    payload = _payload(*pumba, side_a, kilo_total="1308690", total="1369690")
+    payload["lines"][1]["quantity"] = "999"
+    with localcontext(Context(prec=5)):
+        answer = _push(device_a, _sent(asha, payload))
+    assert (answer.status, answer.fields) == ("accepted", {})
 
 
 def test_another_shops_product_invalid(

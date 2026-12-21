@@ -35,7 +35,7 @@ side's shelf. For a sale a rescue file carried, the dying laptop's side, not the
 import datetime as dt
 import uuid
 from collections.abc import Sequence
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from typing import Any, Protocol
 
 from django.core.exceptions import ValidationError
@@ -51,6 +51,9 @@ from apps.sales.calculations import PriceCheck, line_sums, price_check, sale_tot
 from apps.sales.models import Sale
 from apps.sales.services import CashTaken, FromTheCounter, NewLine, post_sale
 from apps.shops.models import PaymentAccount
+
+# Enough digits for any sum of a sale's money, whatever the caller's thread has set: the same 40 as SALE-1's sums.
+_EXACT = Context(prec=40)
 
 
 class Pushed(Protocol):
@@ -173,7 +176,10 @@ def post_sale_document(document: Pushed, payload: dict[str, Any]) -> list[Flag]:
     # The laptop's own total, its lines added up: a laptop that says otherwise has a bug, and which of its numbers the
     # customer paid can't be told. Refused, beside the total, before anything is written. After the rows above, so a
     # missing product or drawer is named first; the agreed totals are whole money by their shape, so the sum is exact.
-    laptops_total = sum((line.line_total for line in lines), Decimal(0))
+    # With 40 digits, whatever the thread has set, as every sum of a sale is (SALE-1): at 5, 1,369,690 would be
+    # 1,369,700, and a right sale refused (the review).
+    with localcontext(_EXACT):
+        laptops_total = sum((line.line_total for line in lines), Decimal(0))
     if payload["total"] != laptops_total:
         raise ValidationError(
             {"total": [ValidationError("The lines don't add up to the total.", code="sale.total_not_lines")]}
