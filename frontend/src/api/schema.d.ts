@@ -2459,9 +2459,11 @@ export interface components {
          *     * `permission_break` - Permission break
          *     * `drawer_conflict` - Drawer conflict
          *     * `invalid_document` - Invalid document
+         *     * `not_for_sale` - Not for sale
+         *     * `below_floor` - Below the floor
          * @enum {string}
          */
-        FlagKindEnum: "cash_difference" | "count_difference" | "delivery_difference" | "transfer_difference" | "negative_stock" | "duplicate_code" | "late_record" | "unverified_time" | "missing_clock_out" | "suspended_staff_activity" | "device_gap" | "balance_mismatch" | "open_bag_difference" | "production_loss" | "total_mismatch" | "permission_break" | "drawer_conflict" | "invalid_document";
+        FlagKindEnum: "cash_difference" | "count_difference" | "delivery_difference" | "transfer_difference" | "negative_stock" | "duplicate_code" | "late_record" | "unverified_time" | "missing_clock_out" | "suspended_staff_activity" | "device_gap" | "balance_mismatch" | "open_bag_difference" | "production_loss" | "total_mismatch" | "permission_break" | "drawer_conflict" | "invalid_document" | "not_for_sale" | "below_floor";
         FlagLine: {
             /** Format: uuid */
             id: string;
@@ -5705,8 +5707,10 @@ export interface operations {
                  *     * `permission_break` - Permission break
                  *     * `drawer_conflict` - Drawer conflict
                  *     * `invalid_document` - Invalid document
+                 *     * `not_for_sale` - Not for sale
+                 *     * `below_floor` - Below the floor
                  */
-                kind?: "cash_difference" | "count_difference" | "delivery_difference" | "transfer_difference" | "negative_stock" | "duplicate_code" | "late_record" | "unverified_time" | "missing_clock_out" | "suspended_staff_activity" | "device_gap" | "balance_mismatch" | "open_bag_difference" | "production_loss" | "total_mismatch" | "permission_break" | "drawer_conflict" | "invalid_document";
+                kind?: "cash_difference" | "count_difference" | "delivery_difference" | "transfer_difference" | "negative_stock" | "duplicate_code" | "late_record" | "unverified_time" | "missing_clock_out" | "suspended_staff_activity" | "device_gap" | "balance_mismatch" | "open_bag_difference" | "production_loss" | "total_mismatch" | "permission_break" | "drawer_conflict" | "invalid_document" | "not_for_sale" | "below_floor";
                 /** @description The flags of one side. */
                 side?: string;
                 /**
