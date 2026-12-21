@@ -16,6 +16,7 @@ import { makeQueryClient } from "@/api/query-client";
 import type { components } from "@/api/schema";
 import { saveDevice } from "@/features/devices/this-device";
 import { WHO_IS_HERE } from "@/features/people/who-is-here";
+import { SELLING_KEYS } from "@/features/sales/may-sell";
 import { setLanguage } from "@/i18n/language";
 import {
   bandUnderTheBar,
@@ -1116,6 +1117,38 @@ describe("the way to Kompyuta hii (SYNC-12)", () => {
 
     await screen.findByRole("heading", { level: 1, name: "Wewe ni nani?" });
     expect(kompyutaHii()).toBeNull();
+  });
+});
+
+describe("the way to Uza (SALE-3)", () => {
+  const uza = () => screen.queryByRole("link", { name: "Uza" });
+
+  it("is on a seller's welcome, first, and opens the sale screen", async () => {
+    // Neema holds both selling keys on Dawa, this laptop's side, on the laptop's copy of her row.
+    await theLaptopKnows({
+      ...rowOf(NEEMA),
+      permissions: {
+        every_side: [],
+        sides: [{ side: DAWA.id, permissions: [...SELLING_KEYS] }],
+      },
+    });
+    theLaptop(NEEMA);
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await screen.findByRole("heading", { name: "Karibu, Neema" });
+
+    await waitFor(() => expect(uza()).not.toBeNull());
+    expect(uza()?.getAttribute("href")).toMatch(/^\/sale\/?$/);
+    // Above Mahudhurio and the rest, as Jack drew it: the welcome's first way on.
+    expect(screen.getAllByRole("link")[0]).toBe(uza());
+  });
+
+  it("isn't on the welcome of someone who may not sell on this side", async () => {
+    // Neema's row holds no key (the laptop's copy, beforeEach); Kompyuta hii shows, so the welcome has drawn.
+    theLaptop(NEEMA);
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await screen.findByRole("link", { name: "Kompyuta hii" });
+
+    expect(uza()).toBeNull();
   });
 });
 

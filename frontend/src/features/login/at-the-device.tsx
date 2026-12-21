@@ -7,7 +7,8 @@
 //                       offline-session.ts, SYNC-10); it comes first, as the server's session, if any, is
 //                       being ended
 // Either way: "Karibu, Asha", her name and the side she works on in the bar, all in her own language and
-// font (UI-9), Toka and Badilisha mtu, and the idle lock. Siku na malipo yangu, a worker's own days and pay (WAGE-4),
+// font (UI-9), Toka and Badilisha mtu, and the idle lock. The counter's screens either way: Uza, for whoever may
+// sell on this laptop's side (SALE-3), Mahudhurio and Kompyuta hii. Siku na malipo yangu, a worker's own days and pay (WAGE-4),
 // Mipangilio yangu, and Hela ya chakula for whoever the owner gave its key (WAGE-7), only by the server: the office
 // screens need its session.
 //
@@ -51,6 +52,7 @@ import { MY_DAYS_AND_PAY_PAGE } from "@/features/mine/mine";
 import { useFollowThePerson } from "@/features/people/follow-the-person";
 import { sideOfStaffRow } from "@/features/people/side-of-row";
 import { sideAt, useWhoIsHere } from "@/features/people/who-is-here";
+import { maySell, SALE_PAGE } from "@/features/sales/may-sell";
 import { useAttendanceOn } from "@/offline/attendance-on";
 import { useRule, useSides, useStaff } from "@/offline/reference";
 import { wholeNumber } from "@/offline/rules";
@@ -101,6 +103,7 @@ export function AtTheDevice({
   const mealMoney = useTranslations("mealMoney");
   const mine = useTranslations("mine");
   const attendance = useTranslations("attendance");
+  const sale = useTranslations("sale");
   const thisLaptop = useTranslations("thisLaptop");
   const me = useWhoIsHere();
   const store = useQueryClient();
@@ -353,6 +356,14 @@ export function AtTheDevice({
             {t("welcome", { name: person.name })}
           </h1>
           <div className="flex flex-wrap gap-3">
+            {/* The sale (SALE-3), first, above Mahudhurio, as Jack drew it: a counter screen, online or offline alike,
+                so by the counter's note (rowHere), as Mahudhurio; and only for someone holding both selling keys on
+                this laptop's side, as a sale here takes that side's stock and goes into its drawer (maySell). */}
+            {rowHere && maySell(rowHere, device.homeSide.id) && (
+              <ButtonLink href={SALE_PAGE} size="normal">
+                {sale("title")}
+              </ButtonLink>
+            )}
             {/* The counter's first screen (SYNC-11): clocking in and out. Online or offline alike, as the
                 counter needs no server; only for someone the counter's note names (rowHere), as a person
                 the laptop has no row of would be sent straight back; and only once the shop has switched

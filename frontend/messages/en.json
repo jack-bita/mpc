@@ -1638,6 +1638,10 @@
       "m": { "one": "metre", "many": "metres" }
     }
   },
+  "sale": {
+    "title": "Sell",
+    "notAllowed": "You may not sell on this side. The shop's owner can give you that permission."
+  },
   "slip": {
     "saleNumber": "Sale number: {number}",
     "date": "Date: {date}",

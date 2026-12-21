@@ -1638,6 +1638,10 @@
       "m": { "one": "mita", "many": "mita" }
     }
   },
+  "sale": {
+    "title": "Uza",
+    "notAllowed": "Huna ruhusa ya kuuza kwenye upande huu. Mwenye duka anaweza kukupa ruhusa hiyo."
+  },
   "slip": {
     "saleNumber": "Namba ya mauzo: {number}",
     "date": "Tarehe: {date}",
