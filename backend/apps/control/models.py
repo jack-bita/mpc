@@ -66,6 +66,12 @@ class FlagKind(models.TextChoices):
     # A document a laptop pushed that the server can't save: a type or version it doesn't take, a wrong shape, a maker
     # not of this shop, an id already taken (SYNC-4). Its subject is the document's line in the answer log.
     INVALID_DOCUMENT = "invalid_document", "Invalid document"
+    # A sale a laptop pushed against the catalog's rules, which only the server can see, kept all the same (accept, then
+    # flag; SALE-15). Its subject is the sale. A product or a selling unit archived, or a product not sold on the sale's
+    # side: the laptop's copy of the catalog was old, or was tampered with.
+    NOT_FOR_SALE = "not_for_sale", "Not for sale"
+    # A line below its floor with no approval (M5): none travels in a sale before SALE-6's PIN approvals.
+    BELOW_FLOOR = "below_floor", "Below the floor"
 
 
 class FlagStatus(models.TextChoices):

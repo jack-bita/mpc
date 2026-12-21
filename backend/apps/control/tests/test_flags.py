@@ -260,6 +260,16 @@ def test_unknown_flag_kind_refused(shop_a: Model, drawer_day: Note) -> None:
         unknown.save()
 
 
+@pytest.mark.parametrize("kind", ["not_for_sale", "below_floor"])
+def test_sale_kinds_kept_by_the_database(shop_a: Model, drawer_day: Note, kind: str) -> None:
+    # SALE-15's two kinds, a sale against the catalog's rules: an archived product or one off its side (not_for_sale),
+    # a price below the floor with no approval (below_floor). Written straight to the table, past every check, as the
+    # database's own list must name them too, or the push's flag would roll the whole sale back.
+    with shop_context(shop_a):
+        Flag(shop_id=shop_a.pk, kind=kind, subject_type="probe_note", subject_id=drawer_day.pk).save()
+        assert Flag.objects.get().kind == kind
+
+
 def test_flag_numbers_come_in_pairs(shop_a: Model, drawer_day: Note) -> None:
     # A difference needs both numbers. One alone would show a flag with a difference of nothing.
     with shop_context(shop_a):

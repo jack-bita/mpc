@@ -1861,12 +1861,14 @@
                                 "total_mismatch",
                                 "permission_break",
                                 "drawer_conflict",
-                                "invalid_document"
+                                "invalid_document",
+                                "not_for_sale",
+                                "below_floor"
                             ],
                             "type": "string",
                             "minLength": 1
                         },
-                        "description": "One kind of flag.\n\n* `cash_difference` - Cash difference\n* `count_difference` - Count difference\n* `delivery_difference` - Delivery difference\n* `transfer_difference` - Transfer difference\n* `negative_stock` - Negative stock\n* `duplicate_code` - Duplicate transaction code\n* `late_record` - Late record\n* `unverified_time` - Unverified time\n* `missing_clock_out` - Missing clock-out\n* `suspended_staff_activity` - Suspended staff activity\n* `device_gap` - Device gap\n* `balance_mismatch` - Balance mismatch\n* `open_bag_difference` - Open bag difference\n* `production_loss` - Production loss\n* `total_mismatch` - Total mismatch\n* `permission_break` - Permission break\n* `drawer_conflict` - Drawer conflict\n* `invalid_document` - Invalid document"
+                        "description": "One kind of flag.\n\n* `cash_difference` - Cash difference\n* `count_difference` - Count difference\n* `delivery_difference` - Delivery difference\n* `transfer_difference` - Transfer difference\n* `negative_stock` - Negative stock\n* `duplicate_code` - Duplicate transaction code\n* `late_record` - Late record\n* `unverified_time` - Unverified time\n* `missing_clock_out` - Missing clock-out\n* `suspended_staff_activity` - Suspended staff activity\n* `device_gap` - Device gap\n* `balance_mismatch` - Balance mismatch\n* `open_bag_difference` - Open bag difference\n* `production_loss` - Production loss\n* `total_mismatch` - Total mismatch\n* `permission_break` - Permission break\n* `drawer_conflict` - Drawer conflict\n* `invalid_document` - Invalid document\n* `not_for_sale` - Not for sale\n* `below_floor` - Below the floor"
                     },
                     {
                         "in": "query",
@@ -7094,6 +7096,11 @@
                         "nullable": true,
                         "description": "Who loaded that rescue file."
                     },
+                    "receipt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A sale's receipt number, for a flag about a sale."
+                    },
                     "about_loading": {
                         "type": "boolean",
                         "description": "Whether it is about loading that rescue file, not about the record in it."
@@ -7132,6 +7139,7 @@
                     "people",
                     "raised_at",
                     "ready_notes",
+                    "receipt",
                     "refused_for",
                     "side",
                     "status",
@@ -7157,10 +7165,12 @@
                     "total_mismatch",
                     "permission_break",
                     "drawer_conflict",
-                    "invalid_document"
+                    "invalid_document",
+                    "not_for_sale",
+                    "below_floor"
                 ],
                 "type": "string",
-                "description": "* `cash_difference` - Cash difference\n* `count_difference` - Count difference\n* `delivery_difference` - Delivery difference\n* `transfer_difference` - Transfer difference\n* `negative_stock` - Negative stock\n* `duplicate_code` - Duplicate transaction code\n* `late_record` - Late record\n* `unverified_time` - Unverified time\n* `missing_clock_out` - Missing clock-out\n* `suspended_staff_activity` - Suspended staff activity\n* `device_gap` - Device gap\n* `balance_mismatch` - Balance mismatch\n* `open_bag_difference` - Open bag difference\n* `production_loss` - Production loss\n* `total_mismatch` - Total mismatch\n* `permission_break` - Permission break\n* `drawer_conflict` - Drawer conflict\n* `invalid_document` - Invalid document"
+                "description": "* `cash_difference` - Cash difference\n* `count_difference` - Count difference\n* `delivery_difference` - Delivery difference\n* `transfer_difference` - Transfer difference\n* `negative_stock` - Negative stock\n* `duplicate_code` - Duplicate transaction code\n* `late_record` - Late record\n* `unverified_time` - Unverified time\n* `missing_clock_out` - Missing clock-out\n* `suspended_staff_activity` - Suspended staff activity\n* `device_gap` - Device gap\n* `balance_mismatch` - Balance mismatch\n* `open_bag_difference` - Open bag difference\n* `production_loss` - Production loss\n* `total_mismatch` - Total mismatch\n* `permission_break` - Permission break\n* `drawer_conflict` - Drawer conflict\n* `invalid_document` - Invalid document\n* `not_for_sale` - Not for sale\n* `below_floor` - Below the floor"
             },
             "FlagLine": {
                 "type": "object",

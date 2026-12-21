@@ -286,6 +286,7 @@ def _save(
             document = Document(
                 id=sent.id,
                 device=device,
+                made_on=device if origin is None else origin.device,
                 device_seq=sent.device_seq,
                 client_time=sent.client_time,
                 received_at=received_at,
@@ -301,8 +302,9 @@ def _save(
             with _checks_of_our_own():
                 # The maker made it at the counter of the laptop that made it: for a carried record, that laptop's side,
                 # not the side of the laptop that loaded the file (SYNC-12's second review). A seller of Dawa, whose
-                # sale was rescued through the Vyakula laptop, held the key where she sold.
-                made_on = device if origin is None else origin.device
+                # sale was rescued through the Vyakula laptop, held the key where she sold. The document's own, so the
+                # key is checked on the side the sale is kept on (SALE-15).
+                made_on = document.made_on
                 broken = _maker_breaks(made_on, kind, maker, made_at=sent.client_time)
                 loader_breaks = [] if origin is None else _loader_breaks(origin.loaded_by, device, at=received_at)
             with recording_changes(device.shop_id) as numbers:
@@ -484,16 +486,18 @@ def _maker_breaks(device: Device, kind: DocumentType, maker: StaffMember, *, mad
     # refuses the record (accept, then flag). `device` is the laptop the record was made on: for a carried record, not
     # the one that sent it (SYNC-12).
     broken = []
-    # The key for this type, on the laptop's own side, as its counter asks (X1): a seller of Vyakula holds no key on the
-    # Dawa laptop. Among the keys the person was given, whatever their status: a suspended maker's sale is the
+    # The keys for this type, on the laptop's own side, as its counter asks (X1): a seller of Vyakula holds no key on
+    # the Dawa laptop. Among the keys the person was given, whatever their status: a suspended maker's sale is the
     # suspension's flag, not a second one saying they hold no key. As they were when the record was made, by the
     # laptop's clock, as the status below is (PPL-7): Asha's sale made before Baba took her role away, and synced after,
-    # breaks no rule. A note for SALE-2: a sale that names its own side is checked on the laptop's side all the same,
-    # until that card says otherwise. A type that names no key, a clock-in, has nothing to check here (Jack, ATT-1), and
-    # reads no keys: a laptop pushes one per worker at each arrival and departure (PPL-7's review).
-    if kind.permission is not None:
-        held_then = given_permissions(maker, at=made_at)
-        if kind.permission not in held_then.on(device.home_side_id):
+    # breaks no rule. A sale is the side of the laptop that made it, as its shape names no side (SALE-15), so the
+    # laptop's side is the sale's. One flag however many keys are missing: a cash sale needs sale.write and
+    # sale.take_payment, and Juma holding neither broke one rule, making a sale he may not; the manager reads which keys
+    # on his page. A type that names no key, a clock-in, has nothing to check here (Jack, ATT-1), and reads no keys: a
+    # laptop pushes one per worker at each arrival and departure (PPL-7's review).
+    if kind.permissions:
+        held_here = given_permissions(maker, at=made_at).on(device.home_side_id)
+        if not kind.permissions <= held_here:
             broken.append(FlagKind.PERMISSION_BREAK)
     # Working here when they made it (X2)? A laptop offline when Baba suspended Juma doesn't know, so its PIN check
     # still lets him in. By the laptop's clock, the one time the record carries: Juma's sale made at 09:00 is his,

@@ -24,6 +24,7 @@ from django.db import models
 from django.db.models.functions import Floor
 
 from apps.catalog.models import MONEY_TOP, QUANTITY_TOP, Product, SellingUnit
+from apps.control.facts import FlagFacts
 from apps.core.models import AppendOnly, CounterRecord
 from apps.inventory.models import Batch
 from apps.money.models import Payment
@@ -159,6 +160,11 @@ class Sale(CounterRecord):
 
     def __str__(self) -> str:
         return f"{self.number} {self.total}"
+
+    def flag_facts(self) -> FlagFacts:
+        # What a flag about this sale says on its page (CTRL-4): its receipt's number, so the manager can find the
+        # paper in the customer's hand (SALE-15's total_mismatch, and the catalog's flags after it).
+        return FlagFacts(receipt=self.number)
 
 
 class SaleLine(AppendOnly):

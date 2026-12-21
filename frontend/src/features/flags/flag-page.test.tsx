@@ -220,6 +220,29 @@ describe("one flag's page", () => {
       "Juma aliandika kumbukumbu iliyofika baada ya malipo kuidhinishwa, kwa hiyo haikuhesabiwa kwenye malipo yake.",
     ],
     [
+      // SALE-15 (Jack: B): the sale kept at the laptop's 61,460, the server's own 61,459 beside it, a shilling apart.
+      "a sale whose laptop total isn't the server's",
+      {
+        kind: "total_mismatch",
+        tap: null,
+        receipt: "D1-0012",
+        expected: "61459.000",
+        actual: "61460.000",
+        difference: "1.000",
+      },
+      "Kompyuta ilihesabu risiti D1-0012 kuwa TSh 61,460, lakini seva ilihesabu TSh 61,459: tofauti ya TSh 1. Mauzo yamehifadhiwa kama kompyuta ilivyohesabu, kwa sababu ndiyo pesa aliyolipa mteja.",
+    ],
+    [
+      "a sale of a product no longer sold, or not on its side",
+      { kind: "not_for_sale", tap: null, people: ["Asha"], receipt: "D1-0012" },
+      "Asha aliuza, kwenye risiti D1-0012, bidhaa isiyouzwa tena, au isiyouzwa upande huu. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
+    ],
+    [
+      "a sale below the lowest price",
+      { kind: "below_floor", tap: null, people: ["Asha"], receipt: "D1-0012" },
+      "Asha aliuza, kwenye risiti D1-0012, kwa bei chini ya bei ya chini kabisa, bila meneja kukubali. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
+    ],
+    [
       "a record by someone with no key",
       { kind: "permission_break", tap: null },
       "Juma aliandika kumbukumbu ambayo hana ruhusa ya kuiandika.",

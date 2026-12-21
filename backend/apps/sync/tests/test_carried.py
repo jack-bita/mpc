@@ -140,6 +140,29 @@ def test_a_carried_record_is_checked_against_the_laptop_that_made_it(
     assert handed[-1] == (2, _at(7))
 
 
+def test_saving_code_knows_the_laptop_that_made_it(
+    monkeypatch: pytest.MonkeyPatch,
+    device_a: Device,
+    vyakula_laptop: Device,
+    staff_a: StaffMember,
+    neema: StaffMember,
+) -> None:
+    # A sale made on the dying Dawa laptop, loaded on Vyakula's, is still Dawa's: its cash belongs in Dawa's drawer and
+    # its goods left Dawa's shelf (SALE-15). So the saving code is handed the laptop that made it, `made_on`, beside the
+    # one whose key sent it, `device`, which stays the sender (AUTH-2). A record made here is made on its own sender.
+    noted: list[tuple[uuid.UUID, uuid.UUID]] = []
+
+    def post(document: Document, payload: dict[str, Any]) -> list[Flag]:
+        noted.append((document.device.pk, document.made_on.pk))
+        return post_ticket(document, payload)
+
+    monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), dataclasses.replace(TICKET, post=post))
+    _push(vyakula_laptop, [_sent(1, staff_a, _at(10))])
+    rescued = _sent(2, staff_a, _at(7, 30), Carried(device=device_a.pk, device_seq=5, loaded_by=neema.pk))
+    _push(vyakula_laptop, [rescued])
+    assert noted == [(vyakula_laptop.pk, vyakula_laptop.pk), (vyakula_laptop.pk, device_a.pk)]
+
+
 def test_a_carried_line_says_where_it_was_made_and_who_loaded_it(
     shop_a: Model, device_a: Device, vyakula_laptop: Device, staff_a: StaffMember, neema: StaffMember
 ) -> None:

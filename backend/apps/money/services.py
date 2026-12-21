@@ -6,10 +6,11 @@ one voided (MONEY-1).
     10:20  it was typed 120,000 by mistake; Meneja voids it, "Sifuri moja zaidi", and the right one is taken again:
            void_payment(...)       → the same row, its stamp filled once, never changed again
 
-No route calls these yet, so neither asks a permission key: the document that calls them asks who may. A sale (SALE-2)
-asks sale.take_payment, refusing online and flagging from offline (03 §5.5), so a payment alone never refuses money
-already taken at the counter; a cancel (SALE-11) asks who may void, with the owner's answer (OWN-11). Each still checks
-that every row it links to is the shop's (T1), as a bug in the calling code must fail loudly, never write across shops.
+Neither asks a permission key: the document that calls them asks who may. A sale pushed from a laptop (post_sale,
+SALE-15) asks sale.take_payment in the push, flagging, never refusing, from offline (03 §5.5), so a payment alone never
+refuses money already taken at the counter; a cancel (SALE-11) asks who may void, with the owner's answer (OWN-11). Each
+still checks that every row it links to is the shop's (T1), as a bug in the calling code must fail loudly, never write
+across shops.
 
 No line in the change log: a payment is made on the laptop inside its sale and never pulled back (03 §6.1). Each
 service's transaction.atomic() joins the document's own block (a sale's recording_changes), as a savepoint.

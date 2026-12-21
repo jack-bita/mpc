@@ -8,7 +8,7 @@ never refuses the record (accept, then flag):
     Asha sells on the Dawa laptop, and holds sale.write on Dawa            saved, nothing more
     Juma sells on the Dawa laptop, and holds no sale.write there           saved + permission_break, naming Juma
 
-Each type of document names the key its maker needs (DocumentType.permission, apps/sync/document_types.py), checked on
+Each type of document names the keys its maker needs (DocumentType.permissions, apps/sync/document_types.py), checked on
 the laptop's own side, among the keys the person was given. And a record made while its maker wasn't working here,
 suspended or gone, is flagged too:
 
@@ -162,9 +162,9 @@ def test_a_type_that_needs_no_key_raises_no_key_flag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Clocking in needs no key: anyone working at the shop may clock in on any of its laptops (Jack, ATT-1). Baraka
-    # works on Vyakula; one morning its laptop is off, so he clocks in on the Dawa laptop, where he holds no key. A
-    # type that names no key (permission None) is saved with no permission_break flag, whatever the maker holds.
-    monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), dataclasses.replace(TICKET, permission=None))
+    # works on Vyakula; one morning its laptop is off, so he clocks in on the Dawa laptop, where he holds no key. A type
+    # that names no key (an empty set of permissions) is saved with no permission_break flag, whatever the maker holds.
+    monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), dataclasses.replace(TICKET, permissions=frozenset()))
     give_role(staff_a, RoleTemplate.SELLER, foods)
     [answer] = _push(device_a, [_sent(1, staff_a)])
     assert answer.status == "accepted"
@@ -176,7 +176,7 @@ def test_a_type_that_needs_no_key_reads_no_keys(
 ) -> None:
     # A clock-in names no key, so the maker's roles and keys aren't read at all: a laptop pushes one for each worker at
     # each arrival and each departure, and two wasted reads each would add up (PPL-7's review).
-    monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), dataclasses.replace(TICKET, permission=None))
+    monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), dataclasses.replace(TICKET, permissions=frozenset()))
     with CaptureQueriesContext(connection) as queries:
         _push(device_a, [_sent(1, staff_a)])
     keys_read = [
@@ -186,6 +186,39 @@ def test_a_type_that_needs_no_key_reads_no_keys(
         and any(table in query["sql"] for table in ("people_roleassignment", "people_permissiongrant"))
     ]
     assert keys_read == []
+
+
+TWO_KEYS = frozenset({Permission.SALE_WRITE, Permission.SALE_TAKE_PAYMENT})
+
+
+@pytest.mark.parametrize(
+    ("held", "flags"),
+    [
+        pytest.param([Permission.SALE_WRITE, Permission.SALE_TAKE_PAYMENT], 0, id="both"),
+        pytest.param([Permission.SALE_WRITE], 1, id="write_only"),
+        pytest.param([Permission.SALE_TAKE_PAYMENT], 1, id="take_payment_only"),
+        pytest.param([], 1, id="neither"),
+    ],
+)
+def test_type_with_two_keys(
+    shop_a: Model,
+    device_a: Device,
+    staff_a: StaffMember,
+    side_a: Side,
+    monkeypatch: pytest.MonkeyPatch,
+    held: list[Permission],
+    flags: int,
+) -> None:
+    # A cash sale needs two keys: sale.write to write it, sale.take_payment to take its money (SALE-15, MONEY-1). Juma
+    # holds sale.write on Dawa but was never given sale.take_payment: his cash sale is kept, and flagged once. A maker
+    # missing both is flagged once too: one flag says "a key was missing", and the manager reads which on his keys.
+    monkeypatch.setitem(DOCUMENT_TYPES, ("ticket", 1), dataclasses.replace(TICKET, permissions=TWO_KEYS))
+    with shop_context(shop_a):
+        for key in held:
+            grant_permission(staff_a, key, side=side_a, by=None)
+    [answer] = _push(device_a, [_sent(1, staff_a)])
+    assert answer.status == "accepted"
+    assert len(_flags(shop_a, FlagKind.PERMISSION_BREAK)) == flags
 
 
 def test_permission_break_raised_once(shop_a: Model, device_a: Device, staff_a: StaffMember) -> None:
