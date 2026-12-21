@@ -286,6 +286,7 @@ def _save(
             document = Document(
                 id=sent.id,
                 device=device,
+                made_on=device if origin is None else origin.device,
                 device_seq=sent.device_seq,
                 client_time=sent.client_time,
                 received_at=received_at,
@@ -301,8 +302,9 @@ def _save(
             with _checks_of_our_own():
                 # The maker made it at the counter of the laptop that made it: for a carried record, that laptop's side,
                 # not the side of the laptop that loaded the file (SYNC-12's second review). A seller of Dawa, whose
-                # sale was rescued through the Vyakula laptop, held the key where she sold.
-                made_on = device if origin is None else origin.device
+                # sale was rescued through the Vyakula laptop, held the key where she sold. The document's own, so the
+                # key is checked on the side the sale is kept on (SALE-15).
+                made_on = document.made_on
                 broken = _maker_breaks(made_on, kind, maker, made_at=sent.client_time)
                 loader_breaks = [] if origin is None else _loader_breaks(origin.loaded_by, device, at=received_at)
             with recording_changes(device.shop_id) as numbers:

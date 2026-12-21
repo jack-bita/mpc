@@ -33,6 +33,10 @@ class Document:
     # created_by the staff member of this shop who made it at the counter (X3).
     id: uuid.UUID
     device: Device
+    # The laptop the record was made on: `device` itself, but for a record carried in a rescue file (SYNC-12), the
+    # dying laptop that made it, of this shop, as the push checked. A sale is that laptop's side's: its cash in that
+    # side's drawer, its goods off that side's shelf (SALE-15), never the side of the laptop that loaded the file.
+    made_on: Device
     device_seq: int
     client_time: datetime
     received_at: datetime
