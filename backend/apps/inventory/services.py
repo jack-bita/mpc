@@ -24,7 +24,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Context, Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -339,13 +339,14 @@ def _check_shop(line: StockLine, by: StaffMember | None) -> None:
 
 def _a_quantity(quantity: object) -> bool:
     # A quantity as the stock book keeps it (numeric(14,3)): a finite Decimal, below QUANTITY_TOP either way, with no
-    # 4th place ("1.5000" is fine: its 4th place is 0). The top is checked first, as quantize can't hold a number too
-    # long for Python's own precision.
+    # 4th place ("1.5000" is fine: its 4th place is 0). The top is checked first, and quantize works with 40 digits,
+    # whatever the caller's thread has set: at 5, 1,234.567 kg couldn't be written with three places, and the check
+    # raised (SALE-2's review).
     return (
         isinstance(quantity, Decimal)
         and quantity.is_finite()
         and abs(quantity) < QUANTITY_TOP
-        and quantity == quantity.quantize(Decimal("0.001"))
+        and quantity == quantity.quantize(Decimal("0.001"), context=Context(prec=40))
     )
 
 
