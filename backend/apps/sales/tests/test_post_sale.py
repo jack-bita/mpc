@@ -1,0 +1,335 @@
+"""apps/sales/tests/test_post_sale.py — a cash sale kept by post_sale, all of it or none (02 §9, 03 §5.5, SALE-2).
+
+The shop's story (E2, paid in full): on shop A's side (side_a), Asha (staff_a) sells a bag of pumba agreed at 61,000
+(list 65,000, floor 60,000) and 0.35 kg loose at 1,310 (list 1,400 a kilo, no floor): 0.35 × 1,310 = 458.5, so 459. The
+total is 61,459; she takes it in cash into the side's drawer, on the laptop device_a, at 10:14 in Arusha. The server
+keeps one sale, two lines, one payment and one allocation, each test inside `shop_context(shop_a)`, as a visit does.
+"""
+
+import datetime as dt
+import uuid
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError
+
+from apps.catalog.models import SellingUnit
+from apps.catalog.services import NewUnit, StartingSide, add_product_with_units
+from apps.core.tenancy import ShopMismatch, shop_context
+from apps.money.models import Payment, PaymentMethod
+from apps.people.models import Device, StaffMember
+from apps.sales.models import PaymentAllocation, PriceTier, Sale, SaleLine, SaleStatus
+from apps.sales.services import CashTaken, FromTheCounter, NewLine, post_sale
+from apps.shops.models import PaymentAccount, PaymentAccountKind, PaymentAccountSide, Side
+
+pytestmark = pytest.mark.django_db
+
+# Fake data only (rule 10): a made-up sale at a made-up time.
+AT_10_14 = dt.datetime(2026, 12, 19, 7, 14, tzinfo=dt.UTC)  # 10:14 in Arusha (UTC+3)
+ONE = Decimal("1")
+
+
+def _pumba(side: Side, name: str = "Pumba ya mahindi") -> tuple[SellingUnit, SellingUnit]:
+    # Pumba by the bag (50 kg, 65,000, floor 60,000) and by the kilo (1 kg, 1,400, weighed, no floor), as E2 lists it.
+    with shop_context(side.shop_id):
+        product = add_product_with_units(
+            side.shop,
+            product_id=uuid.uuid7(),
+            name=name,
+            base_unit="kg",
+            sides=[StartingSide(side)],
+            units=[
+                NewUnit(
+                    unit_id=uuid.uuid7(),
+                    price_id=uuid.uuid7(),
+                    name="Mfuko 50 kg",
+                    word_one="mfuko",
+                    word_many="mifuko",
+                    factor=Decimal("50"),
+                    retail=Decimal("65000"),
+                    floor=Decimal("60000"),
+                ),
+                NewUnit(
+                    unit_id=uuid.uuid7(),
+                    price_id=uuid.uuid7(),
+                    name="Kilo",
+                    word_one="kilo",
+                    word_many="kilo",
+                    factor=Decimal("1"),
+                    retail=Decimal("1400"),
+                    is_weighed=True,
+                ),
+            ],
+            by=None,
+        )
+        units = {unit.name: unit for unit in SellingUnit.objects.filter(product=product)}
+        return units["Mfuko 50 kg"], units["Kilo"]
+
+
+@pytest.fixture
+def pumba(side_a: Side) -> tuple[SellingUnit, SellingUnit]:
+    return _pumba(side_a)
+
+
+def _drawer(side: Side) -> PaymentAccount:
+    # The side's own cash drawer, which add_side made with it (SHOP-2).
+    with shop_context(side.shop_id):
+        return PaymentAccountSide.objects.get(side=side, account__kind=PaymentAccountKind.CASH_DRAWER).account
+
+
+def _story_lines(bag: SellingUnit, kilo: SellingUnit) -> list[NewLine]:
+    return [
+        NewLine(
+            product=bag.product,
+            selling_unit=bag,
+            quantity=Decimal("1"),
+            list_price=Decimal("65000"),
+            floor_price=Decimal("60000"),
+            unit_price=Decimal("61000"),
+        ),
+        NewLine(
+            product=kilo.product,
+            selling_unit=kilo,
+            quantity=Decimal("0.35"),
+            list_price=Decimal("1400"),
+            floor_price=None,
+            unit_price=Decimal("1310"),
+        ),
+    ]
+
+
+def _post(
+    side: Side,
+    device: Device,
+    by: StaffMember,
+    lines: list[NewLine],
+    *,
+    sale_id: uuid.UUID | None = None,
+    payment_id: uuid.UUID | None = None,
+    amount: Decimal = Decimal("61459"),
+    occurred_at: dt.datetime = AT_10_14,
+) -> Sale:
+    # post_sale as SALE-15's saving code will call it: the laptop's ids, its number and its facts.
+    with shop_context(side.shop_id):
+        return post_sale(
+            sale_id=sale_id or uuid.uuid7(),
+            side=side,
+            number="D1-0012",
+            counter=FromTheCounter(device=device, device_seq=12, client_time=occurred_at, received_at=occurred_at),
+            lines=lines,
+            step=ONE,
+            cash=CashTaken(payment_id=payment_id or uuid.uuid7(), account=_drawer(side), amount=amount),
+            occurred_at=occurred_at,
+            by=by,
+        )
+
+
+def _counts(shop_id: uuid.UUID) -> tuple[int, int, int, int]:
+    with shop_context(shop_id):
+        return (
+            Sale.objects.count(),
+            SaleLine.objects.count(),
+            Payment.objects.count(),
+            PaymentAllocation.objects.count(),
+        )
+
+
+# --- the story --------------------------------------------------------------------------------------------------------
+
+
+def test_e2_cash_sale_kept(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    bag, kilo = pumba
+    sale = _post(side_a, device_a, staff_a, _story_lines(bag, kilo))
+    with shop_context(side_a.shop_id):
+        sale = Sale.objects.get(pk=sale.pk)
+        # The sale: completed in one tap, its step copied, list 65,000 + 490 = 65,490, 4,000 + 31 off, 61,459 paid.
+        assert (sale.status, sale.price_tier, sale.number) == (SaleStatus.COMPLETED, PriceTier.RETAIL, "D1-0012")
+        assert (sale.device_id, sale.device_seq, sale.created_by_id) == (device_a.pk, 12, staff_a.pk)
+        assert sale.rounding_step == ONE
+        totals = (sale.list_total, sale.discount_total, sale.total, sale.paid, sale.credit)
+        assert totals == (Decimal("65490"), Decimal("4031"), Decimal("61459"), Decimal("61459"), Decimal("0"))
+        assert (sale.confirmed_by_id, sale.confirmed_at) == (staff_a.pk, AT_10_14)
+        assert (sale.handed_over_by_id, sale.handed_over_at) == (staff_a.pk, AT_10_14)
+        assert (sale.occurred_at, sale.business_date) == (AT_10_14, dt.date(2026, 12, 19))
+        # The lines, in the order sold, each with what it was sold with and the server's sums (SALE-1).
+        first, second = SaleLine.objects.filter(sale=sale).order_by("id")
+        assert (first.selling_unit_id, first.product_id) == (bag.pk, bag.product_id)
+        assert (first.quantity, first.factor, first.base_qty) == (ONE, Decimal("50"), Decimal("50"))
+        assert (first.list_price, first.floor_price, first.unit_price) == (
+            Decimal("65000"),
+            Decimal("60000"),
+            Decimal("61000"),
+        )
+        assert (first.list_amount, first.line_total, first.discount) == (
+            Decimal("65000"),
+            Decimal("61000"),
+            Decimal("4000"),
+        )
+        assert (second.quantity, second.factor, second.base_qty) == (Decimal("0.35"), ONE, Decimal("0.35"))
+        assert second.floor_price is None
+        assert (second.list_amount, second.line_total, second.discount) == (
+            Decimal("490"),
+            Decimal("459"),
+            Decimal("31"),
+        )
+        # The cash, into the side's drawer, taken by Asha at 10:14; and the link saying it paid this sale.
+        payment = Payment.objects.get()
+        assert (payment.side_id, payment.account_id, payment.method) == (
+            side_a.pk,
+            _drawer(side_a).pk,
+            PaymentMethod.CASH,
+        )
+        assert (payment.amount, payment.received_by_id, payment.received_at) == (Decimal("61459"), staff_a.pk, AT_10_14)
+        allocation = PaymentAllocation.objects.get()
+        assert (allocation.payment_id, allocation.sale_id, allocation.amount) == (payment.pk, sale.pk, Decimal("61459"))
+
+
+def test_business_date_is_the_shops_day(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # 02 §1: a sale at 00:30 in Arusha on 20 Dec is still 19 Dec in UTC; it belongs to the shop's 20 Dec, its drawer's
+    # day, not the server's.
+    just_after_midnight = dt.datetime(2026, 12, 19, 21, 30, tzinfo=dt.UTC)
+    sale = _post(side_a, device_a, staff_a, _story_lines(*pumba), occurred_at=just_after_midnight)
+    assert sale.business_date == dt.date(2026, 12, 20)
+
+
+# --- kept once --------------------------------------------------------------------------------------------------------
+
+
+def test_posted_twice_kept_once(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # 03 §5.5: the sale's id is the laptop's, so the same sale posted again clashes on it before anything else is
+    # written: one sale, two lines, one payment, one allocation, never two of each.
+    sale_id, payment_id = uuid.uuid7(), uuid.uuid7()
+    _post(side_a, device_a, staff_a, _story_lines(*pumba), sale_id=sale_id, payment_id=payment_id)
+    with pytest.raises((ValidationError, IntegrityError)):
+        _post(side_a, device_a, staff_a, _story_lines(*pumba), sale_id=sale_id, payment_id=payment_id)
+    assert _counts(side_a.shop_id) == (1, 2, 1, 1)
+
+
+# --- refused, with a code ---------------------------------------------------------------------------------------------
+
+
+def _codes(refusal: ValidationError) -> dict[str, list[str | None]]:
+    return {field: [error.code for error in errors] for field, errors in refusal.error_dict.items()}
+
+
+def test_no_lines_refused(side_a: Side, device_a: Device, staff_a: StaffMember) -> None:
+    # A sale of nothing is a bug in the laptop's code: nothing is kept, not even the cash.
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, [])
+    assert _codes(refused.value) == {"lines": ["sale.no_lines"]}
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
+def test_paid_must_equal_total(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # Cash only until DEBT-5: the money taken is the whole total, never less (that would be credit) nor more (that
+    # would be change, MONEY-4).
+    for amount in (Decimal("60000"), Decimal("62000")):
+        with pytest.raises(ValidationError) as refused:
+            _post(side_a, device_a, staff_a, _story_lines(*pumba), amount=amount)
+        assert _codes(refused.value) == {"cash": ["sale.paid_not_total"]}
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
+def test_unit_of_another_product_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A line names its product and its selling unit, as the laptop sends both: a unit of another product (pumba ya
+    # ngano's line sold by pumba ya mahindi's kilo) would take the wrong stock at the wrong size.
+    bag, kilo = pumba
+    other_bag, _ = _pumba(side_a, name="Pumba ya ngano")
+    lines = _story_lines(bag, kilo)
+    lines[1] = replace(lines[1], product=other_bag.product)
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines)
+    assert _codes(refused.value) == {"lines.1.product": ["sale.unit_not_of_product"]}
+
+
+def test_numbers_that_dont_fit_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # A quantity of 0 or with four places, and a price with cents or below 0: each refused beside its line and box, all
+    # together, never rounded (ADR-0024).
+    bag, kilo = pumba
+    lines = _story_lines(bag, kilo)
+    lines[0] = replace(lines[0], quantity=Decimal("0"), unit_price=Decimal("61000.50"))
+    lines[1] = replace(lines[1], quantity=Decimal("0.3505"), list_price=Decimal("-1"))
+    with pytest.raises(ValidationError) as refused:
+        _post(side_a, device_a, staff_a, lines)
+    assert _codes(refused.value) == {
+        "lines.0.quantity": ["sale.quantity_invalid"],
+        "lines.0.unit_price": ["sale.price_invalid"],
+        "lines.1.quantity": ["sale.quantity_invalid"],
+        "lines.1.list_price": ["sale.price_invalid"],
+    }
+
+
+def test_another_shops_rows_refused(
+    side_a: Side,
+    side_b: Side,
+    device_a: Device,
+    staff_a: StaffMember,
+    staff_b: StaffMember,
+    pumba: tuple[SellingUnit, SellingUnit],
+) -> None:
+    # T1: a person or a product of another shop is a bug in the calling code, never a person's mistake: it fails
+    # loudly, before anything is written.
+    with pytest.raises(ShopMismatch):
+        _post(side_a, device_a, staff_b, _story_lines(*pumba))
+    their_bag, their_kilo = _pumba(side_b)
+    with pytest.raises(ShopMismatch):
+        _post(side_a, device_a, staff_a, _story_lines(their_bag, their_kilo))
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
+def test_laptop_of_another_shop_refused(
+    side_a: Side, side_b: Side, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # T1: the laptop is the one whose key sent the push, so one of another shop can only be a bug: it fails loudly.
+    with shop_context(side_b.shop_id):
+        their_laptop = Device.objects.create(
+            shop=side_b.shop, home_side=side_b, name="Laptop ya B", code=1, key_hash="b" * 64
+        )
+    with pytest.raises(ShopMismatch):
+        _post(side_a, their_laptop, staff_a, _story_lines(*pumba))
+    assert _counts(side_a.shop_id) == (0, 0, 0, 0)
+
+
+def test_wrong_step_and_huge_price_refused(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # The step is the laptop's (money.rounding_step), whole shillings above 0; a price past what the column holds is
+    # refused beside its box, never left for PostgreSQL to refuse with an error that names none.
+    bag, kilo = pumba
+    lines = _story_lines(bag, kilo)
+    lines[0] = replace(lines[0], list_price=Decimal("10000000000000"))
+    with shop_context(side_a.shop_id), pytest.raises(ValidationError) as refused:
+        post_sale(
+            sale_id=uuid.uuid7(),
+            side=side_a,
+            number="D1-0012",
+            counter=FromTheCounter(device=device_a, device_seq=12, client_time=AT_10_14, received_at=AT_10_14),
+            lines=lines,
+            step=Decimal("0.5"),
+            cash=CashTaken(payment_id=uuid.uuid7(), account=_drawer(side_a), amount=Decimal("61459")),
+            occurred_at=AT_10_14,
+            by=staff_a,
+        )
+    assert _codes(refused.value) == {"step": ["sale.step_invalid"], "lines.0.list_price": ["sale.price_invalid"]}
+
+
+def test_time_with_no_zone_is_a_bug(
+    side_a: Side, device_a: Device, staff_a: StaffMember, pumba: tuple[SellingUnit, SellingUnit]
+) -> None:
+    # 10:14 where? Read in the server's own zone, the sale could land on the wrong shop day: a bug, a ValueError.
+    with pytest.raises(ValueError, match="no time zone"):
+        _post(side_a, device_a, staff_a, _story_lines(*pumba), occurred_at=AT_10_14.replace(tzinfo=None))
