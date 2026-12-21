@@ -1640,7 +1640,18 @@
   },
   "sale": {
     "title": "Sell",
-    "notAllowed": "You may not sell on this side. The shop's owner can give you that permission."
+    "notAllowed": "You may not sell on this side. The shop's owner can give you that permission.",
+    "find": {
+      "search": "Find a product",
+      "preparing": "Getting the products ready…",
+      "none": "Nothing matches “{typed}”.",
+      "close": "Nothing matches “{typed}”. These come close:",
+      "found": "Products found",
+      "stock": "Stock: {stock}",
+      "notSoldHere": "Not sold on this side.",
+      "soldOn": "Not sold on this side: sold on {sides}.",
+      "noPrice": "No price"
+    }
   },
   "slip": {
     "saleNumber": "Sale number: {number}",

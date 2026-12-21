@@ -15,7 +15,13 @@ import {
 } from "@/test/shop-lists";
 
 import { databaseName } from "./db";
-import { usePaymentAccounts, useRule, useSides, useStaff } from "./reference";
+import {
+  usePaymentAccounts,
+  useRule,
+  useShopDay,
+  useSides,
+  useStaff,
+} from "./reference";
 import { CLOCK_OFFSET } from "./sync/meta";
 import { closeShopDatabases, shopDatabase } from "./this-shop";
 
@@ -153,5 +159,35 @@ describe("the live rule", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(result.current).toBeUndefined();
+  });
+});
+
+describe("the shop's day (SALE-3)", () => {
+  it("is the day in the shop's zone, not UTC's", async () => {
+    // 22:30 UTC on 20 December is 01:30 on the 21st in Arusha.
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: Date.parse("2026-12-20T22:30:00Z"),
+    });
+
+    const { result } = renderHook(() => useShopDay());
+
+    await waitFor(() => expect(result.current).toBe("2026-12-21"));
+  });
+
+  it("is on the server's clock: a laptop two hours slow still turns at the shop's midnight", async () => {
+    // The laptop says 23:00 on the 20th in Arusha; the server, a pull said, is two hours ahead.
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: Date.parse("2026-12-20T20:00:00Z"),
+    });
+    await shopDatabase(DAWA_LAPTOP.shop.id).meta.put({
+      key: CLOCK_OFFSET,
+      value: 2 * 60 * 60 * 1000,
+    });
+
+    const { result } = renderHook(() => useShopDay());
+
+    await waitFor(() => expect(result.current).toBe("2026-12-21"));
   });
 });

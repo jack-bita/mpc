@@ -1640,7 +1640,18 @@
   },
   "sale": {
     "title": "Uza",
-    "notAllowed": "Huna ruhusa ya kuuza kwenye upande huu. Mwenye duka anaweza kukupa ruhusa hiyo."
+    "notAllowed": "Huna ruhusa ya kuuza kwenye upande huu. Mwenye duka anaweza kukupa ruhusa hiyo.",
+    "find": {
+      "search": "Tafuta bidhaa",
+      "preparing": "Inaandaa orodha ya bidhaa…",
+      "none": "Hakuna bidhaa inayolingana na “{typed}”.",
+      "close": "Hakuna inayolingana na “{typed}”. Zinazokaribia:",
+      "found": "Bidhaa zilizopatikana",
+      "stock": "Mzigo: {stock}",
+      "notSoldHere": "Haiuzwi upande huu.",
+      "soldOn": "Haiuzwi upande huu: inauzwa {sides}.",
+      "noPrice": "Haina bei"
+    }
   },
   "slip": {
     "saleNumber": "Namba ya mauzo: {number}",
