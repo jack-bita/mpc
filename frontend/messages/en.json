@@ -1665,6 +1665,12 @@
       "clearTitle": "Clear the whole sale?",
       "clearSure": "{count, plural, one {The # item will be taken off this sale.} other {All # items will be taken off this sale.}}",
       "clearAction": "Clear"
+    },
+    "cash": {
+      "given": "Cash given",
+      "change": "Change: {amount}",
+      "short": "Still owed: {amount}",
+      "invalid": "Type a whole number of shillings, with no cents."
     }
   },
   "slip": {

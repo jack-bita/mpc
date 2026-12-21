@@ -1665,6 +1665,12 @@
       "clearTitle": "Futa mauzo yote?",
       "clearSure": "{count, plural, one {Bidhaa # itaondolewa kwenye mauzo haya.} other {Bidhaa zote # zitaondolewa kwenye mauzo haya.}}",
       "clearAction": "Futa"
+    },
+    "cash": {
+      "given": "Pesa aliyotoa",
+      "change": "Chenji: {amount}",
+      "short": "Bado: {amount}",
+      "invalid": "Andika kiasi kwa shilingi nzima, bila senti."
     }
   },
   "slip": {

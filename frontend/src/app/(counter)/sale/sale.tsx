@@ -1,7 +1,8 @@
 // sale.tsx — the Uza screen (SALE-3, 04's card): a sale at the shop's laptop, from the search to the cash, read
 // from the laptop alone, so it works the same with no internet (rule 5, ADR-0019). It owns who may use it, and the
 // sale's lines while it is open: the search (find.tsx) adds to them, *Mauzo haya* (lines-list.tsx) shows them with
-// their sums (lines.ts). The cash comes in the step after this one. Nothing is saved yet: SALE-4 brings *Thibitisha*.
+// their sums (lines.ts), and the cash given its change (cash-box.tsx). Nothing is saved yet: SALE-4 brings
+// *Thibitisha*.
 //
 // Only for someone holding both selling keys on this laptop's side (maySell, SALE-15's two keys). The welcome
 // offers *Uza* to them alone; this screen asks again, as anyone at the counter may type its address.
@@ -28,6 +29,7 @@ import { useRule } from "@/offline/reference";
 import { FindProducts } from "./find";
 import type { FoundProduct, FoundSize } from "./found";
 import { addOne, type SaleLine, workOut } from "./lines";
+import { CashBox } from "./cash-box";
 import { LinesList } from "./lines-list";
 
 /** The shop's rounding step, for the whole shop: prices are shared by the sides, so their rounding is too (CORE-4). */
@@ -56,6 +58,8 @@ export function SaleScreen() {
 /** The sale itself, for someone who may sell: the search, and the lines it adds to. */
 function TheSale() {
   const [lines, setLines] = useState<SaleLine[]>([]);
+  // The cash the customer handed over, as typed: the screen's alone, gone with the sale.
+  const [given, setGiven] = useState("");
   useCounterBusy(lines.length > 0);
 
   // The step as the laptop holds it today; never a number of the screen's own (SALE-1's note). Undefined while it is
@@ -89,6 +93,8 @@ function TheSale() {
   const change = useCallback((next: SaleLine[]) => {
     latest.current = next;
     setLines(next);
+    // An empty sale has no cash: the next customer's starts blank.
+    if (next.length === 0) setGiven("");
   }, []);
   const pick = useCallback(
     (item: FoundProduct, size: FoundSize) => {
@@ -134,6 +140,9 @@ function TheSale() {
         onClear={() => change([])}
         afterClear={() => box.current}
       />
+      {lines.length > 0 ? (
+        <CashBox typed={given} total={worked?.total} onType={setGiven} />
+      ) : null}
     </div>
   );
 }
