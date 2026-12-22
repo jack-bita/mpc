@@ -1683,6 +1683,7 @@
       "held": {
         "noTotal": "The total isn't ready: check each quantity.",
         "lots": "{product} has a batch number, and can't be sold here yet. Remove it to go on.",
+        "gone": "{product} is no longer sold. Remove it to go on.",
         "overStock": "{product}: this is more than there is in stock, and the shop blocks selling more.",
         "noDrawer": "This side has no cash drawer on this laptop. Tell the manager."
       },

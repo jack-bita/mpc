@@ -283,5 +283,21 @@ describe("what holds Thibitisha", () => {
       kind: "reading",
     });
     expect(whyHeld({ ...ready, stocks: undefined })).toBeUndefined();
+    // The last sale's stocks, for a moment after a new product is added: this one's isn't among them yet.
+    expect(whyHeld({ ...ready, stocks: new Map(), blocked: true })).toEqual({
+      kind: "reading",
+    });
+  });
+
+  it("is a product gone from the laptop, named, where the side blocks: it has no count to sell by", () => {
+    // Archived by a pull while its line was on the sale (SALE-4's review).
+    const gone = { ...ready, stocks: new Map([[PUMBA.id, null]]) };
+
+    expect(whyHeld({ ...gone, blocked: true })).toEqual({
+      kind: "gone",
+      product: PUMBA.name,
+    });
+    // Elsewhere it is sold: the server keeps the sale, and flags it for the manager (not_for_sale, SALE-15).
+    expect(whyHeld(gone)).toBeUndefined();
   });
 });

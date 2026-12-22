@@ -19,7 +19,7 @@ import { SALE } from "@/offline/receipts";
 
 import { cashBack } from "./cash";
 import { type SaleLine, wholeQuantity } from "./lines";
-import { type LineStock, overStock } from "./stock-warning";
+import { type LineStocks, overStock } from "./stock-warning";
 
 /** The version of the sale's shape, as the server's list of document types holds it (apps/sync/document_types.py). */
 const VERSION = 1;
@@ -128,7 +128,7 @@ export function drawerOf(
 export type Held =
   | { kind: "reading" | "noTotal" | "noDrawer" }
   | { kind: "cashShort" | "cashTooMuch" | "cashInvalid" }
-  | { kind: "lots" | "overStock"; product: string };
+  | { kind: "lots" | "gone" | "overStock"; product: string };
 
 /** What the screen knows of the sale as the seller confirms it. */
 export interface Checked {
@@ -137,8 +137,8 @@ export interface Checked {
   total: Big | undefined;
   /** The cash, as typed. */
   given: string;
-  /** Each product's stock here, undefined while it is read. */
-  stocks: ReadonlyMap<string, LineStock> | undefined;
+  /** Each product's stock here; undefined, or without the product just added, while it is read. */
+  stocks: LineStocks | undefined;
   /** Whether this side blocks selling past its shelf (`stock.block_negative`). */
   blocked: boolean;
   /** This side's cash drawer; null for none, undefined while it is read. */
@@ -169,7 +169,15 @@ export function whyHeld({
 
   // Only where Baba switched the block on: by default the stock warns and never stops a real sale (ADR-0010).
   if (blocked) {
-    if (stocks === undefined) return { kind: "reading" };
+    // Every product's own count, or the block would let through what it knows nothing of (SALE-4's review): a moment's
+    // wait for one just added; and one gone from the laptop, archived by a pull mid-sale, has no count to sell by.
+    if (
+      stocks === undefined ||
+      lines.some((line) => !stocks.has(line.product.id))
+    )
+      return { kind: "reading" };
+    const gone = lines.find((line) => stocks.get(line.product.id) === null);
+    if (gone !== undefined) return { kind: "gone", product: gone.product.name };
     const over = overStock(lines, stocks);
     const tooMuch = lines.find((line) => over.has(line.product.id));
     if (tooMuch !== undefined)

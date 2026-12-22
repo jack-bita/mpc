@@ -19,7 +19,7 @@ import { useShopDatabase } from "@/offline/this-shop";
 import { cashBack } from "./cash";
 import { drawerOf, type Held, saleDocument, whyHeld } from "./confirm";
 import type { SaleLine } from "./lines";
-import type { LineStock } from "./stock-warning";
+import type { LineStocks } from "./stock-warning";
 
 /** A sale just kept, as the green line tells it. */
 export interface KeptSale {
@@ -46,7 +46,7 @@ export function useConfirm({
   step: Big | undefined;
   total: Big | undefined;
   given: string;
-  stocks: ReadonlyMap<string, LineStock> | undefined;
+  stocks: LineStocks | undefined;
   blocked: boolean;
 }) {
   const db = useShopDatabase();

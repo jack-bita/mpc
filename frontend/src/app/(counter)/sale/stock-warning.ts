@@ -25,14 +25,19 @@ export interface LineStock {
   units: SellingUnitRow[];
 }
 
+/** The sale's products as the laptop holds them now, by id: null for one gone from the laptop, archived by a pull while
+ * its line was on the sale. A product not in the map isn't read yet: useLiveQuery gives the last sale's map for a moment
+ * after a new product is added, so a missing one says nothing of its stock. */
+export type LineStocks = ReadonlyMap<string, LineStock | null>;
+
 /**
  * The products whose lines take more than this side's stock: their lines' base quantities (quantity × the kipimo's
  * size: 30 bags of 50 kg is 1,500 kg) added up, against the stock. A line whose quantity isn't a number yet counts as
- * none. A product whose stock isn't read yet is left out: no warning before the count is known.
+ * none. A product whose stock isn't read yet, or gone from the laptop, is left out: no warning without a count.
  */
 export function overStock(
   lines: readonly SaleLine[],
-  stocks: ReadonlyMap<string, LineStock>,
+  stocks: LineStocks,
 ): Set<string> {
   const taken = new Map<string, Big>();
   for (const line of lines) {
@@ -47,22 +52,25 @@ export function overStock(
   const over = new Set<string>();
   for (const [product, amount] of taken) {
     const held = stocks.get(product);
-    if (held !== undefined && amount.gt(held.stock)) over.add(product);
+    if (held && amount.gt(held.stock)) over.add(product);
   }
   return over;
 }
 
-/** Each product's stock on `side` and its vipimo, for the products named. A product gone from the laptop (archived by a
- * pull mid-sale) is left out, as stockOf answers nothing for it. */
+/** Each product's stock on `side` and its vipimo, for the products named; null for one gone from the laptop, as stockOf
+ * answers nothing for it. */
 export async function readLineStocks(
   db: ShopDatabase,
   products: readonly string[],
   side: string,
-): Promise<Map<string, LineStock>> {
-  const stocks = new Map<string, LineStock>();
+): Promise<LineStocks> {
+  const stocks = new Map<string, LineStock | null>();
   for (const product of products) {
     const stock = await stockOf(db, product, side);
-    if (stock === undefined) continue;
+    if (stock === undefined) {
+      stocks.set(product, null);
+      continue;
+    }
     const units = await db.selling_unit
       .where("product")
       .equals(product)
@@ -76,7 +84,7 @@ export async function readLineStocks(
  * or a sale kept here, redraws the warning. Undefined while it is read. */
 export function useLineStocks(
   lines: readonly SaleLine[],
-): Map<string, LineStock> | undefined {
+): LineStocks | undefined {
   const db = useShopDatabase();
   const side = useThisDevice()?.homeSide.id;
   // The products, each once, as one text: a new quantity typed asks nothing new of the database.

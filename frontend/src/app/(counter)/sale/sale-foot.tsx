@@ -49,7 +49,9 @@ export function SaleFoot({
   const why =
     held?.kind === "noTotal" || held?.kind === "noDrawer"
       ? confirmWords(`held.${held.kind}`)
-      : held?.kind === "lots" || held?.kind === "overStock"
+      : held?.kind === "lots" ||
+          held?.kind === "gone" ||
+          held?.kind === "overStock"
         ? confirmWords(`held.${held.kind}`, { product: held.product })
         : null;
 

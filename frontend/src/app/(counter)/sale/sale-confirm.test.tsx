@@ -65,6 +65,24 @@ async function theSale(given = "") {
   fireEvent.change(cash(), { target: { value: given } });
 }
 
+/** Dawa blocks selling past its shelf, as a pull leaves the rule. */
+const dawaBlocks = () =>
+  act(async () => {
+    await db().setting_keys.put({
+      key: "stock.block_negative",
+      kind: "yes_no",
+      scope: "side",
+      default: "false",
+    });
+    await db().setting.put({
+      id: "019a5e00-0000-7000-8000-000000000341",
+      key: "stock.block_negative",
+      side: DAWA.id,
+      value: "true",
+      effective_from: "2026-12-01",
+    });
+  });
+
 /** The green line, once it says the sale was kept; its spaces plain. */
 const keptLine = async () => {
   const words = await screen.findByText(/^Mauzo yamehifadhiwa/);
@@ -361,26 +379,27 @@ describe("what holds it", () => {
     // A warning alone: the bag in the customer's hands is sold (ADR-0010).
     expect(isHeld()).toBe(false);
 
-    await act(async () => {
-      await db().setting_keys.put({
-        key: "stock.block_negative",
-        kind: "yes_no",
-        scope: "side",
-        default: "false",
-      });
-      await db().setting.put({
-        id: "019a5e00-0000-7000-8000-000000000341",
-        key: "stock.block_negative",
-        side: DAWA.id,
-        value: "true",
-        effective_from: "2026-12-01",
-      });
-    });
+    await dawaBlocks();
 
     await waitFor(() => expect(isHeld()).toBe(true));
     expect(
       screen.getByText(/^Pumba ya mahindi: idadi imezidi mzigo/),
     ).toBeDefined();
+  });
+
+  it("is held for a product a pull archived mid-sale, where the side blocks", async () => {
+    await theSale();
+    await dawaBlocks();
+    expect(isHeld()).toBe(false);
+
+    await act(() => db().product.delete(PUMBA.id));
+
+    expect(
+      await screen.findByText(
+        "Pumba ya mahindi haiuzwi tena. Iondoe ili uendelee.",
+      ),
+    ).toBeDefined();
+    expect(isHeld()).toBe(true);
   });
 
   it("is held where the laptop knows no drawer for this side", async () => {
