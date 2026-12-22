@@ -273,6 +273,20 @@ describe("what holds it", () => {
     ).toBeDefined();
   });
 
+  it("is held when a product is scanned into the cash box, and the sale stays", async () => {
+    await theSale();
+
+    // The scanner types where the keyboard is, and presses its own Enter.
+    fireEvent.change(cash(), { target: { value: "62012345" } });
+    fireEvent.keyDown(cash(), { key: "Enter" });
+
+    expect(isHeld()).toBe(true);
+    expect(screen.getByText(/^Kiasi hiki ni kikubwa mno/)).toBeDefined();
+    await act(() => db().outbox.count());
+    expect(await documents()).toEqual([]);
+    expect(quantity(BAG)).toBeDefined();
+  });
+
   it("is held for a medicine with lots, by its name (until SALE-8)", async () => {
     await db().product.put({ ...PUMBA, tracks_batches: true });
     await theScreen();

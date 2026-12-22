@@ -52,7 +52,11 @@ export function CashBox({
           // repeats in this box; it would sell before the seller typed the cash.
           if (!event.repeat) onEnter();
         }}
-        error={back?.kind === "invalid" ? t("invalid") : undefined}
+        error={
+          back?.kind === "invalid" || back?.kind === "tooMuch"
+            ? t(back.kind)
+            : undefined
+        }
       />
       {/* On the page from the start, only its words change, so a screen reader says the change as it is worked out. */}
       <p role="status" className="text-2xl font-semibold tabular-nums">

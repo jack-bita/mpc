@@ -264,6 +264,16 @@ describe("what holds Thibitisha", () => {
     });
   });
 
+  it("is cash far past the total: a code scanned into the box, or a zero too many", () => {
+    // Codes of 8 and 12 digits, as a scanner types them where the keyboard is (SALE-4's review).
+    for (const given of ["62012345", "620123450001", "167800"])
+      expect(whyHeld({ ...ready, given }), given).toEqual({
+        kind: "cashTooMuch",
+      });
+    // 99,999 of change is odd, and still the seller's to say.
+    expect(whyHeld({ ...ready, given: "167799" })).toBeUndefined();
+  });
+
   it("waits, with nothing to say, while the laptop's own rows are read", () => {
     expect(whyHeld({ ...ready, drawer: undefined })).toEqual({
       kind: "reading",

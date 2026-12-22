@@ -126,7 +126,8 @@ export function drawerOf(
 /** Why *Thibitisha* won't save yet. `reading`: the laptop's own rows are still on their way, for a moment, so there
  * is nothing to tell the seller. `product`: the name of the first product the reason is about. */
 export type Held =
-  | { kind: "reading" | "noTotal" | "noDrawer" | "cashShort" | "cashInvalid" }
+  | { kind: "reading" | "noTotal" | "noDrawer" }
+  | { kind: "cashShort" | "cashTooMuch" | "cashInvalid" }
   | { kind: "lots" | "overStock"; product: string };
 
 /** What the screen knows of the sale as the seller confirms it. */
@@ -182,6 +183,7 @@ export function whyHeld({
   // cost the seller a step at every sale.
   const back = cashBack(given, total);
   if (back?.kind === "short") return { kind: "cashShort" };
+  if (back?.kind === "tooMuch") return { kind: "cashTooMuch" };
   if (back?.kind === "invalid") return { kind: "cashInvalid" };
   return undefined;
 }

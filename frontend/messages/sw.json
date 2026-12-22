@@ -1672,6 +1672,7 @@
       "given": "Pesa aliyotoa",
       "change": "Chenji: {amount}",
       "short": "Bado: {amount}",
+      "tooMuch": "Kiasi hiki ni kikubwa mno kwa mauzo haya. Kiangalie tena.",
       "invalid": "Andika kiasi kwa shilingi nzima, bila senti."
     },
     "confirm": {

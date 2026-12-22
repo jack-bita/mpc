@@ -1672,6 +1672,7 @@
       "given": "Cash given",
       "change": "Change: {amount}",
       "short": "Still owed: {amount}",
+      "tooMuch": "This is far too much for this sale. Check it again.",
       "invalid": "Type a whole number of shillings, with no cents."
     },
     "confirm": {
