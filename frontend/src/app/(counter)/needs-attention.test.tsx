@@ -226,6 +226,8 @@ describe("the records the server refused", () => {
   it.each([
     ["no number", { total: "67800.00" }],
     ["a total that is no amount", { number: "D1-0012", total: "elfu" }],
+    ["a total with cents", { number: "D1-0012", total: "67800.50" }],
+    ["a total no column holds", { number: "D1-0012", total: "1234567890123" }],
   ])("names a damaged sale, %s, by its number here", async (_, payload) => {
     // A bug's record, or a rescue file's: the warning must still show, as it is the only word of it.
     const saved = await refused("invalid", {

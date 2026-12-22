@@ -29,8 +29,11 @@ import { SALE } from "@/offline/receipts";
 import { useStaff } from "@/offline/reference";
 import { shopToday } from "@/offline/rules";
 
+/** A total formatMoney can write: whole shillings, "67800.00", at most the twelve digits a money column holds. */
+const WHOLE_SHILLINGS = /^[0-9]{1,12}(\.0{1,2})?$/;
+
 /** A sale's receipt number and total, from its document; null for a damaged one (a bug's, or a rescue file's), as
- * a warning that stops on it would hide every other. */
+ * formatMoney throws on a total it can't write, and a warning that stops on one record would hide every other. */
 function saleOf(payload: unknown): { number: string; total: string } | null {
   const { number, total } = (payload ?? {}) as {
     number?: unknown;
@@ -38,7 +41,7 @@ function saleOf(payload: unknown): { number: string; total: string } | null {
   };
   return typeof number === "string" &&
     typeof total === "string" &&
-    /^[0-9]+(\.[0-9]{1,2})?$/.test(total)
+    WHOLE_SHILLINGS.test(total)
     ? { number, total }
     : null;
 }
