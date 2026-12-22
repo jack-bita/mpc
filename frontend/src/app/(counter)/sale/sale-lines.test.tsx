@@ -50,6 +50,9 @@ const jumla = () =>
     .parentElement?.textContent?.replace("Jumla", "")
     .replace(/\s+/g, " ") ?? "";
 
+/** What a quantity must be, under its box. */
+const QUANTITY_WRONG = "Andika idadi kamili, kuanzia 1 hadi 99,999.";
+
 const BAG = "Pumba ya mahindi · Mfuko 50 kg";
 const KILO = "Pumba ya mahindi · Kilo";
 
@@ -185,18 +188,44 @@ describe("the sums", () => {
     expect(jumla()).toBe("");
   });
 
-  it("says what a quantity must be, and shows no Jumla, while it isn't one", async () => {
+  it("says what a quantity must be once the box is left, and shows no Jumla while it isn't one", async () => {
     await theScreen();
     await pick("Kilo");
     await waitFor(() => quantity(KILO));
 
     fireEvent.change(quantity(KILO), { target: { value: "0" } });
+    fireEvent.blur(quantity(KILO));
 
-    expect(
-      await screen.findByText("Andika idadi kamili, kuanzia 1 hadi 99,999."),
-    ).toBeDefined();
+    expect(await screen.findByText(QUANTITY_WRONG)).toBeDefined();
     expect(quantity(KILO).getAttribute("aria-invalid")).toBe("true");
     expect(jumla()).toBe("");
+  });
+
+  it("stays quiet while the quantity is typed: an emptied box is no mistake yet", async () => {
+    await theScreen();
+    await pick("Kilo");
+    await waitFor(() => quantity(KILO));
+
+    // Asha empties the box to write 3 over the 1.
+    fireEvent.change(quantity(KILO), { target: { value: "" } });
+
+    await act(async () => {});
+    expect(screen.queryByText(QUANTITY_WRONG)).toBeNull();
+    expect(quantity(KILO).getAttribute("aria-invalid")).toBeNull();
+    // Still no Jumla: a total that left the line out would be wrong.
+    expect(jumla()).toBe("");
+  });
+
+  it("keeps the keyboard in an empty quantity at Enter, and says what it must be", async () => {
+    await theScreen();
+    await pick("Kilo");
+    await waitFor(() => expect(document.activeElement).toBe(quantity(KILO)));
+
+    fireEvent.change(quantity(KILO), { target: { value: "" } });
+    fireEvent.keyDown(quantity(KILO), { key: "Enter" });
+
+    expect(await screen.findByText(QUANTITY_WRONG)).toBeDefined();
+    expect(document.activeElement).toBe(quantity(KILO));
   });
 
   it("keeps a line at the price it was added at when a pull brings a new one; the next takes the new", async () => {

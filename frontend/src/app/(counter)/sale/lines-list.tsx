@@ -1,8 +1,9 @@
 // lines-list.tsx — *Mauzo haya* on the Uza screen (SALE-3): each line with its quantity box, its price, its total and
 // its ✕, then *Futa mauzo yote* behind a sheet that asks first (clear-sheet.tsx); the *Jumla* is in the screen's foot
-// (sale-foot.tsx), held in view on a phone. Enter in a quantity box hands the keyboard back to the search. It only shows and
-// hands on what the seller does: the lines themselves and their sums are lines.ts's, kept by the screen. And a
-// warning under a product's last line when the sale takes more than this side's shelf holds (stock-warning.ts).
+// (sale-foot.tsx), held in view on a phone. Enter in a quantity box with a number hands the keyboard back to the
+// search; with none, it says what the quantity must be, as leaving the box does. It only shows and hands on what the
+// seller does: the lines themselves and their sums are lines.ts's, kept by the screen. And a warning under a product's
+// last line when the sale takes more than this side's shelf holds (stock-warning.ts).
 //
 // "use client": it asks use-intl for words, and keeps whether the sheet is open, in the browser.
 "use client";
@@ -47,7 +48,7 @@ export function LinesList({
   worked: Worked | undefined;
   onQuantity: (id: string, typed: string) => void;
   onRemove: (id: string) => void;
-  /** Enter in a quantity box: the line is done, the keyboard back to the search for the next product. */
+  /** Enter in a quantity box with a number: the line is done, the keyboard back to the search for the next product. */
   onDone: () => void;
   onClear: () => void;
   /** Where the keyboard goes once the sale is cleared: the search, as the button that opened the sheet goes too. */
@@ -59,6 +60,13 @@ export function LinesList({
   const stockWords = useTranslations("sale.stock");
   const words = useTranslations();
   const [asking, setAsking] = useState(false);
+  // The lines whose quantity box was left, or given an Enter: only these say what a quantity must be. Asha empties
+  // the box to write 3 over the 1, and a red line flashing up at her mid-typing would be a mistake she hasn't made.
+  // Once said, it stays live: it goes the moment the number is right. The Jumla stays blank all the same while a
+  // line has no number, as a total that left it out would be wrong.
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const check = (id: string) =>
+    setChecked((was) => (was.has(id) ? was : new Set(was).add(id)));
 
   // The products the sale takes more of than the shelf holds, each warned of once, under its last line: a bag and a
   // kilo of pumba say it once, as the two take from one shelf.
@@ -82,6 +90,7 @@ export function LinesList({
             size: line.unit.name,
           });
           const wrong = wholeQuantity(line.quantity) === undefined;
+          const sayWrong = wrong && checked.has(line.id);
           const total = worked?.lines.get(line.id)?.lineTotal;
           const errorId = `quantity-${line.id}`;
           return (
@@ -94,8 +103,8 @@ export function LinesList({
               <Input
                 ref={(box) => quantityBox(line.id, box)}
                 aria-label={t("quantity", { line: name })}
-                aria-invalid={wrong || undefined}
-                aria-describedby={wrong ? errorId : undefined}
+                aria-invalid={sayWrong || undefined}
+                aria-describedby={sayWrong ? errorId : undefined}
                 // The phone's number keys, not its letters (03 §14); whole numbers only, so no decimal key.
                 inputMode="numeric"
                 maxLength={QUANTITY_DIGITS}
@@ -103,10 +112,13 @@ export function LinesList({
                 onChange={(event) => onQuantity(line.id, event.target.value)}
                 // Its text chosen on arriving, so typing 2 replaces the 1 a pick wrote.
                 onFocus={(event) => event.target.select()}
+                onBlur={() => check(line.id)}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
-                  onDone();
+                  // A line with no number keeps the keyboard, and says why: never a line left behind half done.
+                  if (wrong) check(line.id);
+                  else onDone();
                 }}
               />
               <p className="text-muted-foreground tabular-nums">
@@ -125,7 +137,7 @@ export function LinesList({
               >
                 <X aria-hidden />
               </Button>
-              {wrong ? (
+              {sayWrong ? (
                 <p id={errorId} className="col-span-full text-destructive">
                   {t("quantityInvalid")}
                 </p>
