@@ -88,7 +88,7 @@ export const MASHUDU_ON_VYAKULA: ProductSideRow = {
   product: MASHUDU.id,
   side: VYAKULA.id,
 };
-const MASHUDU_KILO: SellingUnitRow = {
+export const MASHUDU_KILO: SellingUnitRow = {
   ...PUMBA_KILO,
   id: "019a5e00-0000-7000-8000-000000000313",
   product: MASHUDU.id,
@@ -112,7 +112,7 @@ const CHUMVI_ON_DAWA: ProductSideRow = {
   id: "019a5e00-0000-7000-8000-000000000322",
   product: CHUMVI.id,
 };
-const CHUMVI_KILO: SellingUnitRow = {
+export const CHUMVI_KILO: SellingUnitRow = {
   ...PUMBA_KILO,
   id: "019a5e00-0000-7000-8000-000000000323",
   product: CHUMVI.id,

@@ -12,11 +12,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { counterIsQuiet } from "@/offline/busy";
-import { KILO_1400 } from "@/test/shop-lists";
+import { KILO_1400, PUMBA, PUMBA_KILO } from "@/test/shop-lists";
 
 import {
+  CHUMVI_KILO,
   db,
   fillTheLaptop,
+  MASHUDU_KILO,
   product,
   roundingStep,
   theScreen,
@@ -149,6 +151,56 @@ describe("adding a line", () => {
     await type("chumvi");
     const chumvi = await product("Chumvi ya mifugo");
     expect(within(chumvi).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("a scan that adds nothing", () => {
+  /** Scans `code` into the search: its digits, then the scanner's Enter. */
+  async function scan(code: string) {
+    const box = await theScreen();
+    await type(code);
+    fireEvent.keyDown(box, { key: "Enter" });
+    return box as HTMLInputElement;
+  }
+  /** Every read after the scan settled; then no line was made, and the code stays in the box, the list under it. */
+  async function nothingAdded(box: HTMLInputElement, code: string) {
+    await act(async () => {});
+    await new Promise((done) => setTimeout(done, 100));
+    expect(screen.queryByRole("region", { name: "Mauzo haya" })).toBeNull();
+    expect(box.value).toBe(code);
+  }
+
+  it("of another side's kipimo: Mashudu's kilo at the Dawa laptop", async () => {
+    await db().selling_unit.put({ ...MASHUDU_KILO, barcode: "6205555000003" });
+    const box = await scan("6205555000003");
+
+    await product("Mashudu ya alizeti");
+    await nothingAdded(box, "6205555000003");
+  });
+
+  it("of a kipimo with no price: the salt's kilo", async () => {
+    await db().selling_unit.put({ ...CHUMVI_KILO, barcode: "6206666000004" });
+    const box = await scan("6206666000004");
+
+    await product("Chumvi ya mifugo");
+    await nothingAdded(box, "6206666000004");
+  });
+
+  it("of a product's own code, which names no size: the seller picks it", async () => {
+    await db().product.put({ ...PUMBA, barcodes: ["6207777000005"] });
+    const box = await scan("6207777000005");
+
+    await product("Pumba ya mahindi");
+    await nothingAdded(box, "6207777000005");
+  });
+
+  it("of a code two sizes share: the seller picks which", async () => {
+    // The kilo's sack printed with the bag's code.
+    await db().selling_unit.put({ ...PUMBA_KILO, barcode: "6201234500012" });
+    const box = await scan("6201234500012");
+
+    await product("Pumba ya mahindi");
+    await nothingAdded(box, "6201234500012");
   });
 });
 
