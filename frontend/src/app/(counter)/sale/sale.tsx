@@ -13,9 +13,9 @@
 // offers *Uza* to them alone; this screen asks again, as anyone at the counter may type its address.
 //
 // The lines live in this screen's memory only: leaving it, Toka, the idle lock or a reload empties the sale, as
-// nothing is saved before *Thibitisha* (SALE-3's default). So while it has lines, or the green
-// line of the sale just kept, the counter is busy, and no update
-// reloads the page under them, in any tab (useCounterBusy, SYNC-13).
+// nothing is saved before *Thibitisha* (SALE-3's default). So while it has lines, or shows the
+// green line of the sale just kept, the counter is busy, and no update reloads the page under them, in any tab
+// (useCounterBusy, SYNC-13).
 //
 // "use client": it asks use-intl for words, keeps the sale, and reads the laptop's database, in the browser only.
 "use client";

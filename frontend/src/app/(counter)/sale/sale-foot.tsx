@@ -1,7 +1,8 @@
 // sale-foot.tsx — the foot of the Uza screen (SALE-3): the sale's *Jumla*, *Pesa aliyotoa* with its *Chenji*, and
-// *Thibitisha* (SALE-4) with why it can't be pressed yet, in one panel held at the bottom of the screen. On a phone a sale of many lines runs past the screen's end, and the seller
-// must still see what the customer owes, and type the cash, without scrolling down to find them (the card's phone
-// line). On a laptop the panel sits at the page's end as before, so it costs nothing there.
+// *Thibitisha* (SALE-4) with why it can't be pressed yet, in one panel held at the bottom of the screen. On a phone a
+// sale of many lines runs past the screen's end, and the seller must still see what the customer owes, and type the
+// cash, without scrolling down to find them (the card's phone line). On a laptop the panel sits at the page's end as
+// before, so it costs nothing there.
 //
 // "use client": it asks use-intl for words, in the browser.
 "use client";

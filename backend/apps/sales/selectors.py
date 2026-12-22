@@ -25,8 +25,9 @@ def last_receipt_number(device: Device) -> int:
 
     By the laptop's code in the number, never by the laptop that sent the sale: a rescue file carries a dying laptop's
     sales to another one (SYNC-12), and their numbers are still used up. A code is never given twice in a shop (D7), so
-    the code alone says whose the number is, whatever side's letter stands before it. Sales the laptop never sent aren't
-    here, so after a wipe their numbers may come again, which SALE-2 allows.
+    the code alone says whose the number is, whatever side's letter stands before it. Sales the laptop never sent
+    aren't here, nor those the server refused, which left no sale: after a wipe their numbers may come again, which
+    SALE-2 allows.
 
     Reads the shop's sales, no index of its own: asked once for a laptop filled, not at each sync."""
     # T1: another shop's laptop 1 has the same code. The scoped manager would read the open shop's sales for it and

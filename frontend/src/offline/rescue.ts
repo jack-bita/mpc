@@ -25,9 +25,10 @@
 // clock. That is what the shop needs to see: who came in today, whichever laptop sends it.
 //
 // Only the `waiting` records go in the file. The set-aside ones reached the server already, as refused,
-// and sending them again changes nothing (Jack's plan; parking lot 23 decides what to do with them). No
-// pending effects either: a clock-in has none. The sale and payment cards, whose records change stock and
-// balances, add theirs to the file's next format.
+// and sending them again changes nothing (Jack's plan; parking lot 23 decides what to do with them). Nor do
+// the waiting sales' pending effects (SALE-4): the laptop that loads the file shows its stock without those
+// sales until the server has counted them, a number too high for a while, never a sale lost. The file's next
+// format carries them (SALE-16).
 import type { CarriedFrom, DocumentRow, ShopDatabase } from "./db";
 import {
   checkDraft,
