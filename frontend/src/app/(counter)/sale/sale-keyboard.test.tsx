@@ -80,8 +80,9 @@ describe("a whole sale by keyboard", () => {
     press("Enter");
     await waitFor(() => expect(document.activeElement).toBe(search()));
 
-    // Done: Enter on the empty search goes to the cash.
-    typeHere("");
+    // Done: Esc empties the search, still holding "pum", and Enter on the empty search goes to the cash. Pressed as
+    // Asha would, never a box emptied by hand.
+    press("Escape");
     press("Enter");
     const cash = screen.getByRole("textbox", { name: "Pesa aliyotoa" });
     await waitFor(() => expect(document.activeElement).toBe(cash));
@@ -96,7 +97,8 @@ describe("a whole sale by keyboard", () => {
             `Chenji: ${tsh("2200")}`,
       ),
     ).toBeDefined();
-  });
+    // Four searches waiting for the typing to pause: about 2 s alone, more on a busy machine, past the usual 5 s.
+  }, 10_000);
 });
 
 describe("the keys, one by one", () => {
