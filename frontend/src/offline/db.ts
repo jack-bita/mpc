@@ -383,6 +383,7 @@ export type ProductRow = Schemas["ProductRecord"];
 export type ProductSideRow = Schemas["ProductSideRecord"];
 export type SellingUnitRow = Schemas["SellingUnitRecord"];
 export type PriceRow = Schemas["PriceRecord"];
+export type PaymentAccountRow = Schemas["PaymentAccountRecord"];
 
 /** The database's name in the browser: one per shop, by the shop's id, which never changes. */
 export function databaseName(shopId: string): string {
