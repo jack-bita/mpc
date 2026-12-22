@@ -1672,6 +1672,20 @@
       "short": "Still owed: {amount}",
       "invalid": "Type a whole number of shillings, with no cents."
     },
+    "confirm": {
+      "action": "Confirm",
+      "kept": "Sale saved · Receipt {number}",
+      "total": "Total: {total}",
+      "totalAndChange": "Total: {total} · Change: {change}",
+      "held": {
+        "noTotal": "The total isn't ready: check each quantity.",
+        "lots": "{product} has a batch number, and can't be sold here yet. Remove it to go on.",
+        "overStock": "{product}: this is more than there is in stock, and the shop blocks selling more.",
+        "noDrawer": "This side has no cash drawer on this laptop. Tell the manager."
+      },
+      "firstSync": "Wait a moment: this laptop is still getting the shop's data for the first time. Try again shortly.",
+      "failed": "The sale was not saved. Try again; if it fails again, tell the manager."
+    },
     "stock": {
       "over": "This laptop shows only {stock} in stock.",
       "overBlocked": "This laptop shows only {stock} in stock, and the shop blocks selling more than there is."

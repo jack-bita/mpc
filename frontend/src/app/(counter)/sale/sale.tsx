@@ -1,18 +1,19 @@
 // sale.tsx — the Uza screen (SALE-3, 04's card): a sale at the shop's laptop, from the search to the cash, read
 // from the laptop alone, so it works the same with no internet (rule 5, ADR-0019). It owns who may use it, and the
 // sale's lines while it is open: the search (find.tsx) adds to them, *Mauzo haya* (lines-list.tsx) shows them with
-// their sums (lines.ts), and the foot (sale-foot.tsx) the *Jumla* and the cash given its change. Nothing is saved
-// yet: SALE-4 brings *Thibitisha*.
+// their sums (lines.ts), and the foot (sale-foot.tsx) the *Jumla*, the cash with its change, and *Thibitisha*, which
+// keeps the sale on the laptop (use-confirm.ts, SALE-4) and leaves the screen empty for the next customer, under a green
+// line with the receipt's number (saved-line.tsx).
 //
 // Keyboard first (the card, Jack's choice: the laptop is the seller's): the whole sale with no mouse. Type, ↓ or
 // Enter to a kipimo, Enter adds it and lands in its quantity, a number and Enter back to the search, its word chosen
-// so the next replaces it; Enter in the empty search to the cash.
+// so the next replaces it; Enter in the empty search to the cash, and Enter there is *Thibitisha*.
 //
 // Only for someone holding both selling keys on this laptop's side (maySell, SALE-15's two keys). The welcome
 // offers *Uza* to them alone; this screen asks again, as anyone at the counter may type its address.
 //
 // The lines live in this screen's memory only: leaving it, Toka, the idle lock or a reload empties the sale, as
-// nothing is saved before SALE-4 (the card's default). So while it has lines, the counter is busy, and no update
+// nothing is saved before *Thibitisha* (SALE-3's default). So while it has lines, the counter is busy, and no update
 // reloads the page under them, in any tab (useCounterBusy, SYNC-13).
 //
 // "use client": it asks use-intl for words, keeps the sale, and reads the laptop's database, in the browser only.
@@ -34,7 +35,9 @@ import type { FoundProduct, FoundSize } from "./found";
 import { addOne, type SaleLine, stepOf, workOut } from "./lines";
 import { LinesList } from "./lines-list";
 import { SaleFoot } from "./sale-foot";
+import { SavedLine } from "./saved-line";
 import { useLineStocks } from "./stock-warning";
+import { type KeptSale, useConfirm } from "./use-confirm";
 
 /** The shop's rounding step, for the whole shop: prices are shared by the sides, so their rounding is too (CORE-4). */
 const ROUNDING_STEP = "money.rounding_step";
@@ -67,20 +70,33 @@ function TheSale() {
   const [lines, setLines] = useState<SaleLine[]>([]);
   // The cash the customer handed over, as typed: the screen's alone, gone with the sale.
   const [given, setGiven] = useState("");
+  // What is typed in the search, and the sale just kept, until the next one starts.
+  const [typed, setTyped] = useState("");
+  const [kept, setKept] = useState<KeptSale | null>(null);
   useCounterBusy(lines.length > 0);
 
   // The step as the laptop holds it today; never a number of the screen's own (SALE-1's note). Undefined while it is
   // read, and for a damaged one (stepOf): the lines show, their totals blank until a good step is read.
   const stepText = useRule(ROUNDING_STEP, null);
-  const worked = useMemo(() => {
-    const step = stepOf(stepText);
-    return step === undefined ? undefined : workOut(lines, step);
-  }, [lines, stepText]);
+  const step = useMemo(() => stepOf(stepText), [stepText]);
+  const worked = useMemo(
+    () => (step === undefined ? undefined : workOut(lines, step)),
+    [lines, step],
+  );
 
   // This side's stock of each product on the sale, and whether the side blocks selling past it (ADR-0010).
   const stocks = useLineStocks(lines);
   const side = useThisDevice()?.homeSide.id ?? null;
   const blocked = useRule(BLOCK_NEGATIVE, side) === "true";
+  const { held, saving, problem, confirm, isSaving, forgetProblem } =
+    useConfirm({
+      lines,
+      step,
+      total: worked?.total,
+      given,
+      stocks,
+      blocked,
+    });
 
   // Where the keyboard goes: the search box, the screen's, the cash box, and each line's quantity box, by line.
   const box = useRef<HTMLInputElement>(null);
@@ -102,12 +118,19 @@ function TheSale() {
   // The lines as they are now, for a pick: two scans quicker than a draw must both count. Kept beside the state, and
   // the line's id made here, never inside React's state function, which React may run twice while it checks.
   const latest = useRef<SaleLine[]>([]);
-  const change = useCallback((next: SaleLine[]) => {
-    latest.current = next;
-    setLines(next);
-    // An empty sale has no cash: the next customer's starts blank.
-    if (next.length === 0) setGiven("");
-  }, []);
+  const change = useCallback(
+    (next: SaleLine[]) => {
+      // Not while *Thibitisha* saves, a few milliseconds: the lines being saved are the sale, and the screen empties
+      // once they are kept, so a line changed now would vanish unsold.
+      if (isSaving()) return;
+      latest.current = next;
+      setLines(next);
+      forgetProblem();
+      // An empty sale has no cash: the next customer's starts blank.
+      if (next.length === 0) setGiven("");
+    },
+    [isSaving, forgetProblem],
+  );
   const pick = useCallback(
     (item: FoundProduct, size: FoundSize, by: PickedBy) => {
       // Only a kipimo that can be added reaches here (canAdd), so its price is there; checked again, never assumed.
@@ -121,6 +144,8 @@ function TheSale() {
       );
       moveTo.current = by === "hand" ? changed : null;
       change(next);
+      // The next customer's sale has begun: the last one's receipt and change are done with.
+      setKept(null);
     },
     [change],
   );
@@ -130,10 +155,23 @@ function TheSale() {
     moveTo.current = null;
   }, [lines]);
 
+  // A tap on *Thibitisha*, or Enter in the cash box: the sale kept, and the screen ready for the next customer.
+  async function finish() {
+    const sale = await confirm();
+    if (sale === undefined) return;
+    setKept(sale);
+    change([]);
+    setTyped("");
+    box.current?.focus();
+  }
+
   return (
     <div className="grid gap-8">
+      <SavedLine sale={kept} />
       <FindProducts
         box={box}
+        typed={typed}
+        onTyped={setTyped}
         onPick={pick}
         // Enter in the empty search: the products are in, on to the cash. Only with lines, as an empty sale has no
         // cash box; with none it does nothing.
@@ -171,6 +209,10 @@ function TheSale() {
           given={given}
           onGiven={setGiven}
           cashBox={cashBox}
+          held={held}
+          saving={saving}
+          problem={problem}
+          onConfirm={() => void finish()}
         />
       ) : null}
     </div>

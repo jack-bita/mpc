@@ -20,7 +20,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 
@@ -68,11 +67,16 @@ const PICK = "[data-pick]";
 
 export function FindProducts({
   box,
+  typed,
+  onTyped,
   onPick,
   onEnterEmpty,
 }: {
   /** The search box, the screen's, so the keyboard can come back to it from a line (`/`, Enter, a cleared sale). */
   box: RefObject<HTMLInputElement | null>;
+  /** What is typed in it, the screen's too: a sale kept empties it for the next customer (SALE-4). */
+  typed: string;
+  onTyped: (text: string) => void;
   /** A kipimo picked: by hand, a tap or Enter on its row, or by a scan of its code. Only one that `canAdd`. The screen
    * needs to know which: after a pick by hand the keyboard goes to the line's quantity, after a scan it stays here. */
   onPick: (item: FoundProduct, size: FoundSize, by: PickedBy) => void;
@@ -82,7 +86,6 @@ export function FindProducts({
   const t = useTranslations("sale.find");
   const db = useShopDatabase();
   const search = useProductSearch();
-  const [typed, setTyped] = useState("");
   const asked = useSettled(typed.trim());
 
   // Ready to type as the screen opens, and `/` brings the keyboard back from anywhere on it (keyboard first, 03 §14).
@@ -110,7 +113,7 @@ export function FindProducts({
         .filter((item) => !seen.has(item.id) && seen.add(item.id));
       return { asked, products, close: false };
     }
-    // `often` is left empty: no sale is kept on the laptop before SALE-4, which fills it.
+    // `often` is left empty: SALE-16 fills it, from the sales kept on this laptop.
     return { asked, ...findProducts(search, asked) };
   }, [asked, scanned, search]);
 
@@ -160,7 +163,7 @@ export function FindProducts({
     if (item === undefined || size === undefined || !canAdd(item, size))
       return false;
     onPick(item, size, "scan");
-    setTyped("");
+    onTyped("");
     return true;
   }
 
@@ -193,7 +196,7 @@ export function FindProducts({
   }, [shown, toList]);
   const retype = (text: string) => {
     wantsList.current = false;
-    setTyped(text);
+    onTyped(text);
   };
 
   function onBoxKey(event: KeyboardEvent<HTMLInputElement>) {

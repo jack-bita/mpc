@@ -6,7 +6,7 @@
 //
 // A warning, never a stop: the stock number never blocks a real sale (ADR-0010, D10), as counts start imperfect and
 // a shop that can't ring up the bag in the customer's hands stops using the system. Where the side's
-// `stock.block_negative` is on, the warning says so, and SALE-4's *Thibitisha* won't save it.
+// `stock.block_negative` is on, the warning says so, and *Thibitisha* won't save it (whyHeld).
 import type { Big } from "big.js";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo } from "react";

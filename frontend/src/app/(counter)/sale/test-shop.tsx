@@ -16,11 +16,13 @@ import type {
   SellingUnitRow,
   SideRow,
 } from "@/offline/db";
+import { LAST_DEVICE_SEQ, LAST_RECEIPT_NUMBER } from "@/offline/sync/meta";
 import { shopDatabase } from "@/offline/this-shop";
 import { DAWA, DAWA_LAPTOP, VYAKULA } from "@/test/devices";
 import { staffRow, theLaptopKnows } from "@/test/laptop";
 import { render } from "@/test/render";
 import {
+  DAWA_DRAWER,
   DAWA_SIDE,
   KILO_1400,
   PUMBA,
@@ -173,6 +175,12 @@ export async function fillTheLaptop(): Promise<void> {
   // 1,335.5 kg of pumba on Dawa's shelf (E1's end).
   await db().stock_balance.put(PUMBA_STOCK);
   await roundingStep("1.00");
+  // What a sale is saved with (SALE-4): Dawa's drawer, and where the laptop's two counts stand, as a bootstrap says.
+  await db().payment_account.put(DAWA_DRAWER);
+  await db().meta.bulkPut([
+    { key: LAST_DEVICE_SEQ, value: 57 },
+    { key: LAST_RECEIPT_NUMBER, value: 11 },
+  ]);
 }
 
 /** The screen, inside the counter's frame, with Asha logged in at the home page; its search box. */

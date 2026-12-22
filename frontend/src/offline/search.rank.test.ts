@@ -92,7 +92,7 @@ describe("the counter's search order", () => {
 
   it("puts what this laptop sells often first, for the same words", () => {
     const dawa = searchIndex(catalog(), DAWA.id);
-    // No counts yet (no sale is kept on the laptops before SALE-4): the two keep their order.
+    // No counts yet (SALE-16 brings them to the screen): the two keep their order.
     const before = ids(findProducts(dawa, "sabuni"));
     expect(before).toEqual([RARELY.id, OFTEN.id]);
     // Twelve sales of one, none of the other: it comes first.

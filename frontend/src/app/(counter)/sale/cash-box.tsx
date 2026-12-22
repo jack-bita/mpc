@@ -20,12 +20,15 @@ export function CashBox({
   typed,
   total,
   onType,
+  onEnter,
   box,
 }: {
   typed: string;
   /** The sale's *Jumla*; undefined while a line has no quantity, when no change can be worked out. */
   total: Big | undefined;
   onType: (typed: string) => void;
+  /** Enter in the box: the last step of a sale by keyboard, the same as a tap on *Thibitisha* (SALE-4). */
+  onEnter: () => void;
   /** The box itself, for the screen to move the keyboard to. */
   box?: Ref<HTMLInputElement>;
 }) {
@@ -42,6 +45,13 @@ export function CashBox({
         maxLength={CASH_LETTERS}
         value={typed}
         onChange={(event) => onType(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          // Never a key held down: Enter in the empty search brings the keyboard here, and the same press, still down,
+          // repeats in this box; it would sell before the seller typed the cash.
+          if (!event.repeat) onEnter();
+        }}
         error={back?.kind === "invalid" ? t("invalid") : undefined}
       />
       {/* On the page from the start, only its words change, so a screen reader says the change as it is worked out. */}

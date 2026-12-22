@@ -1672,6 +1672,20 @@
       "short": "Bado: {amount}",
       "invalid": "Andika kiasi kwa shilingi nzima, bila senti."
     },
+    "confirm": {
+      "action": "Thibitisha",
+      "kept": "Mauzo yamehifadhiwa · Risiti {number}",
+      "total": "Jumla: {total}",
+      "totalAndChange": "Jumla: {total} · Chenji: {change}",
+      "held": {
+        "noTotal": "Jumla haijakamilika: angalia idadi ya kila bidhaa.",
+        "lots": "{product} ina namba ya batch, na bado haiwezi kuuzwa hapa. Iondoe ili uendelee.",
+        "overStock": "{product}: idadi imezidi mzigo uliopo, na duka limezuia kuuza zaidi.",
+        "noDrawer": "Upande huu hauna droo ya pesa kwenye kompyuta hii. Mwambie meneja."
+      },
+      "firstSync": "Subiri kidogo: kompyuta hii bado inaleta data za duka kwa mara ya kwanza. Jaribu tena baada ya muda mfupi.",
+      "failed": "Mauzo hayakuhifadhiwa. Jaribu tena; ikishindikana tena, mwambie meneja."
+    },
     "stock": {
       "over": "Kompyuta hii inaonyesha mzigo wa {stock} tu.",
       "overBlocked": "Kompyuta hii inaonyesha mzigo wa {stock} tu, na duka limezuia kuuza zaidi ya mzigo uliopo."
