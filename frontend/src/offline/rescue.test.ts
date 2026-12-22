@@ -14,6 +14,7 @@ import {
   NeverFilled,
   type SavedDocument,
   saveDocument,
+  saveWithReceipt,
 } from "./outbox";
 import {
   exportWaiting,
@@ -25,7 +26,12 @@ import {
 import { SALE } from "./receipts";
 import { stockOf } from "./stock";
 import { listenForAsks } from "./sync/asks";
-import { LAST_DEVICE_SEQ, readLastDeviceSeq } from "./sync/meta";
+import {
+  LAST_DEVICE_SEQ,
+  LAST_RECEIPT_NUMBER,
+  readLastDeviceSeq,
+  readLastReceiptNumber,
+} from "./sync/meta";
 import { waitingInOrder } from "./waiting";
 
 const SHOP = DAWA_LAPTOP.shop.id;
@@ -272,6 +278,69 @@ describe("the stock its sales took (SALE-16)", () => {
     ).rejects.toEqual(new RescueRefused("broken_record"));
     expect(await second.outbox.count()).toBe(0);
     expect(await second.pending_effects.count()).toBe(0);
+  });
+});
+
+describe("a wiped laptop's receipts (SALE-16)", () => {
+  const D1 = { side: "D", laptop: 1 };
+  const BAG: Draft = {
+    type: SALE,
+    schema_version: 1,
+    created_by: ASHA.id,
+    payload: { lines: [{ product: PUMBA.id }] },
+  };
+
+  /** The Dawa laptop's file, with its sales D1-0013 and D1-0014 unsent: the server knows its receipts up to 0012. */
+  async function twoSalesUnsent(): Promise<string> {
+    const dawa = await laptop("dawa-test", 57);
+    await dawa.meta.put({ key: LAST_RECEIPT_NUMBER, value: 12 });
+    await saveWithReceipt(dawa, BAG, D1);
+    await saveWithReceipt(dawa, BAG, D1);
+    return JSON.stringify(await exportWaiting(dawa, SHOP, DAWA_LAPTOP.id));
+  }
+
+  /** A laptop filled again by a bootstrap, its last receipt `last` by the server's word. */
+  async function filledAgain(name: string, last: number) {
+    const db = await laptop(name, 60);
+    await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: last });
+    return db;
+  }
+
+  it("go on from its own file, so no customer holds the same number", async () => {
+    const text = await twoSalesUnsent();
+    const wiped = await filledAgain("dawa-wiped-test", 12);
+
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA);
+
+    const next = await saveWithReceipt(wiped, BAG, D1);
+    expect(next.number).toBe("D1-0015");
+  });
+
+  it("never go back, when the laptop has sold more since", async () => {
+    const text = await twoSalesUnsent();
+    const wiped = await filledAgain("dawa-wiped-test", 20);
+
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA);
+
+    expect(await readLastReceiptNumber(wiped)).toBe(20);
+  });
+
+  it("take nothing from another laptop's file, whose receipts carry its own code", async () => {
+    const text = await twoSalesUnsent();
+    const second = await filledAgain("dawa-two-test", 3);
+
+    await importWaiting(second, SHOP, VYAKULA_LAPTOP, text, NEEMA);
+
+    expect(await readLastReceiptNumber(second)).toBe(3);
+  });
+
+  it("pass over a sale whose number can't be read", async () => {
+    const text = (await twoSalesUnsent()).replace("D1-0014", "D1-14b");
+    const wiped = await filledAgain("dawa-wiped-test", 12);
+
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA);
+
+    expect(await readLastReceiptNumber(wiped)).toBe(13);
   });
 });
 

@@ -33,6 +33,10 @@
 // stamps them, and the pull drops them once the server has counted the sale (SALE-4). Should the dying laptop come
 // back and send the sale first, it is counted twice here until this laptop's own next push hears `duplicate`: too low
 // for some minutes, as after any lost answer (stock.ts).
+//
+// A laptop whose browser data was wiped may load the file it saved itself. Its sales in there gave out receipt numbers the
+// server never heard of, so the bootstrap couldn't bring them back: the import does (SALE-16), or the next customer would
+// get a number another one holds.
 import { newId } from "@/lib/ids";
 
 import type { CarriedFrom, DocumentRow, ShopDatabase } from "./db";
@@ -43,8 +47,14 @@ import {
   NeverFilled,
   BrokenDraft,
 } from "./outbox";
+import { receiptCount, SALE } from "./receipts";
 import { tellRecordSaved } from "./sync/asks";
-import { LAST_DEVICE_SEQ, readLastDeviceSeq } from "./sync/meta";
+import {
+  LAST_DEVICE_SEQ,
+  LAST_RECEIPT_NUMBER,
+  readLastDeviceSeq,
+  readLastReceiptNumber,
+} from "./sync/meta";
 import { waitingInOrder } from "./waiting";
 
 /** The file's own name for itself, so a file of something else is refused at once. */
@@ -317,6 +327,8 @@ export async function importWaiting(
       // never the same number.
       const before = await readLastDeviceSeq(db);
       if (before === null) throw new NeverFilled();
+      const receiptBefore = await readLastReceiptNumber(db);
+      let lastReceipt = receiptBefore;
       let last = before;
       let added = 0;
       let alreadyHere = 0;
@@ -341,6 +353,11 @@ export async function importWaiting(
             loaded_by: loadedBy,
           };
           document.carried_from = carried_from;
+        } else if (rescued.type === SALE) {
+          // Its receipt is this laptop's own, and a customer has it: the next sale takes a higher one. Another laptop's
+          // numbers carry that laptop's code, so they never meet this one's (D7).
+          const { number } = rescued.payload as { number?: unknown };
+          lastReceipt = Math.max(lastReceipt, receiptCount(number) ?? 0);
         }
         // Here already: in documents (made here, or loaded before), or sent from here and archived. Added
         // again it would break the outbox's one row per id, and a second number would be a gap the
@@ -380,6 +397,9 @@ export async function importWaiting(
         added += 1;
       }
       if (added > 0) await db.meta.put({ key: LAST_DEVICE_SEQ, value: last });
+      // Only ever up, as at a bootstrap: the laptop may have sold more since the file was saved.
+      if (lastReceipt > receiptBefore)
+        await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: lastReceipt });
       return { added, alreadyHere };
     },
   );
