@@ -1,7 +1,7 @@
 // sale-keyboard.test.tsx — a whole sale on the Uza screen with the keyboard alone (SALE-3, keyboard first, 03 §14):
 // type, ↓ to a size, Enter to add, the quantity, Enter back to the search, the next item, Enter on the empty search
 // to the cash. No click anywhere. Fake data: every product, price and amount is made up.
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fillTheLaptop, product, theScreen, tsh, type } from "./test-shop";
@@ -39,6 +39,13 @@ const quantity = (name: string) =>
 const search = () =>
   screen.getByRole("searchbox", { name: "Tafuta bidhaa" }) as HTMLInputElement;
 
+/** The screen open, the keyboard in its search: the screen moves it there a moment after it shows, and every key
+ * here is pressed wherever the keyboard is. */
+async function ready() {
+  await theScreen();
+  await waitFor(() => expect(document.activeElement).toBe(search()));
+}
+
 /** Types `text` and waits for Pumba to show under it. */
 async function find(text: string) {
   await type(text);
@@ -47,7 +54,7 @@ async function find(text: string) {
 
 describe("a whole sale by keyboard", () => {
   it("rings up a bag and two kilos, then the cash, with no click", async () => {
-    await theScreen();
+    await ready();
 
     // pum ↓ Enter: the bag, the first size that can be sold.
     await find("pum");
@@ -94,7 +101,7 @@ describe("a whole sale by keyboard", () => {
 
 describe("the keys, one by one", () => {
   it("moves to the first size on Enter too, and adds nothing until a second Enter", async () => {
-    await theScreen();
+    await ready();
     await find("pum");
 
     press("Enter");
@@ -106,7 +113,7 @@ describe("the keys, one by one", () => {
   });
 
   it("goes back to the search with ↑ from the first size", async () => {
-    await theScreen();
+    await ready();
     await find("pum");
     press("ArrowDown");
 
@@ -116,7 +123,7 @@ describe("the keys, one by one", () => {
   });
 
   it("stays on the last size with ↓, never leaving the list", async () => {
-    await theScreen();
+    await ready();
     await find("pum");
     press("ArrowDown");
     press("ArrowDown");
@@ -127,7 +134,7 @@ describe("the keys, one by one", () => {
   });
 
   it("passes over what can't be sold: ↓ from the search skips a size with no price", async () => {
-    await theScreen();
+    await ready();
     await type("chumvi");
     await product("Chumvi ya mifugo");
 
@@ -137,8 +144,45 @@ describe("the keys, one by one", () => {
     expect(document.activeElement).toBe(search());
   });
 
+  it("never lands on the last word's list: ↓ typed quicker than the search waits for the new one", async () => {
+    await ready();
+    await find("pum");
+
+    // "chumvi" typed and ↓ at once, before the search has settled on it: Pumba's sizes are still on show.
+    typeHere("chumvi");
+    press("ArrowDown");
+
+    // Never Pumba's bag, which a second Enter would add in place of the salt.
+    expect(document.activeElement).toBe(search());
+    await product("Chumvi ya mifugo");
+    // The salt has no size to sell (no price): the keyboard stays where it was.
+    expect(document.activeElement).toBe(search());
+  });
+
+  it("goes to the first size once the list answers, for a ↓ pressed before it showed", async () => {
+    await ready();
+
+    typeHere("pum");
+    press("ArrowDown");
+
+    await waitFor(() => expect(focusedName()).toMatch(/^Mfuko 50 kg/));
+  });
+
+  it("forgets a ↓ pressed before the list showed, once more is typed", async () => {
+    await ready();
+
+    typeHere("pu");
+    press("ArrowDown");
+    typeHere("pum");
+    await product("Pumba ya mahindi");
+
+    // The typing went on, so the ↓ was for a word left behind: the keyboard stays in the search, for the next letter.
+    await act(async () => {});
+    expect(document.activeElement).toBe(search());
+  });
+
   it("empties the search with Esc", async () => {
-    await theScreen();
+    await ready();
     await find("pum");
 
     press("Escape");
@@ -147,7 +191,7 @@ describe("the keys, one by one", () => {
   });
 
   it("leaves Enter on an empty search alone while the sale has no line", async () => {
-    await theScreen();
+    await ready();
 
     press("Enter");
 

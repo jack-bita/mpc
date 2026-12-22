@@ -87,11 +87,12 @@ export async function readFound(
   return found;
 }
 
-/** What the screen shows of `products`: undefined while it is read, or while the laptop, its side or the shop's day
- * isn't known yet. */
+/** What the screen shows of `products`, with the very list it answers (`of`), as a read keeps its last answer while the
+ * next is read: the screen tells which text the list on show belongs to by it. Undefined while it is read, or while
+ * the laptop, its side or the shop's day isn't known yet. */
 export function useFound(
   products: readonly ProductRow[] | undefined,
-): FoundProduct[] | undefined {
+): { of: readonly ProductRow[]; found: FoundProduct[] } | undefined {
   const db = useShopDatabase();
   const side = useThisDevice()?.homeSide.id;
   const day = useShopDay();
@@ -111,7 +112,10 @@ export function useFound(
               db.product_side,
               db.price,
             ],
-            () => readFound(db, products, side, day),
+            async () => ({
+              of: products,
+              found: await readFound(db, products, side, day),
+            }),
           ),
     [db, products, side, day],
   );

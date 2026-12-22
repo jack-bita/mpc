@@ -16,6 +16,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import {
   type KeyboardEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -113,7 +114,16 @@ export function FindProducts({
     return { asked, ...findProducts(search, asked) };
   }, [asked, scanned, search]);
 
-  const found = useFound(answer?.products);
+  // The list on show, only while it answers the text the search settled on: never a draw of the last text's under
+  // the new one's words.
+  const read = useFound(answer?.products);
+  const found =
+    read !== undefined && read.of === answer?.products ? read.found : undefined;
+  // The text the list on show answers, written on it (below) for the keys to read.
+  const shown =
+    answer !== undefined && answer.asked !== "" && found !== undefined
+      ? answer.asked
+      : undefined;
 
   // A scan of a kipimo's code adds it at once, and empties the box for the next scan, the keyboard kept in it, as a
   // supermarket's till does (CAT-7's note). A scanner types the code and an Enter, so the Enter asks: the code read afresh, never the list on
@@ -148,23 +158,46 @@ export function FindProducts({
   const picks = () => [
     ...(list.current?.querySelectorAll<HTMLButtonElement>(PICK) ?? []),
   ];
-  const toFirstPick = () => picks()[0]?.focus();
+
+  // ↓, or Enter with no scan, asks for the list of what is typed now. The list on show answers the text the search
+  // settled on, a moment behind the typing (useSettled): Asha types "chumvi" over "pum" and presses ↓ at once, while
+  // Pumba's sizes still show, and a second Enter would add pumba for salt (the review's find). So the keyboard goes
+  // only to a list that answers the box as it is now, read from the page, never a draw's copy; before it shows, the
+  // wish is kept, and the list takes the keyboard the moment it comes. More typing forgets it: that ↓ was for a word
+  // left behind.
+  const wantsList = useRef(false);
+  const toList = useCallback(() => {
+    const now = box.current?.value.trim();
+    if (now === undefined || list.current?.dataset.answers !== now) {
+      wantsList.current = true;
+      return;
+    }
+    wantsList.current = false;
+    list.current?.querySelector<HTMLButtonElement>(PICK)?.focus();
+  }, [box]);
+  useEffect(() => {
+    if (wantsList.current) toList();
+  }, [shown, toList]);
+  const retype = (text: string) => {
+    wantsList.current = false;
+    setTyped(text);
+  };
 
   function onBoxKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       // The browser's own Esc in a search box does the same, but not every browser: done here for all.
       event.preventDefault();
-      setTyped("");
+      retype("");
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      toFirstPick();
+      toList();
     } else if (event.key === "Enter") {
       // Enter in a search box sends no form here: the screen's own. Empty, the sale is rung up: to the cash. Else a
       // scan first, as a scanner ends a code with Enter; and when it was no scan, the keyboard to the first size, never
       // adding it: one stray Enter must not ring up the wrong size, a second does it.
       event.preventDefault();
       if (typed.trim() === "") onEnterEmpty();
-      else void scan().then((added) => (added ? undefined : toFirstPick()));
+      else void scan().then((added) => (added ? undefined : toList()));
     }
   }
 
@@ -198,7 +231,7 @@ export function FindProducts({
           placeholder={t("search")}
           maxLength={TYPED_MOST}
           value={typed}
-          onChange={(event) => setTyped(event.target.value)}
+          onChange={(event) => retype(event.target.value)}
           onKeyDown={onBoxKey}
         />
         {/* On the page from the start, only its words change, so a screen reader says them (alert.tsx). The index is
@@ -211,7 +244,7 @@ export function FindProducts({
         </p>
       </div>
       {/* A key pressed on a size bubbles up to here, so one listener serves them all. */}
-      <div ref={list} onKeyDown={onListKey}>
+      <div ref={list} data-answers={shown} onKeyDown={onListKey}>
         {answer && answer.asked !== "" && found ? (
           <FoundList
             answer={answer}
