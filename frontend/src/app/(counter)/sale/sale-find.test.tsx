@@ -4,6 +4,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PUMBA_STOCK } from "@/test/shop-lists";
+
 import {
   db,
   fillTheLaptop,
@@ -14,7 +16,6 @@ import {
   type,
   VYAKULA_SIDE,
 } from "./test-shop";
-import { PUMBA_STOCK } from "@/test/shop-lists";
 
 beforeEach(fillTheLaptop);
 afterEach(() => {
