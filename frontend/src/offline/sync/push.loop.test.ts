@@ -14,6 +14,7 @@ import { ASHA, BAG_SOLD } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { saveDocument, type Draft, type SavedDocument } from "../outbox";
+import { importWaiting, RESCUE_FORMAT, RESCUE_KIND } from "../rescue";
 import { CURSOR, LAST_DEVICE_SEQ } from "./meta";
 import { pagePlace } from "./page-place";
 import { BrokenPush, push } from "./push";
@@ -242,6 +243,48 @@ describe("the push", () => {
       .toArray();
     // Once the pull's cursor reaches 201, the server's own numbers include it, and it goes (SYNC-7).
     expect(effect?.posted_seq).toBe(201);
+  });
+
+  it("stamps the stock a rescued sale took too, so a pull drops it once counted", async () => {
+    // Dawa's other laptop died with a bag's sale unsent, and this one loaded its file (SALE-16).
+    await filledLaptop();
+    const id = "019a5e00-0000-7000-8000-00000000a001";
+    const file = {
+      kind: RESCUE_KIND,
+      format: RESCUE_FORMAT,
+      shop_id: DAWA_LAPTOP.shop.id,
+      made_at: "2026-12-21T07:00:00Z",
+      documents: [
+        {
+          id,
+          type: "sale",
+          schema_version: 1,
+          client_time: "2026-12-21T06:55:00Z",
+          created_by: ASHA.id,
+          payload: { number: "D4-0012" },
+          device_seq: 9,
+          made_on: {
+            device: "019a5e00-0000-7000-8000-0000000000e3",
+            device_seq: 9,
+          },
+          effects: [BAG_SOLD],
+        },
+      ],
+    };
+    await importWaiting(
+      db,
+      DAWA_LAPTOP.shop.id,
+      DAWA_LAPTOP.id,
+      JSON.stringify(file),
+      ASHA.id,
+    );
+    acceptsAll(201);
+
+    await push(db, pagePlace);
+
+    expect(await db.pending_effects.toArray()).toEqual([
+      expect.objectContaining({ document_id: id, posted_seq: 201 }),
+    ]);
   });
 
   it("archives an accepted one that changed nothing a laptop keeps, and the rest go on", async () => {

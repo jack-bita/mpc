@@ -25,13 +25,20 @@
 // clock. That is what the shop needs to see: who came in today, whichever laptop sends it.
 //
 // Only the `waiting` records go in the file. The set-aside ones reached the server already, as refused,
-// and sending them again changes nothing (Jack's plan; parking lot 23 decides what to do with them). Nor do
-// the waiting sales' pending effects (SALE-4): the laptop that loads the file shows its stock without those
-// sales until the server has counted them, a number too high for a while, never a sale lost. The file's next
-// format carries them (SALE-16).
+// and sending them again changes nothing (Jack's plan; parking lot 23 decides what to do with them).
+//
+// A waiting sale goes with the stock it took, its pending effects (SALE-16): a bag sold on the dying laptop is off
+// the shelf on the loading one's screen at once, before the server hears of it. Only a laptop of the same side shows
+// the difference, as each side has a stock of its own (ADR-0003). From there they are as the laptop's own: the push
+// stamps them, and the pull drops them once the server has counted the sale (SALE-4). Should the dying laptop come
+// back and send the sale first, it is counted twice here until this laptop's own next push hears `duplicate`: too low
+// for some minutes, as after any lost answer (stock.ts).
+import { newId } from "@/lib/ids";
+
 import type { CarriedFrom, DocumentRow, ShopDatabase } from "./db";
 import {
   checkDraft,
+  type EffectDraft,
   HIGHEST_DEVICE_SEQ,
   NeverFilled,
   BrokenDraft,
@@ -42,7 +49,9 @@ import { waitingInOrder } from "./waiting";
 
 /** The file's own name for itself, so a file of something else is refused at once. */
 export const RESCUE_KIND = "mpc.unsent";
-/** The file's format. A later format, which this app can't read, is refused, not half read. */
+/** The file's format. A later format, which this app can't read, is refused, not half read. So a part an older app may
+ * pass over, as the stock changes, is added to this format, never made a new one (SALE-16): a laptop not updated yet
+ * would refuse the whole file, and with it the dying laptop's sales. */
 export const RESCUE_FORMAT = 1;
 
 /** Where a record was first made: the laptop and its number there. */
@@ -56,6 +65,9 @@ export interface MadeOn {
 export type RescuedDocument = Omit<DocumentRow, "carried_from"> & {
   device_seq: number;
   made_on: MadeOn;
+  /** The stock it took, for a sale; left out where it took none, as a clock-in, and missing from a file an app saved
+   * before SALE-16. */
+  effects?: EffectDraft[];
 };
 
 /** What the file holds. */
@@ -91,10 +103,22 @@ export async function exportWaiting(
 ): Promise<RescueFile> {
   const documents = await db.transaction(
     "r",
-    [db.outbox, db.documents],
+    [db.outbox, db.documents, db.pending_effects],
     async () => {
       const rows = await waitingInOrder(db).toArray();
-      const found = await db.documents.bulkGet(rows.map((row) => row.id));
+      const ids = rows.map((row) => row.id);
+      const found = await db.documents.bulkGet(ids);
+      const effects = new Map<string, EffectDraft[]>();
+      await db.pending_effects
+        .where("document_id")
+        .anyOf(ids)
+        .each(({ document_id, product, side, quantity }) => {
+          // Its three parts alone: its id and its place with the server are the loading laptop's to give.
+          const effect = { product, side, quantity };
+          const gathered = effects.get(document_id);
+          if (gathered === undefined) effects.set(document_id, [effect]);
+          else gathered.push(effect);
+        });
       return rows.map((row, i) => {
         const document = found[i];
         // Written in one transaction with its row (saveDocument), so never missing.
@@ -105,7 +129,13 @@ export async function exportWaiting(
         const made_on: MadeOn = carried_from
           ? { device: carried_from.device, device_seq: carried_from.device_seq }
           : { device: deviceId, device_seq: row.device_seq };
-        return { ...rest, device_seq: row.device_seq, made_on };
+        const took = effects.get(row.id);
+        return {
+          ...rest,
+          device_seq: row.device_seq,
+          made_on,
+          ...(took && { effects: took }),
+        };
       });
     },
   );
@@ -206,7 +236,8 @@ function checkRecord(document: RescuedDocument): void {
     !Number.isInteger(document.device_seq) ||
     document.device_seq < 1 ||
     document.device_seq > HIGHEST_DEVICE_SEQ ||
-    !madeOnIsWhole(document.made_on)
+    !madeOnIsWhole(document.made_on) ||
+    !effectsAreWhole(document.effects)
   )
     throw new RescueRefused("broken_record");
   // The rest as a save checks a screen's draft: the type's length, the shape's version, the maker's id, and
@@ -232,6 +263,28 @@ function madeOnIsWhole(madeOn: unknown): boolean {
   );
 }
 
+// A quantity as a stock total is kept on the server: at most 11 digits before the point and 3 after (StockBalance).
+const QUANTITY = /^-?\d{1,11}(?:\.\d{1,3})?$/;
+
+// The stock a sale took, or nothing said of it. The server never sees these, so only this check stands between a file
+// edited by hand and the counter: stockOf adds each one up, and one it can't read would stop every search on Uza.
+function effectsAreWhole(effects: unknown): boolean {
+  if (effects === undefined) return true;
+  if (!Array.isArray(effects)) return false;
+  return effects.every((effect: unknown) => {
+    if (typeof effect !== "object" || effect === null) return false;
+    const { product, side, quantity } = effect as Partial<EffectDraft>;
+    return (
+      typeof product === "string" &&
+      ANY_UUID.test(product) &&
+      typeof side === "string" &&
+      ANY_UUID.test(side) &&
+      typeof quantity === "string" &&
+      QUANTITY.test(quantity)
+    );
+  });
+}
+
 /** What an import did: how many records it added to this laptop's outbox, and how many it found here
  * already (made here, or loaded from this file before). */
 export interface ImportResult {
@@ -241,8 +294,8 @@ export interface ImportResult {
 
 /**
  * Loads a rescue file's records into this laptop's outbox, each with its own id, this laptop's next number,
- * and where it was made, with `loadedBy`, the staff member loading it; in one transaction, then tells the
- * sync, as a save does. `deviceId` is this laptop's: a record made here goes as this laptop's own.
+ * where it was made, with `loadedBy`, the staff member loading it, and the stock it took; in one transaction, then
+ * tells the sync, as a save does. `deviceId` is this laptop's: a record made here goes as this laptop's own.
  */
 export async function importWaiting(
   db: ShopDatabase,
@@ -258,7 +311,7 @@ export async function importWaiting(
   );
   const result = await db.transaction(
     "rw",
-    [db.meta, db.documents, db.outbox, db.sent_archive],
+    [db.meta, db.documents, db.outbox, db.sent_archive, db.pending_effects],
     async () => {
       // Inside the transaction, as in saveDocument: a save in another tab meanwhile takes its turn, and
       // never the same number.
@@ -311,6 +364,18 @@ export async function importWaiting(
           attempts: 0,
           last_error: null,
         });
+        // As a save writes its own (outbox.ts), and only with a record added: one here already brought its own, or was
+        // counted by the server since. By name, as the document's fields are.
+        await db.pending_effects.bulkAdd(
+          (rescued.effects ?? []).map(({ product, side, quantity }) => ({
+            id: newId(),
+            document_id: document.id,
+            product,
+            side,
+            quantity,
+            posted_seq: null,
+          })),
+        );
         last = device_seq;
         added += 1;
       }

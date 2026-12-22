@@ -5,8 +5,8 @@
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DAWA_LAPTOP } from "@/test/devices";
-import { ASHA } from "@/test/shop-lists";
+import { DAWA, DAWA_LAPTOP } from "@/test/devices";
+import { ASHA, BAG_SOLD, PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
 
 import { type DocumentRow, openShopDatabase, type ShopDatabase } from "./db";
 import {
@@ -22,6 +22,8 @@ import {
   RESCUE_KIND,
   RescueRefused,
 } from "./rescue";
+import { SALE } from "./receipts";
+import { stockOf } from "./stock";
 import { listenForAsks } from "./sync/asks";
 import { LAST_DEVICE_SEQ, readLastDeviceSeq } from "./sync/meta";
 import { waitingInOrder } from "./waiting";
@@ -29,7 +31,9 @@ import { waitingInOrder } from "./waiting";
 const SHOP = DAWA_LAPTOP.shop.id;
 /** The Vyakula laptop's id, for a file it saves itself. */
 const VYAKULA_LAPTOP = "019a5e00-0000-7000-8000-0000000000e2";
-/** The manager who loads the file on the Vyakula laptop. */
+/** Dawa's second laptop's id: the same side, so the same shelf. */
+const SECOND_LAPTOP = "019a5e00-0000-7000-8000-0000000000e3";
+/** The manager who loads the file on the other laptop. */
 const NEEMA = "019a5e00-0000-7000-8000-0000000000c4";
 const OTHER_SHOP = "019a5e00-0000-7000-8000-00000000ffff";
 
@@ -77,6 +81,40 @@ async function dyingLaptop() {
   return { dawa, saved, text };
 }
 
+/** A bag of pumba sold on Dawa: the sale as the Uza screen saves it, and its 50 kg off the shelf. */
+async function sellsABag(db: ShopDatabase): Promise<SavedDocument> {
+  return saveDocument(
+    db,
+    {
+      type: SALE,
+      schema_version: 1,
+      created_by: ASHA.id,
+      payload: { number: "D1-0012", lines: [{ product: PUMBA.id }] },
+    },
+    [BAG_SOLD],
+  );
+}
+
+/** The Dawa laptop with a clock-in and a bag's sale unsent, #58 and #59, and the file it saves. */
+async function dyingWithASale() {
+  const dawa = await laptop("dawa-test", 57);
+  await saveDocument(dawa, clock("in"));
+  const sale = await sellsABag(dawa);
+  const text = JSON.stringify(await exportWaiting(dawa, SHOP, DAWA_LAPTOP.id));
+  return { sale, text };
+}
+
+/** Dawa's second laptop: pumba on its shelf as the server last counted it, 1,335.5 kg. */
+async function secondDawaLaptop() {
+  const db = await laptop("dawa-two-test", 140);
+  await db.product.put(PUMBA);
+  await db.stock_balance.put(PUMBA_STOCK);
+  return db;
+}
+
+const pumbaOnDawa = async (db: ShopDatabase) =>
+  (await stockOf(db, PUMBA.id, DAWA.id))?.toString();
+
 describe("the export", () => {
   it("writes every waiting record, in its order, with its id, its number and where it was made", async () => {
     const { saved, text } = await dyingLaptop();
@@ -121,6 +159,119 @@ describe("the export", () => {
       saved[0]!.id,
       saved[2]!.id,
     ]);
+  });
+});
+
+describe("the stock its sales took (SALE-16)", () => {
+  it("goes in the file with its sale, and a record that took none says nothing of it", async () => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+
+    expect(file.documents[0]).not.toHaveProperty("effects");
+    expect(file.documents[1]!.effects).toEqual([BAG_SOLD]);
+  });
+
+  it("comes off the shelf of the laptop that loads it, at once", async () => {
+    const { sale, text } = await dyingWithASale();
+    const second = await secondDawaLaptop();
+    expect(await pumbaOnDawa(second)).toBe("1335.5");
+
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+
+    expect(await pumbaOnDawa(second)).toBe("1285.5");
+    // Its sale's, and not yet the server's, so the push and the pull take it away as they do the laptop's own.
+    expect(await second.pending_effects.toArray()).toEqual([
+      expect.objectContaining({
+        ...BAG_SOLD,
+        document_id: sale.id,
+        posted_seq: null,
+      }),
+    ]);
+  });
+
+  it("comes off once, though the file is loaded twice", async () => {
+    const { text } = await dyingWithASale();
+    const second = await secondDawaLaptop();
+
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+
+    expect(await pumbaOnDawa(second)).toBe("1285.5");
+  });
+
+  it("goes on in the file of a laptop that dies too", async () => {
+    const { text } = await dyingWithASale();
+    const second = await secondDawaLaptop();
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+
+    const again = await exportWaiting(second, SHOP, SECOND_LAPTOP);
+
+    expect(again.documents[1]!.effects).toEqual([BAG_SOLD]);
+  });
+
+  it("is missing from a file saved before it was carried, which loads as it did", async () => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+    delete file.documents[1]!.effects;
+    const second = await secondDawaLaptop();
+
+    expect(
+      await importWaiting(
+        second,
+        SHOP,
+        SECOND_LAPTOP,
+        JSON.stringify(file),
+        NEEMA,
+      ),
+    ).toEqual({ added: 2, alreadyHere: 0 });
+    expect(await pumbaOnDawa(second)).toBe("1335.5");
+  });
+
+  it("saves only its own three parts, whatever else a file carries", async () => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+    // A posted_seq of its own would make the next pull drop it before the server has counted the sale.
+    file.documents[1]!.effects = [{ ...BAG_SOLD, id: "mine", posted_seq: 1 }];
+    const second = await secondDawaLaptop();
+
+    await importWaiting(
+      second,
+      SHOP,
+      SECOND_LAPTOP,
+      JSON.stringify(file),
+      NEEMA,
+    );
+
+    const [effect] = await second.pending_effects.toArray();
+    expect(effect?.id).not.toBe("mine");
+    expect(effect?.posted_seq).toBeNull();
+  });
+
+  // One bad quantity saved would stop every search on Uza: stockOf adds each up in big.js, which throws at a word.
+  it.each<[string, unknown]>([
+    ["that is no list", "none"],
+    ["with nothing in it", [null]],
+    ["of a product that isn't an id", [{ ...BAG_SOLD, product: "Pumba" }]],
+    ["with no side", [{ product: PUMBA.id, quantity: "-50.000" }]],
+    ["by a word", [{ ...BAG_SOLD, quantity: "a bag" }]],
+    ["by a plain number", [{ ...BAG_SOLD, quantity: -50 }]],
+    ["by nothing", [{ ...BAG_SOLD, quantity: "" }]],
+    ["finer than a gram", [{ ...BAG_SOLD, quantity: "-0.0001" }]],
+    [
+      "longer than a stock total",
+      [{ ...BAG_SOLD, quantity: "-123456789012.000" }],
+    ],
+  ])("refuses the whole file for a stock change %s", async (_, effects) => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+    file.documents[1]!.effects = effects;
+    const second = await secondDawaLaptop();
+
+    await expect(
+      importWaiting(second, SHOP, SECOND_LAPTOP, JSON.stringify(file), NEEMA),
+    ).rejects.toEqual(new RescueRefused("broken_record"));
+    expect(await second.outbox.count()).toBe(0);
+    expect(await second.pending_effects.count()).toBe(0);
   });
 });
 
