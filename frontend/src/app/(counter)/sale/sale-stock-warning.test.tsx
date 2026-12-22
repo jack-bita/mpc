@@ -63,10 +63,16 @@ describe("too little stock", () => {
   });
 
   it("is quiet for what the shelf holds", async () => {
-    await bags("26");
+    // 30 first, until the warning shows: the stock is read by then, so the quiet below is the stock's answer, never a
+    // look taken before it came.
+    await bags("30");
+    await screen.findByText(WARNING);
 
-    await screen.findByRole("textbox", { name: "Pesa aliyotoa" });
-    expect(screen.queryByText(WARNING)).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: `Idadi: ${BAG}` }), {
+      target: { value: "26" },
+    });
+
+    await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
   });
 
   it("goes when a pull brings the lorry's bags", async () => {
