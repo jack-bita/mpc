@@ -4,9 +4,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PUMBA_STOCK } from "@/test/shop-lists";
+import { saveDocument } from "@/offline/outbox";
+import { SALE } from "@/offline/receipts";
+import { PUMBA, PUMBA_ON_DAWA, PUMBA_STOCK } from "@/test/shop-lists";
 
 import {
+  ASHA,
   db,
   fillTheLaptop,
   MASHUDU_ON_VYAKULA,
@@ -73,6 +76,60 @@ describe("what a search finds", () => {
     await type("6201234500012");
 
     expect(await product("Pumba ya mahindi")).toBeDefined();
+  });
+});
+
+describe("what this laptop sells often", () => {
+  // Wheat bran, beside Pumba ya mahindi: "pum" starts a word of both.
+  const WHEAT = {
+    ...PUMBA,
+    id: "019a5e00-0000-7000-8000-000000000341",
+    name: "Pumba ya ngano",
+  };
+  /** Sells wheat bran `times` times on this laptop. */
+  async function sellsWheat(times: number) {
+    for (let n = 0; n < times; n += 1)
+      await saveDocument(db(), {
+        type: SALE,
+        schema_version: 1,
+        created_by: ASHA.id,
+        payload: { lines: [{ product: WHEAT.id }] },
+      });
+  }
+  /** The found products' names, from the top. */
+  const names = () =>
+    within(screen.getByRole("list", { name: "Bidhaa zilizopatikana" }))
+      .getAllByRole("listitem")
+      .map((item) => item.getAttribute("aria-label"))
+      .filter((name) => name?.startsWith("Pumba"));
+
+  beforeEach(async () => {
+    await db().product.put(WHEAT);
+    await db().product_side.put({
+      ...PUMBA_ON_DAWA,
+      id: "019a5e00-0000-7000-8000-000000000342",
+      product: WHEAT.id,
+    });
+  });
+
+  it("comes first, for the same words", async () => {
+    await sellsWheat(12);
+    await theScreen();
+    await type("pum");
+
+    await product(WHEAT.name);
+    expect(names()).toEqual([WHEAT.name, PUMBA.name]);
+  });
+
+  it("counts a sale made since the screen opened", async () => {
+    await theScreen();
+    await type("pum");
+    await product(WHEAT.name);
+    expect(names()).toEqual([PUMBA.name, WHEAT.name]);
+
+    await act(() => sellsWheat(12));
+
+    await waitFor(() => expect(names()).toEqual([WHEAT.name, PUMBA.name]));
   });
 });
 
