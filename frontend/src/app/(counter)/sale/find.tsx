@@ -59,6 +59,9 @@ export function canAdd(item: FoundProduct, size: FoundSize): boolean {
   return item.onThisSide && size.price !== undefined;
 }
 
+/** How a kipimo reached the sale: picked by hand from the list, or scanned. */
+export type PickedBy = "hand" | "scan";
+
 /** What marks a size the keyboard can land on: one that can go on the sale (canAdd). */
 const PICK = "[data-pick]";
 
@@ -69,8 +72,9 @@ export function FindProducts({
 }: {
   /** The search box, the screen's, so the keyboard can come back to it from a line (`/`, Enter, a cleared sale). */
   box: RefObject<HTMLInputElement | null>;
-  /** A kipimo picked: a tap or Enter on its row, or a scan of its code. Only one that `canAdd`. */
-  onPick: (item: FoundProduct, size: FoundSize) => void;
+  /** A kipimo picked: by hand, a tap or Enter on its row, or by a scan of its code. Only one that `canAdd`. The screen
+   * needs to know which: after a pick by hand the keyboard goes to the line's quantity, after a scan it stays here. */
+  onPick: (item: FoundProduct, size: FoundSize, by: PickedBy) => void;
   /** Enter on an empty search: the sale is rung up, so the screen moves on, to the cash. */
   onEnterEmpty: () => void;
 }) {
@@ -111,8 +115,8 @@ export function FindProducts({
 
   const found = useFound(answer?.products);
 
-  // A scan of a kipimo's code adds it at once, and empties the box for the next scan, as a supermarket's till does
-  // (CAT-7's note). A scanner types the code and an Enter, so the Enter asks: the code read afresh, never the list on
+  // A scan of a kipimo's code adds it at once, and empties the box for the next scan, the keyboard kept in it, as a
+  // supermarket's till does (CAT-7's note). A scanner types the code and an Enter, so the Enter asks: the code read afresh, never the list on
   // show, which may still answer the last text. Only a code that names one kipimo alone, the bag's code being the bag;
   // a product's own code, or two hits, leave the list for the seller to pick the size. One that can't go on the sale
   // (another side's, or no price) stays on show, saying why.
@@ -132,7 +136,7 @@ export function FindProducts({
     const size = item?.sizes.find((one) => one.unit.id === unit.id);
     if (item === undefined || size === undefined || !canAdd(item, size))
       return false;
-    onPick(item, size);
+    onPick(item, size, "scan");
     setTyped("");
     return true;
   }
@@ -209,7 +213,11 @@ export function FindProducts({
       {/* A key pressed on a size bubbles up to here, so one listener serves them all. */}
       <div ref={list} onKeyDown={onListKey}>
         {answer && answer.asked !== "" && found ? (
-          <FoundList answer={answer} found={found} onPick={onPick} />
+          <FoundList
+            answer={answer}
+            found={found}
+            onPick={(item, size) => onPick(item, size, "hand")}
+          />
         ) : null}
       </div>
     </div>

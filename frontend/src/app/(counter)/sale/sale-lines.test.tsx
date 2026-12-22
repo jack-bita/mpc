@@ -97,6 +97,31 @@ describe("adding a line", () => {
     expect((box as HTMLInputElement).value).toBe("");
   });
 
+  it("keeps the keyboard in the search after a scan, so a second scan of the bag makes 2", async () => {
+    await theScreen();
+    // A scanner is a quick keyboard: it types wherever the keyboard is, then presses Enter there. So each scan goes
+    // to whatever has the keyboard, never to the search box by name.
+    const scanHere = async (code: string) => {
+      const at = document.activeElement as HTMLInputElement;
+      fireEvent.change(at, { target: { value: code } });
+      await waitFor(() => expect(at.value).toBe(code));
+      fireEvent.keyDown(at, { key: "Enter" });
+    };
+
+    await scanHere("6201234500012");
+    await waitFor(() => expect(quantity(BAG).value).toBe("1"));
+    // The screen moves the keyboard after the line is drawn: let React finish before looking where it is.
+    await act(async () => {});
+    expect(document.activeElement).toBe(
+      screen.getByRole("searchbox", { name: "Tafuta bidhaa" }),
+    );
+
+    await scanHere("6201234500012");
+    // Never 62012 bags: the code went to the search, not into the quantity box.
+    await waitFor(() => expect(quantity(BAG).value).toBe("2"));
+    expect(lines()).toHaveLength(1);
+  });
+
   it("offers no button for what can't be sold here: another side's product, or no price", async () => {
     await theScreen();
     await type("mashudu");

@@ -30,7 +30,7 @@ import { Decimal } from "@/lib/decimal";
 import { useCounterBusy } from "@/offline/busy";
 import { useRule } from "@/offline/reference";
 
-import { FindProducts } from "./find";
+import { FindProducts, type PickedBy } from "./find";
 import type { FoundProduct, FoundSize } from "./found";
 import { addOne, type SaleLine, workOut } from "./lines";
 import { LinesList } from "./lines-list";
@@ -98,8 +98,10 @@ function TheSale() {
     [],
   );
 
-  // A kipimo picked: one more of it, and the keyboard to its line's quantity, so Asha types 2 at once. Moved once the
-  // line is drawn, as a new line's box doesn't exist until then.
+  // A kipimo picked by hand: one more of it, and the keyboard to its line's quantity, so Asha types 2 at once. Moved
+  // once the line is drawn, as a new line's box doesn't exist until then. A scan leaves the keyboard in the search: a
+  // scanner types wherever the keyboard is, so a second scan in the quantity box would make the bag's 1 into 62012
+  // bags (the review's find). There, a second scan of the bag makes 2.
   const moveTo = useRef<string | null>(null);
   // The lines as they are now, for a pick: two scans quicker than a draw must both count. Kept beside the state, and
   // the line's id made here, never inside React's state function, which React may run twice while it checks.
@@ -111,7 +113,7 @@ function TheSale() {
     if (next.length === 0) setGiven("");
   }, []);
   const pick = useCallback(
-    (item: FoundProduct, size: FoundSize) => {
+    (item: FoundProduct, size: FoundSize, by: PickedBy) => {
       // Only a kipimo that can be added reaches here (canAdd), so its price is there; checked again, never assumed.
       const price = size.price;
       if (price === undefined) return;
@@ -121,7 +123,7 @@ function TheSale() {
         size.unit,
         price,
       );
-      moveTo.current = changed;
+      moveTo.current = by === "hand" ? changed : null;
       change(next);
     },
     [change],
