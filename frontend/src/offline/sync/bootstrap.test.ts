@@ -21,8 +21,10 @@ import { AppTooOld } from "./pull";
 import {
   CURSOR,
   LAST_DEVICE_SEQ,
+  LAST_RECEIPT_NUMBER,
   readCursor,
   readLastDeviceSeq,
+  readLastReceiptNumber,
   REFILL_NEEDED,
 } from "./meta";
 
@@ -142,6 +144,27 @@ describe("the bootstrap", () => {
     await bootstrap(db);
 
     expect(await readLastDeviceSeq(db)).toBe(70);
+  });
+
+  it("brings the laptop's last receipt back, so its next sale goes on from it", async () => {
+    // The server knows V1-0011: wiped and filled again, the laptop's next receipt is 0012, never 0001 (SALE-4).
+    freshDatabase();
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await readLastReceiptNumber(db)).toBe(11);
+  });
+
+  it("keeps its own last receipt when filled again, if it is ahead of the server's", async () => {
+    // Three sales wait in its outbox (0012 to 0014): the server's 11 would hand 0012 to a second customer.
+    freshDatabase();
+    await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: 14 });
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await readLastReceiptNumber(db)).toBe(14);
   });
 
   it("is needed again by a laptop filled before its number was kept", async () => {
