@@ -30,6 +30,7 @@ import { maySell } from "@/features/sales/may-sell";
 import { useCounterBusy } from "@/offline/busy";
 import { useRule } from "@/offline/reference";
 
+import { NeedsAttention } from "../needs-attention";
 import { FindProducts, type PickedBy } from "./find";
 import type { FoundProduct, FoundSize } from "./found";
 import { addOne, type SaleLine, stepOf, workOut } from "./lines";
@@ -61,6 +62,9 @@ export function SaleScreen() {
       <PageHeader title={t("title")} fallback="/" />
       {allowed === false && <Alert kind="info">{t("notAllowed")}</Alert>}
       {allowed === true && <TheSale />}
+      {/* The sales the server refused, by their receipts. Under the sale, never over it: nothing clears a refused record
+          yet (04 §20), and a warning that stays for days must not push the search down at every customer. */}
+      {allowed === true && <NeedsAttention />}
     </div>
   );
 }

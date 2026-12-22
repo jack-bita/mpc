@@ -8,6 +8,10 @@
 // which laptop to look at. The server reads the count back from this very shape (last_receipt_number,
 // backend/apps/sales/selectors.py): change both together.
 
+/** The kind of record that has a receipt, as the server's list of document types names it. Here, not in the sale screen's
+ * folder, as the counter's warning reads it too (needs-attention.tsx), on screens that sell nothing. */
+export const SALE = "sale";
+
 /** The laptop as its receipts name it: its home side's letter, and its own number in the shop (ThisDevice). */
 export interface ReceiptMaker {
   side: string;

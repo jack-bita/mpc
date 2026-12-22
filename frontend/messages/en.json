@@ -1580,6 +1580,8 @@
     "title": "Records the server refused",
     "clock": "{name}: {action}, at {time}",
     "clockOnDay": "{name}: {action}, {date} at {time}",
+    "sale": "{name}: Sale, receipt {number}, {total}, at {time}",
+    "saleOnDay": "{name}: Sale, receipt {number}, {total}, {date} at {time}",
     "other": "Record number {number}",
     "otherOnDay": "Record number {number}, {date}",
     "unknownPerson": "Unknown worker",

@@ -1580,6 +1580,8 @@
     "title": "Kumbukumbu zilizokataliwa na seva",
     "clock": "{name}: {action}, saa {time}",
     "clockOnDay": "{name}: {action}, {date} saa {time}",
+    "sale": "{name}: Mauzo, risiti {number}, {total}, saa {time}",
+    "saleOnDay": "{name}: Mauzo, risiti {number}, {total}, {date} saa {time}",
     "other": "Kumbukumbu namba {number}",
     "otherOnDay": "Kumbukumbu namba {number}, {date}",
     "unknownPerson": "Mfanyakazi asiyejulikana",

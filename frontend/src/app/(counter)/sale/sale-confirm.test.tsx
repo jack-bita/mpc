@@ -217,6 +217,36 @@ describe("a save that fails", () => {
   });
 });
 
+describe("a sale the server refused", () => {
+  it("is named on the screen, by its receipt, and the next customer is served all the same", async () => {
+    await theSale();
+    fireEvent.click(button());
+    await keptLine();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // The push's answer, as it sets a record aside (push.ts).
+    const [row] = await db().outbox.toArray();
+    await act(() =>
+      db().outbox.update(row?.id ?? "", {
+        status: "needs_attention",
+        last_error: "document.maker_unknown",
+      }),
+    );
+
+    const warning = await screen.findByRole("alert", {
+      name: "Kumbukumbu zilizokataliwa na seva",
+    });
+    expect(warning.textContent).toContain("risiti D1-0012");
+    // Under the sale, so the search stays where the seller's eyes expect it.
+    expect(
+      search().compareDocumentPosition(warning) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await add(/^Kilo/, KILO);
+    await waitFor(() => expect(isHeld()).toBe(false));
+  });
+});
+
 describe("what holds it", () => {
   it("is held while a quantity is no number, and says to check it", async () => {
     await theSale();

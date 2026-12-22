@@ -15,13 +15,13 @@ import { newId } from "@/lib/ids";
 import { lineSums, saleTotals } from "@/lib/sale";
 import type { PaymentAccountRow } from "@/offline/db";
 import type { Draft, EffectDraft } from "@/offline/outbox";
+import { SALE } from "@/offline/receipts";
 
 import { cashBack } from "./cash";
 import { type SaleLine, wholeQuantity } from "./lines";
 import { type LineStock, overStock } from "./stock-warning";
 
-/** The sale's shape, as the server's list of document types names it (apps/sync/document_types.py). */
-const TYPE = "sale";
+/** The version of the sale's shape, as the server's list of document types holds it (apps/sync/document_types.py). */
 const VERSION = 1;
 
 /** A confirmed sale, for saveWithReceipt: the document, and the stock its lines take. */
@@ -64,7 +64,7 @@ export function saleDocument({
 
   return {
     draft: {
-      type: TYPE,
+      type: SALE,
       schema_version: VERSION,
       created_by: seller,
       // Every amount as text, as its column holds it (rule 3).
