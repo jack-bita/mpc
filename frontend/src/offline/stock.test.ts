@@ -7,7 +7,13 @@ import { Decimal } from "@/lib/decimal";
 import { formatStock } from "@/lib/format";
 import { MESSAGES } from "@/i18n/language";
 import { DAWA, DAWA_LAPTOP } from "@/test/devices";
-import { DIP_LOT, PUMBA, PUMBA_KILO, PUMBA_STOCK } from "@/test/shop-lists";
+import {
+  BAG_SOLD,
+  DIP_LOT,
+  PUMBA,
+  PUMBA_KILO,
+  PUMBA_STOCK,
+} from "@/test/shop-lists";
 
 import { baseWords, stockOf, stockUnits } from "./stock";
 import { closeShopDatabases, shopDatabase } from "./this-shop";
@@ -103,6 +109,55 @@ describe("stockOf", () => {
 
     expect((await stockOf(db(), PUMBA.id, VYAKULA))?.toString()).toBe("0");
     expect(await stockOf(db(), DIP.id, DAWA.id)).toBeUndefined();
+  });
+});
+
+describe("stockOf with a sale the server hasn't counted yet (SALE-4)", () => {
+  /** A line of a sale made on this laptop: a bag of pumba off Dawa's shelf, unless a test says otherwise. */
+  const sold = (id: string, change: Partial<typeof BAG_SOLD> = {}) =>
+    db().pending_effects.add({
+      ...BAG_SOLD,
+      ...change,
+      id,
+      document_id: "019a5e00-0000-7000-8000-0000000003d1",
+      posted_seq: null,
+    });
+
+  it("shows a bag less the moment it is sold: 26 bags become 25", async () => {
+    await db().product.put(PUMBA);
+    await db().stock_balance.put(PUMBA_STOCK);
+    await sold("019a5e00-0000-7000-8000-0000000003d2");
+
+    // 1,335.5 − 50: the server's last count, and the sale on top.
+    const stock = await stockOf(db(), PUMBA.id, DAWA.id);
+    expect(stock?.toString()).toBe("1285.5");
+  });
+
+  it("takes off every line, exactly: 0.1 and 0.2 are 0.3", async () => {
+    await db().product.put(PUMBA);
+    await db().stock_balance.put({ ...PUMBA_STOCK, quantity: "1.000" });
+    await sold("019a5e00-0000-7000-8000-0000000003d3", { quantity: "-0.100" });
+    await sold("019a5e00-0000-7000-8000-0000000003d4", { quantity: "-0.200" });
+
+    // big.js, never a float, which would say 0.7000000000000001 for some sums (rule 3).
+    const stock = await stockOf(db(), PUMBA.id, DAWA.id);
+    expect(stock?.toString()).toBe("0.7");
+  });
+
+  it("leaves another side's and another product's stock alone", async () => {
+    await db().product.bulkPut([PUMBA, DIP]);
+    await db().stock_balance.put(PUMBA_STOCK);
+    await sold("019a5e00-0000-7000-8000-0000000003d5", { side: VYAKULA });
+    await sold("019a5e00-0000-7000-8000-0000000003d6", { product: DIP.id });
+
+    expect((await stockOf(db(), PUMBA.id, DAWA.id))?.toString()).toBe("1335.5");
+  });
+
+  it("goes below 0 for a product with no total yet, as a real sale is never stopped (D10)", async () => {
+    await db().product.put(PUMBA);
+    await sold("019a5e00-0000-7000-8000-0000000003d7");
+
+    expect((await stockOf(db(), PUMBA.id, DAWA.id))?.toString()).toBe("-50");
   });
 });
 

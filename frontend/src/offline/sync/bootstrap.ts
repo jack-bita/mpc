@@ -108,6 +108,7 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       db.batch,
       db.stock_balance,
       db.meta,
+      db.pending_effects,
       db.pin_checks,
     ],
     async () => {
@@ -151,6 +152,13 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
         key: LAST_DEVICE_SEQ,
         value: Math.max(mine, copy.last_device_seq),
       });
+      // No double counting, as at each pull page (pull.ts, 03 §6.4): the totals above include every sale posted up to
+      // this cursor, so its pending effects go with the old totals. A sale not sent yet has no number and stays, as
+      // its bag is off the shelf and in no total (SALE-4).
+      await db.pending_effects
+        .where("posted_seq")
+        .belowOrEqual(copy.cursor)
+        .delete();
       // Last, inside the same transaction: the cursor says the copy is whole, and no refill waits any more.
       await db.meta.put({ key: CURSOR, value: copy.cursor });
       await db.meta.delete(REFILL_NEEDED);

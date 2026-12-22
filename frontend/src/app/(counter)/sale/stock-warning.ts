@@ -72,8 +72,8 @@ export async function readLineStocks(
   return stocks;
 }
 
-/** The stock of each product on the sale, on this laptop's side, read live: a pull that brings a new count redraws the
- * warning. Undefined while it is read. */
+/** The stock of each product on the sale, on this laptop's side, read live: a pull that brings a new count,
+ * or a sale kept here, redraws the warning. Undefined while it is read. */
 export function useLineStocks(
   lines: readonly SaleLine[],
 ): Map<string, LineStock> | undefined {
@@ -90,7 +90,8 @@ export function useLineStocks(
         ? undefined
         : db.transaction(
             "r",
-            [db.product, db.stock_balance, db.selling_unit],
+            // The pending effects too: stockOf adds what was sold here since (SALE-4).
+            [db.product, db.stock_balance, db.pending_effects, db.selling_unit],
             () =>
               readLineStocks(
                 db,

@@ -5,8 +5,17 @@
 // The server keeps one total per shelf, product and lot (StockBalance, STK-1), and every laptop of the shop
 // holds a copy, each total with its side (the stock_balance drawer, db.ts). The Dawa laptop asks "how much
 // pumba is on Dawa's shelf?": stockOf adds up Dawa's totals of pumba, every lot of a drug included, and
-// SALE-3's screen writes it "mifuko 26 + kilo 35.5". Offline too: it reads Dexie only (rule 5). SALE-4 adds a
-// sale's pending effects on top, so a sale saved here shows before the server hears of it.
+// SALE-3's screen writes it "mifuko 26 + kilo 35.5". Offline too: it reads Dexie only (rule 5). On top come
+// the sales made here that those totals don't include yet, their pending effects (SALE-4), so a bag sold is off the
+// shelf at once, before the server hears of it:
+//
+//   the server's last count   26 bags     a sale waiting here   −1 bag     on the screen   25 bags
+//
+// The totals and the effects change together, in the pull's one transaction (sync/pull.ts), so a sale is counted once.
+// One gap is left as it is (SALE-4's card): when the server kept a sale but its answer was lost on the way back, the
+// pull may bring the new total before the next push learns that, and the sale is counted twice, for up to 5 minutes
+// (the push's longest wait, sync/backoff.ts). The count is then only too low, puts itself right, and *Tuma sasa* ends
+// it at once.
 import type { Big } from "big.js";
 
 import type { components } from "@/api/schema";
@@ -20,9 +29,13 @@ type SellingUnitRow = components["schemas"]["SellingUnitRecord"];
 
 /**
  * How much of `product` is on `side`'s shelf, in its base unit (S2): the side's totals added up, every lot
- * of a drug included. 0 for a product on sale that has no total yet (never delivered). Undefined for a
- * product this laptop doesn't hold, an archived one: its totals stay on the laptop (STK-2), but the counter
- * doesn't sell it, so it has no stock to show. Below 0 too (D10), as the server's total can be.
+ * of a drug included, and what was sold here since (the pending effects). 0 for a product on sale that has no
+ * total yet (never delivered). Undefined for a product this laptop doesn't hold, an archived one: its totals stay
+ * on the laptop (STK-2), but the counter doesn't sell it, so it has no stock to show. Below 0 too (D10), as the
+ * server's total can be.
+ *
+ * Called inside a transaction, that one must name `pending_effects` beside `product` and `stock_balance`, or Dexie
+ * throws. And it should be one: read apart, a pull landing between the two reads would show a sale twice, or not at all.
  */
 export async function stockOf(
   db: ShopDatabase,
@@ -34,9 +47,14 @@ export async function stockOf(
     .where("[product+side]")
     .equals([product, side])
     .toArray();
-  // big.js, never a plain number: 0.1 + 0.2 must be 0.3 (rule 3).
-  return totals.reduce(
-    (sum, total) => sum.plus(total.quantity),
+  const soldSince = await db.pending_effects
+    .where("[product+side]")
+    .equals([product, side])
+    .toArray();
+  // big.js, never a plain number: 0.1 + 0.2 must be 0.3 (rule 3). An effect of goods sold is below 0, so adding it
+  // takes them off.
+  return [...totals, ...soldSince].reduce(
+    (sum, row) => sum.plus(row.quantity),
     new Decimal("0"),
   );
 }

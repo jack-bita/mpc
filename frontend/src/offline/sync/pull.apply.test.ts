@@ -12,10 +12,11 @@ import {
   savedBlocked,
   savedDevice,
 } from "@/features/devices/this-device";
-import { DAWA_LAPTOP } from "@/test/devices";
+import { DAWA, DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
 import {
   ASHA,
+  BAG_SOLD,
   CHAKULA,
   DAWA_SIDE,
   DIP_LOT,
@@ -31,6 +32,7 @@ import {
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { ruleInForce } from "../rules";
+import { stockOf } from "../stock";
 import { CLOCK_OFFSET, CURSOR, LAST_SERVER_TIME, readCursor } from "./meta";
 import { AppTooOld, pull } from "./pull";
 
@@ -66,6 +68,15 @@ function serverGives(...pages: Page[]): void {
       : Response.json({ code: "unexpected" }, { status: 500 });
   });
 }
+
+/** Pumba's total on Dawa once the server has counted a bag sold: 1,335.5 − 50. */
+const newTotal = (seq: number): Change => ({
+  seq,
+  entity: "stock_balance",
+  id: PUMBA_STOCK.id,
+  op: "upsert",
+  data: { ...PUMBA_STOCK, quantity: "1285.500" },
+});
 
 const RENAMED = { ...ASHA, display_name: "Mama Asha" };
 const renamed = (seq: number): Change => ({
@@ -524,10 +535,10 @@ describe("a pull", () => {
     // Counted by the server now (posted at 121, and at 125, the page's cursor itself: the server's
     // numbers include the change the cursor names), not yet (posted at 130), and not yet accepted (null).
     await db.pending_effects.bulkPut([
-      { id: "counted", document_id: "d1", posted_seq: 121 },
-      { id: "at-cursor", document_id: "d4", posted_seq: 125 },
-      { id: "later", document_id: "d2", posted_seq: 130 },
-      { id: "unsent", document_id: "d3", posted_seq: null },
+      { ...BAG_SOLD, id: "counted", document_id: "d1", posted_seq: 121 },
+      { ...BAG_SOLD, id: "at-cursor", document_id: "d4", posted_seq: 125 },
+      { ...BAG_SOLD, id: "later", document_id: "d2", posted_seq: 130 },
+      { ...BAG_SOLD, id: "unsent", document_id: "d3", posted_seq: null },
     ]);
     serverGives(page([renamed(121)], 125));
 
@@ -536,6 +547,46 @@ describe("a pull", () => {
     expect(
       (await db.pending_effects.toArray()).map((row) => row.id).sort(),
     ).toEqual(["later", "unsent"]);
+  });
+
+  it("counts a sale once: its new total comes in as its pending effect goes", async () => {
+    // Dawa held 1,335.5 kg; a bag was sold here, and the server posted it at 121. The page that brings the new total
+    // takes the effect away in the same transaction: 1,285.5 before and after, never 1,235.5.
+    await db.product.put(PUMBA);
+    await db.stock_balance.put(PUMBA_STOCK);
+    await db.pending_effects.put({
+      ...BAG_SOLD,
+      id: "sold",
+      document_id: "d1",
+      posted_seq: 121,
+    });
+    expect((await stockOf(db, PUMBA.id, DAWA.id))?.toString()).toBe("1285.5");
+    serverGives(page([newTotal(121)], 121));
+
+    await pull(db);
+
+    expect((await stockOf(db, PUMBA.id, DAWA.id))?.toString()).toBe("1285.5");
+  });
+
+  it("comes right at the next page when a page brings the total before the sale's own number", async () => {
+    // A page sends each row as it is now (STK-2's note): the first page here ends at 121, before the sale's 122, yet
+    // its total already has the sale in it. Until the next page the bag is counted twice; that page puts it right.
+    await db.product.put(PUMBA);
+    await db.stock_balance.put(PUMBA_STOCK);
+    await db.pending_effects.put({
+      ...BAG_SOLD,
+      id: "sold",
+      document_id: "d1",
+      posted_seq: 122,
+    });
+    serverGives(page([newTotal(121)], 121));
+    await pull(db);
+    expect((await stockOf(db, PUMBA.id, DAWA.id))?.toString()).toBe("1235.5");
+    serverGives(page([newTotal(122)], 122));
+
+    await pull(db);
+
+    expect((await stockOf(db, PUMBA.id, DAWA.id))?.toString()).toBe("1285.5");
   });
 
   it("stops before a page naming a list the app doesn't know, and changes nothing", async () => {

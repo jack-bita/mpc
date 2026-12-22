@@ -2,6 +2,8 @@
 // records for pull pages (SYNC-7). Tests only. Fake data: every id, name and number here is made up.
 import type { components } from "@/api/schema";
 
+import type { EffectDraft } from "@/offline/outbox";
+
 import { DAWA, DAWA_LAPTOP } from "./devices";
 
 type Schemas = components["schemas"];
@@ -114,6 +116,14 @@ export const PUMBA_STOCK: Schemas["StockBalanceRecord"] = {
   product: PUMBA.id,
   batch: null,
   quantity: "1335.500",
+};
+
+/** A bag of pumba sold on Dawa: the change its sale makes to the stock, as the screen hands it to saveDocument
+ * (SALE-4): 50 kg less, in the base unit. */
+export const BAG_SOLD: EffectDraft = {
+  product: PUMBA.id,
+  side: DAWA.id,
+  quantity: "-50.000",
 };
 
 /** Lot LT-1 of a tick dip, expiring 30 June 2027 (STK-2). The dip itself isn't in BOOTSTRAP's list of

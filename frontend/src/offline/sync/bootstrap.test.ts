@@ -13,7 +13,7 @@ import {
 import { APP_NUMBER } from "@/lib/version";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
+import { ASHA, BAG_SOLD, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { bootstrap, needsBootstrap, WrongShop } from "./bootstrap";
@@ -156,6 +156,25 @@ describe("the bootstrap", () => {
 
     expect(await readLastDeviceSeq(db)).toBe(57);
     expect(await needsBootstrap(db)).toBe(false);
+  });
+
+  it("drops the pending effects its cursor has passed when filled again, and keeps the rest", async () => {
+    // Filled again at change 120. A sale posted at 119 is in the totals it brings, and would be counted twice; one
+    // posted at 121, or not sent yet, is in none of them, and its bag must stay off the shelf (SALE-4).
+    freshDatabase();
+    await db.pending_effects.bulkPut([
+      { ...BAG_SOLD, id: "counted", document_id: "d1", posted_seq: 119 },
+      { ...BAG_SOLD, id: "at-cursor", document_id: "d2", posted_seq: 120 },
+      { ...BAG_SOLD, id: "later", document_id: "d3", posted_seq: 121 },
+      { ...BAG_SOLD, id: "unsent", document_id: "d4", posted_seq: null },
+    ]);
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(
+      (await db.pending_effects.toArray()).map((row) => row.id).sort(),
+    ).toEqual(["later", "unsent"]);
   });
 
   it("keeps no record the server no longer sends, when filled again", async () => {

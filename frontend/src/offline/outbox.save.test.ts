@@ -5,7 +5,7 @@ import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DAWA_LAPTOP } from "@/test/devices";
-import { ASHA } from "@/test/shop-lists";
+import { ASHA, BAG_SOLD } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "./db";
 import { BrokenDraft, NeverFilled, saveDocument, type Draft } from "./outbox";
@@ -102,7 +102,9 @@ describe("saving a document", () => {
       new Error("disk full"),
     );
 
-    await expect(saveDocument(db, CLOCK_IN, [{}])).rejects.toThrow("disk full");
+    await expect(saveDocument(db, CLOCK_IN, [BAG_SOLD])).rejects.toThrow(
+      "disk full",
+    );
 
     expect(await db.documents.count()).toBe(0);
     expect(await db.outbox.count()).toBe(0);
@@ -114,12 +116,13 @@ describe("saving a document", () => {
     // A sale's stock change, say: the screens count it until the server's own numbers include it.
     await filledLaptop();
 
-    const saved = await saveDocument(db, CLOCK_IN, [{}, {}]);
+    const saved = await saveDocument(db, CLOCK_IN, [BAG_SOLD, BAG_SOLD]);
 
     const effects = await db.pending_effects.toArray();
     expect(effects).toHaveLength(2);
     for (const effect of effects) {
       expect(effect).toEqual({
+        ...BAG_SOLD,
         id: expect.any(String),
         document_id: saved.id,
         posted_seq: null,

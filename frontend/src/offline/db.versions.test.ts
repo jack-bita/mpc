@@ -20,7 +20,7 @@ import {
 } from "./sync/meta";
 
 import type { components } from "@/api/schema";
-import { PUMBA } from "@/test/shop-lists";
+import { PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
 
 const MPC = "0192f000-0000-7000-8000-000000000001";
 
@@ -134,6 +134,16 @@ describe("the device database's versions", () => {
     expect(VERSIONS[5]?.stores).toEqual({
       batch: "id, product",
       stock_balance: "id, [product+side], batch",
+    });
+  });
+
+  it("keeps version 7's drawer as it is: the pending effects, found by product and side", () => {
+    // SALE-4. What it does to a laptop's rows is checked below.
+    expect(VERSIONS[6]).toEqual({
+      version: 7,
+      stores: {
+        pending_effects: "id, document_id, posted_seq, [product+side]",
+      },
     });
   });
 
@@ -290,6 +300,41 @@ describe("the device database's versions", () => {
     expect(await after.outbox.count()).toBe(1);
     expect((await after.meta.get(LAST_DEVICE_SEQ))?.value).toBe(58);
     expect(await after.stock_balance.count()).toBe(0);
+  });
+
+  it("moves a laptop at version 6 up to version 7 with everything kept, and nothing to fill again", async () => {
+    // The Dawa laptop before SALE-4, with Pumba, its stock and a clock-in still waiting. Version 7 only adds a way to
+    // search a drawer the laptop had, and brings no new list from the server: no note, no bootstrap.
+    const before = open(VERSIONS.slice(0, 6));
+    await before.staff.put(ASHA);
+    await before.product.put(PUMBA);
+    await before.stock_balance.put(PUMBA_STOCK);
+    await before.meta.bulkPut([
+      { key: CURSOR, value: 120 },
+      { key: LAST_DEVICE_SEQ, value: 58 },
+    ]);
+    await before.outbox.add({
+      id: "0192f000-0000-7000-8000-0000000000d1",
+      type: "clock",
+      device_seq: 58,
+      status: "waiting",
+      attempts: 0,
+      last_error: null,
+    });
+    before.close();
+
+    const after = open(VERSIONS.slice(0, 7));
+    await after.open();
+
+    expect(after.verno).toBe(7);
+    expect(await readCursor(after)).toBe(120);
+    expect(await needsBootstrap(after)).toBe(false);
+    expect(await after.staff.get(ASHA.id)).toEqual(ASHA);
+    expect(await after.product.get(PUMBA.id)).toEqual(PUMBA);
+    expect(await after.stock_balance.get(PUMBA_STOCK.id)).toEqual(PUMBA_STOCK);
+    expect(await after.outbox.count()).toBe(1);
+    expect((await after.meta.get(LAST_DEVICE_SEQ))?.value).toBe(58);
+    expect(await after.pending_effects.count()).toBe(0);
   });
 
   it("runs a later version's upgrade on a laptop at the version before, and keeps its rows", async () => {

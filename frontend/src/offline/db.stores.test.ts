@@ -12,6 +12,7 @@ import {
 } from "./db";
 
 import type { components } from "@/api/schema";
+import { BAG_SOLD } from "@/test/shop-lists";
 
 // Two made-up shops: MPC and the practice shop. Fake ids, as everywhere in the repo.
 const MPC = "0192f000-0000-7000-8000-000000000001";
@@ -120,10 +121,10 @@ describe("the device database", () => {
     );
   });
 
-  it("starts at its newest version, 6", async () => {
+  it("starts at its newest version, 7", async () => {
     const db = open(MPC);
     await db.open();
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
   });
 
   it("refuses two outbox rows on one device_seq", async () => {
@@ -190,16 +191,19 @@ describe("the device database", () => {
     const db = open(MPC);
     await db.pending_effects.bulkAdd([
       {
+        ...BAG_SOLD,
         id: "0192f000-0000-7000-8000-0000000000f1",
         document_id: "0192f000-0000-7000-8000-0000000000c1",
         posted_seq: 40,
       },
       {
+        ...BAG_SOLD,
         id: "0192f000-0000-7000-8000-0000000000f2",
         document_id: "0192f000-0000-7000-8000-0000000000c2",
         posted_seq: 45,
       },
       {
+        ...BAG_SOLD,
         id: "0192f000-0000-7000-8000-0000000000f3",
         document_id: "0192f000-0000-7000-8000-0000000000c3",
         posted_seq: null,

@@ -23,8 +23,8 @@ import { useShopDatabase } from "./this-shop";
 /** What a screen hands over to save: the document without what the save fills in, its id and its time. */
 export type Draft = Omit<DocumentRow, "id" | "client_time">;
 
-/** A stock or balance change of the document, as a screen hands it over. Nothing yet: the sale and
- * payment cards add what it changes and by how much. Its id, document and posted_seq are filled in here. */
+/** A stock change of the document, as a screen hands it over: which product, on which side, by how much (SALE-4). Its
+ * id, document and posted_seq are filled in here. */
 export type EffectDraft = Omit<
   PendingEffectRow,
   "id" | "document_id" | "posted_seq"
