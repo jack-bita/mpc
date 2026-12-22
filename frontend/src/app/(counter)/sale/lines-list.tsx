@@ -1,5 +1,6 @@
 // lines-list.tsx — *Mauzo haya* on the Uza screen (SALE-3): each line with its quantity box, its price, its total and
-// its ✕, then the *Jumla*, and *Futa mauzo yote* behind a sheet that asks first (clear-sheet.tsx). It only shows and
+// its ✕, then *Futa mauzo yote* behind a sheet that asks first (clear-sheet.tsx); the *Jumla* is in the screen's foot
+// (sale-foot.tsx), held in view on a phone. Enter in a quantity box hands the keyboard back to the search. It only shows and
 // hands on what the seller does: the lines themselves and their sums are lines.ts's, kept by the screen. And a
 // warning under a product's last line when the sale takes more than this side's shelf holds (stock-warning.ts).
 //
@@ -30,6 +31,7 @@ export function LinesList({
   worked,
   onQuantity,
   onRemove,
+  onDone,
   onClear,
   afterClear,
   quantityBox,
@@ -41,10 +43,12 @@ export function LinesList({
   stocks: ReadonlyMap<string, LineStock> | undefined;
   /** Whether this side's `stock.block_negative` is on today: the warning then says the shop blocks it. */
   blocked: boolean;
-  /** Each line's sums and the *Jumla*; undefined while the shop's step is still read. */
+  /** Each line's sums; undefined while the shop's step is still read. */
   worked: Worked | undefined;
   onQuantity: (id: string, typed: string) => void;
   onRemove: (id: string) => void;
+  /** Enter in a quantity box: the line is done, the keyboard back to the search for the next product. */
+  onDone: () => void;
   onClear: () => void;
   /** Where the keyboard goes once the sale is cleared: the search, as the button that opened the sheet goes too. */
   afterClear: () => HTMLElement | null;
@@ -99,6 +103,11 @@ export function LinesList({
                 onChange={(event) => onQuantity(line.id, event.target.value)}
                 // Its text chosen on arriving, so typing 2 replaces the 1 a pick wrote.
                 onFocus={(event) => event.target.select()}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  onDone();
+                }}
               />
               <p className="text-muted-foreground tabular-nums">
                 {t("times", {
@@ -140,13 +149,6 @@ export function LinesList({
           );
         })}
       </ul>
-      <p className="flex items-baseline justify-between gap-4 text-2xl font-semibold">
-        <span>{t("total")}</span>
-        {/* Only once every line has a number: a total that left one out would be wrong. */}
-        <span className="tabular-nums" aria-live="polite">
-          {worked?.total === undefined ? null : formatMoney(worked.total)}
-        </span>
-      </p>
       <div>
         <Button kind="danger" size="normal" onClick={() => setAsking(true)}>
           {t("clear")}

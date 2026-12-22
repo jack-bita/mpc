@@ -1,8 +1,12 @@
 // sale.tsx — the Uza screen (SALE-3, 04's card): a sale at the shop's laptop, from the search to the cash, read
 // from the laptop alone, so it works the same with no internet (rule 5, ADR-0019). It owns who may use it, and the
 // sale's lines while it is open: the search (find.tsx) adds to them, *Mauzo haya* (lines-list.tsx) shows them with
-// their sums (lines.ts), and the cash given its change (cash-box.tsx). Nothing is saved yet: SALE-4 brings
-// *Thibitisha*.
+// their sums (lines.ts), and the foot (sale-foot.tsx) the *Jumla* and the cash given its change. Nothing is saved
+// yet: SALE-4 brings *Thibitisha*.
+//
+// Keyboard first (the card, Jack's choice: the laptop is the seller's): the whole sale with no mouse. Type, ↓ or
+// Enter to a kipimo, Enter adds it and lands in its quantity, a number and Enter back to the search, its word chosen
+// so the next replaces it; Enter in the empty search to the cash.
 //
 // Only for someone holding both selling keys on this laptop's side (maySell, SALE-15's two keys). The welcome
 // offers *Uza* to them alone; this screen asks again, as anyone at the counter may type its address.
@@ -29,8 +33,8 @@ import { useRule } from "@/offline/reference";
 import { FindProducts } from "./find";
 import type { FoundProduct, FoundSize } from "./found";
 import { addOne, type SaleLine, workOut } from "./lines";
-import { CashBox } from "./cash-box";
 import { LinesList } from "./lines-list";
+import { SaleFoot } from "./sale-foot";
 import { useLineStocks } from "./stock-warning";
 
 /** The shop's rounding step, for the whole shop: prices are shared by the sides, so their rounding is too (CORE-4). */
@@ -82,8 +86,9 @@ function TheSale() {
   const side = useThisDevice()?.homeSide.id ?? null;
   const blocked = useRule(BLOCK_NEGATIVE, side) === "true";
 
-  // Where the keyboard goes: the search box, the screen's, and each line's quantity box, by line.
+  // Where the keyboard goes: the search box, the screen's, the cash box, and each line's quantity box, by line.
   const box = useRef<HTMLInputElement>(null);
+  const cashBox = useRef<HTMLInputElement>(null);
   const quantityBoxes = useRef(new Map<string, HTMLInputElement>());
   const quantityBox = useCallback(
     (id: string, element: HTMLInputElement | null) => {
@@ -129,7 +134,13 @@ function TheSale() {
 
   return (
     <div className="grid gap-8">
-      <FindProducts box={box} onPick={pick} />
+      <FindProducts
+        box={box}
+        onPick={pick}
+        // Enter in the empty search: the products are in, on to the cash. Only with lines, as an empty sale has no
+        // cash box; with none it does nothing.
+        onEnterEmpty={() => cashBox.current?.focus()}
+      />
       <LinesList
         lines={lines}
         worked={worked}
@@ -146,13 +157,23 @@ function TheSale() {
           // Its ✕ goes with it: the keyboard back to the search, never lost on the page.
           box.current?.focus();
         }}
+        onDone={() => {
+          // The search's word chosen, so the next product's name replaces it at the first letter.
+          box.current?.focus();
+          box.current?.select();
+        }}
         onClear={() => change([])}
         afterClear={() => box.current}
         stocks={stocks}
         blocked={blocked}
       />
       {lines.length > 0 ? (
-        <CashBox typed={given} total={worked?.total} onType={setGiven} />
+        <SaleFoot
+          total={worked?.total}
+          given={given}
+          onGiven={setGiven}
+          cashBox={cashBox}
+        />
       ) : null}
     </div>
   );

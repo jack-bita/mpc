@@ -1,7 +1,8 @@
 // find.tsx — the Uza screen's search (SALE-3): the box, and what it found, each product with its stock on this side
 // and each of its vipimo at today's price. The search itself is CAT-7's, on the laptop (search.ts); this owns the
 // order the screen asks in, what it shows, and which kipimo can be picked: one sold on this side with a price today.
-// A tap on it adds it; a scan of its own code, a code and an Enter, adds it at once.
+// A tap on it adds it, or the keyboard: ↓ to it and Enter; a scan of its own code, a code and an Enter, adds it at
+// once. Esc empties the box; Enter on an empty box hands on to the cash.
 //
 // Asha types "pum": Pumba shows "Mzigo: mifuko 26 + kilo 35.5", its Mfuko 50 kg at 65,000 and its Kilo at 1,400.
 // The screen asks once the typing pauses (useSettled), as Bidhaa does: a code first, as a scanner types one and an
@@ -12,7 +13,14 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "use-intl";
 
 import { Button } from "@/components/design/button";
@@ -51,14 +59,20 @@ export function canAdd(item: FoundProduct, size: FoundSize): boolean {
   return item.onThisSide && size.price !== undefined;
 }
 
+/** What marks a size the keyboard can land on: one that can go on the sale (canAdd). */
+const PICK = "[data-pick]";
+
 export function FindProducts({
   box,
   onPick,
+  onEnterEmpty,
 }: {
   /** The search box, the screen's, so the keyboard can come back to it from a line (`/`, Enter, a cleared sale). */
   box: RefObject<HTMLInputElement | null>;
   /** A kipimo picked: a tap or Enter on its row, or a scan of its code. Only one that `canAdd`. */
   onPick: (item: FoundProduct, size: FoundSize) => void;
+  /** Enter on an empty search: the sale is rung up, so the screen moves on, to the cash. */
+  onEnterEmpty: () => void;
 }) {
   const t = useTranslations("sale.find");
   const db = useShopDatabase();
@@ -103,22 +117,71 @@ export function FindProducts({
   // a product's own code, or two hits, leave the list for the seller to pick the size. One that can't go on the sale
   // (another side's, or no price) stays on show, saying why.
   const device = useThisDevice();
-  async function scan() {
+  async function scan(): Promise<boolean> {
     const code = typed.trim();
-    if (db === null || device === null) return;
+    if (db === null || device === null) return false;
     // The day read now, never the hook's: a scan may come before the screen's first read is done.
     const [hits, day] = await Promise.all([
       findByBarcode(db, code),
       shopDayNow(db, device.shop.timezone),
     ]);
     const [only] = hits;
-    if (hits.length !== 1 || !only?.sellingUnit) return;
+    if (hits.length !== 1 || !only?.sellingUnit) return false;
     const unit = only.sellingUnit;
     const [item] = await readFound(db, [only.product], device.homeSide.id, day);
     const size = item?.sizes.find((one) => one.unit.id === unit.id);
-    if (item === undefined || size === undefined || !canAdd(item, size)) return;
+    if (item === undefined || size === undefined || !canAdd(item, size))
+      return false;
     onPick(item, size);
     setTyped("");
+    return true;
+  }
+
+  // The keyboard's way through the list (keyboard first, 03 §14): ↓ from the box to the first size that can be sold,
+  // ↓ and ↑ from size to size, ↑ from the first back to the box, Enter on one to add it. Only the sizes that can go on
+  // the sale are stops, so no key lands on Mashudu at the Dawa counter, or on a size with no price.
+  const list = useRef<HTMLDivElement>(null);
+  const picks = () => [
+    ...(list.current?.querySelectorAll<HTMLButtonElement>(PICK) ?? []),
+  ];
+  const toFirstPick = () => picks()[0]?.focus();
+
+  function onBoxKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      // The browser's own Esc in a search box does the same, but not every browser: done here for all.
+      event.preventDefault();
+      setTyped("");
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      toFirstPick();
+    } else if (event.key === "Enter") {
+      // Enter in a search box sends no form here: the screen's own. Empty, the sale is rung up: to the cash. Else a
+      // scan first, as a scanner ends a code with Enter; and when it was no scan, the keyboard to the first size, never
+      // adding it: one stray Enter must not ring up the wrong size, a second does it.
+      event.preventDefault();
+      if (typed.trim() === "") onEnterEmpty();
+      else void scan().then((added) => (added ? undefined : toFirstPick()));
+    }
+  }
+
+  function onListKey(event: KeyboardEvent<HTMLDivElement>) {
+    const at = event.target;
+    if (!(at instanceof HTMLButtonElement) || !at.matches(PICK)) return;
+    const all = picks();
+    const here = all.indexOf(at);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      // The last stays the last: ↓ never leaves the list for whatever lies below it.
+      (all[here + 1] ?? at).focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      (here > 0 ? all[here - 1] : box.current)?.focus();
+    } else if (event.key === "Enter") {
+      // The button's own Enter, kept to one press: the browser's click is held back and given here once, so it is the
+      // same in every browser, and in the tests' one, which turns no Enter into a click.
+      event.preventDefault();
+      at.click();
+    }
   }
 
   return (
@@ -132,12 +195,7 @@ export function FindProducts({
           maxLength={TYPED_MOST}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            // Enter in a search box sends no form here; the scan is the screen's own.
-            event.preventDefault();
-            void scan();
-          }}
+          onKeyDown={onBoxKey}
         />
         {/* On the page from the start, only its words change, so a screen reader says them (alert.tsx). The index is
             built once the screen opens: a moment, longer on a slow laptop with many products (CAT-7). */}
@@ -148,9 +206,12 @@ export function FindProducts({
           {search === undefined ? t("preparing") : null}
         </p>
       </div>
-      {answer && answer.asked !== "" && found ? (
-        <FoundList answer={answer} found={found} onPick={onPick} />
-      ) : null}
+      {/* A key pressed on a size bubbles up to here, so one listener serves them all. */}
+      <div ref={list} onKeyDown={onListKey}>
+        {answer && answer.asked !== "" && found ? (
+          <FoundList answer={answer} found={found} onPick={onPick} />
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -243,6 +304,7 @@ function FoundItem({
                 <Button
                   kind="second"
                   className="w-full justify-between"
+                  data-pick=""
                   onClick={() => onPick(item, size)}
                 >
                   {words}
