@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.306 · 22 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.307 · 22 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.307** (22 Dec 2026, SALE-16 built): the SALE-16 card says what it built, in four commits after the card's, each with Jack's yes, what the browser test measured, and notes for SALE-8 and DEBT-3. 03 v1.126 says how the count, the rescue file's stock and the receipts after a wipe work. Marked **(v1.307)**.
 
 **Changes in v1.306** (22 Dec 2026, SALE-16's card): the row becomes a card, Claude-led and S: the *Uza* search puts what this laptop sells often first; the rescue file carries the stock its sales took; and a wiped laptop's receipts go on from its own file. One change from the row: the file keeps format 1, with the stock as an optional part, as an app not yet updated refuses any other number. Marked **(v1.306)**.
 
@@ -3262,6 +3264,8 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 - [ ] `/sale/` within the counter's budget.
 **Tests:** beside the code: new `offline/often.test.ts`; `sale-find.test.tsx`, `rescue.test.ts` and `receipts.test.ts` grow; `frontend/e2e/sale-offline.spec.ts` confirms a sale with 3,000 old ones on the laptop.
 **Commits:** `docs(plan): sale-16's card` → `feat(frontend): the laptop counts what it sold in the last 30 days` → `feat(frontend): often-sold products come first on Uza` → `feat(frontend): the rescue file carries its sales' stock changes` → `feat(frontend): a wiped laptop's receipts go on from its own file` → `docs(plan): sale-16 says what it built`. Each feat commit holds its tests, written first.
+**Built** **(v1.307)**: in the plan Jack approved, four commits after the card's, each with his yes. *Count* (`3d3d9003`): `readSoldOften` and `useSoldOften` (`offline/often.ts`), the sales of the last 30 days by `documents`' own key `[type+client_time]`, each product once per sale; counted afresh from the sales, never kept as a number a save would have to move. *Search* (`74a2815c`): `find.tsx` hands the count to `findProducts`; the words wait for its first read, a scan never does. The browser test sells with 3,000 sales of the month on the laptop: 58 ms from the tap to the green line offline, 46 ms online, on Jack's laptop (51 and 58 ms at SALE-4, with none). *Stock in the file* (`aa2a337c`): `effects` on a record of the rescue file, its product, side and quantity alone; the import gives each an id of its own and no `posted_seq`, so the push and the pull treat it as the laptop's own. *Receipts* (`003c1ed7`): `receiptCount` (`offline/receipts.ts`) reads the count back from a number, at most nine digits, as the server does; the import moves the laptop's count up for the sales the file says it made itself, never down. No server change, no migration, no new database version on the laptop, no new package. `/sale/` weighs 294.1 KB of 300.
+**For later cards** **(v1.307)**: SALE-8 and DEBT-3: a pending effect that gains a field (a lot, a customer's balance) must be carried by the rescue file too: `rescue.ts` writes, checks and reads each field by name, so a new one is left behind without a word.
 
 | ID | Task | Size | After | Done when |
 |---|---|---|---|---|
