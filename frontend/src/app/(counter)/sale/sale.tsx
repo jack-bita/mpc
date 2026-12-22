@@ -13,7 +13,8 @@
 // offers *Uza* to them alone; this screen asks again, as anyone at the counter may type its address.
 //
 // The lines live in this screen's memory only: leaving it, Toka, the idle lock or a reload empties the sale, as
-// nothing is saved before *Thibitisha* (SALE-3's default). So while it has lines, the counter is busy, and no update
+// nothing is saved before *Thibitisha* (SALE-3's default). So while it has lines, or the green
+// line of the sale just kept, the counter is busy, and no update
 // reloads the page under them, in any tab (useCounterBusy, SYNC-13).
 //
 // "use client": it asks use-intl for words, keeps the sale, and reads the laptop's database, in the browser only.
@@ -77,7 +78,10 @@ function TheSale() {
   // What is typed in the search, and the sale just kept, until the next one starts.
   const [typed, setTyped] = useState("");
   const [kept, setKept] = useState<KeptSale | null>(null);
-  useCounterBusy(lines.length > 0);
+  // Busy while the green line shows too: an update that waited for the sale to end would reload the page the moment it
+  // did, and take the change with it while the seller counts it out (SALE-4's review). The next product, the idle lock
+  // or leaving the screen ends it, so no update waits for good.
+  useCounterBusy(lines.length > 0 || kept !== null);
 
   // The step as the laptop holds it today; never a number of the screen's own (SALE-1's note). Undefined while it is
   // read, and for a damaged one (stepOf): the lines show, their totals blank until a good step is read.

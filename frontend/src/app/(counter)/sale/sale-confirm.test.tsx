@@ -12,6 +12,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { counterIsQuiet } from "@/offline/busy";
 import { LAST_DEVICE_SEQ } from "@/offline/sync/meta";
 import { DAWA } from "@/test/devices";
 import { DAWA_DRAWER, PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
@@ -192,6 +193,21 @@ describe("Thibitisha", () => {
     await screen.findByRole("textbox", { name: `Idadi: ${KILO}` });
     expect(screen.queryByText(/^Mauzo yamehifadhiwa/)).toBeNull();
     expect(cash().value).toBe("");
+  });
+
+  it("keeps the counter busy while the green line shows, so no update takes the change away", async () => {
+    await theSale("70000");
+    fireEvent.click(button());
+    await keptLine();
+
+    await screen.findByText("Bado hakuna bidhaa kwenye mauzo haya.");
+    // Long enough for a busy counter that let go to have done so.
+    await new Promise((done) => setTimeout(done, 50));
+    expect(await counterIsQuiet()).toBe(false);
+
+    // She leaves the screen: quiet, so a waiting update may come.
+    cleanup();
+    await waitFor(async () => expect(await counterIsQuiet()).toBe(true));
   });
 
   it("gives the next sale the next number", async () => {
