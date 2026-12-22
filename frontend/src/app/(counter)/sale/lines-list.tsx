@@ -166,7 +166,8 @@ export function LinesList({
           {t("clear")}
         </Button>
       </div>
-      {/* Asked first, in a sheet loaded at the tap (clear-sheet.tsx). Drawn only while open, so it goes with its words. */}
+      {/* Asked first, in a sheet loaded at the tap (clear-sheet.tsx). Drawn only while open, so it goes with its
+          words. */}
       {asking ? (
         <Suspense fallback={null}>
           <ClearSheet

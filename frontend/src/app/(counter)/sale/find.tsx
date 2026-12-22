@@ -126,10 +126,10 @@ export function FindProducts({
       : undefined;
 
   // A scan of a kipimo's code adds it at once, and empties the box for the next scan, the keyboard kept in it, as a
-  // supermarket's till does (CAT-7's note). A scanner types the code and an Enter, so the Enter asks: the code read afresh, never the list on
-  // show, which may still answer the last text. Only a code that names one kipimo alone, the bag's code being the bag;
-  // a product's own code, or two hits, leave the list for the seller to pick the size. One that can't go on the sale
-  // (another side's, or no price) stays on show, saying why.
+  // supermarket's till does (CAT-7's note). A scanner types the code and an Enter, so the Enter asks: the code read
+  // afresh, never the list on show, which may still answer the last text. Only a code that names one kipimo alone,
+  // the bag's code being the bag; a product's own code, or two hits, leave the list for the seller to pick the size.
+  // One that can't go on the sale (another side's, or no price) stays on show, saying why.
   const device = useThisDevice();
   // One scan at a time: the code is read from the laptop's database before the box empties, and an Enter meanwhile,
   // a scanner that sends two or a seller who presses twice, would read the same code again and add a second bag.

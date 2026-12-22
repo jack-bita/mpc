@@ -8,9 +8,9 @@
 //                       being ended
 // Either way: "Karibu, Asha", her name and the side she works on in the bar, all in her own language and
 // font (UI-9), Toka and Badilisha mtu, and the idle lock. The counter's screens either way: Uza, for whoever may
-// sell on this laptop's side (SALE-3), Mahudhurio and Kompyuta hii. Siku na malipo yangu, a worker's own days and pay (WAGE-4),
-// Mipangilio yangu, and Hela ya chakula for whoever the owner gave its key (WAGE-7), only by the server: the office
-// screens need its session.
+// sell on this laptop's side (SALE-3), Mahudhurio and Kompyuta hii. Siku na malipo yangu, a worker's own days and
+// pay (WAGE-4), Mipangilio yangu, and Hela ya chakula for whoever the owner gave its key (WAGE-7), only by the
+// server: the office screens need its session.
 //
 // Nobody here, the PIN login shows, with its tiles from the laptop's own copy (SYNC-10):
 //   `me` refused, under 500        nobody here, or a session the server ended, with why

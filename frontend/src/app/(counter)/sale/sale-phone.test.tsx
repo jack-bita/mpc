@@ -1,7 +1,7 @@
 // sale-phone.test.tsx — the Uza screen on a phone (SALE-3, "working on a phone too"): the *Jumla* and the cash box
 // stay held at the bottom of the screen, however long the sale, and every button and box a finger taps is one of the
-// design's tall sizes (52 px or 44 px, ADR-0039); the number keys are sale-cash's and sale-lines' tests. jsdom draws no screen, so the test reads the classes that do it.
-// Fake data: every product, price and amount is made up.
+// design's tall sizes (52 px or 44 px, ADR-0039); the number keys are sale-cash's and sale-lines' tests. jsdom draws
+// no screen, so the test reads the classes that do it. Fake data: every product, price and amount is made up.
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
