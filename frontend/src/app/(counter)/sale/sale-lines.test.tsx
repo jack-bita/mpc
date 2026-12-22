@@ -122,6 +122,21 @@ describe("adding a line", () => {
     expect(lines()).toHaveLength(1);
   });
 
+  it("adds a code once for two quick Enters: a scanner that sends two, or a seller who presses twice", async () => {
+    const box = await theScreen();
+    await type("6201234500012");
+
+    // Both before the first has read the code: one scan, one bag.
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    await waitFor(() => expect(quantity(BAG).value).toBe("1"));
+    // Every read settled: still one bag.
+    await act(async () => {});
+    await new Promise((done) => setTimeout(done, 100));
+    expect(quantity(BAG).value).toBe("1");
+  });
+
   it("offers no button for what can't be sold here: another side's product, or no price", async () => {
     await theScreen();
     await type("mashudu");

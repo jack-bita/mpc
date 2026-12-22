@@ -131,7 +131,20 @@ export function FindProducts({
   // a product's own code, or two hits, leave the list for the seller to pick the size. One that can't go on the sale
   // (another side's, or no price) stays on show, saying why.
   const device = useThisDevice();
+  // One scan at a time: the code is read from the laptop's database before the box empties, and an Enter meanwhile,
+  // a scanner that sends two or a seller who presses twice, would read the same code again and add a second bag.
+  const scanning = useRef(false);
   async function scan(): Promise<boolean> {
+    // This Enter is the running scan's twin: taken as done, so it neither adds nor moves the keyboard.
+    if (scanning.current) return true;
+    scanning.current = true;
+    try {
+      return await scanOnce();
+    } finally {
+      scanning.current = false;
+    }
+  }
+  async function scanOnce(): Promise<boolean> {
     const code = typed.trim();
     if (db === null || device === null) return false;
     // The day read now, never the hook's: a scan may come before the screen's first read is done.
