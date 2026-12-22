@@ -135,6 +135,33 @@ describe("Thibitisha", () => {
     expect(quantity(BAG)).toBeDefined();
   });
 
+  it("isn't pressed by the second of two quick Enters in the empty search; a moment later it is", async () => {
+    await theSale();
+    fireEvent.change(search(), { target: { value: "" } });
+
+    fireEvent.keyDown(search(), { key: "Enter" });
+    expect(document.activeElement).toBe(cash());
+    fireEvent.keyDown(cash(), { key: "Enter" });
+
+    await act(() => db().outbox.count());
+    expect(await documents()).toEqual([]);
+
+    // She has looked at the Jumla, and presses again: the exact amount.
+    await new Promise((done) => setTimeout(done, 550));
+    fireEvent.keyDown(cash(), { key: "Enter" });
+    await keptLine();
+    expect(await documents()).toHaveLength(1);
+  });
+
+  it("is pressed at once by an Enter after an amount, however quick", async () => {
+    await theSale("70000");
+
+    act(() => cash().focus());
+    fireEvent.keyDown(cash(), { key: "Enter" });
+
+    await keptLine();
+  });
+
   it("leaves an empty sale for the next customer, the keyboard in an empty search", async () => {
     await theSale("70000");
 
