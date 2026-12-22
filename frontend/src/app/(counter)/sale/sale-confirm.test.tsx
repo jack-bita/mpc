@@ -373,6 +373,17 @@ describe("what holds it", () => {
     expect(isHeld()).toBe(true);
   });
 
+  it("is held for a product the office switched to lots while it was on the sale", async () => {
+    await theSale();
+    expect(isHeld()).toBe(false);
+
+    // A pull brings the switch: the line's own copy of the product is older.
+    await act(() => db().product.put({ ...PUMBA, tracks_batches: true }));
+
+    expect(await screen.findByText(/namba ya batch/)).toBeDefined();
+    expect(isHeld()).toBe(true);
+  });
+
   it("is held for more than the shelf holds, only where the side blocks it", async () => {
     await db().stock_balance.put({ ...PUMBA_STOCK, quantity: "10.000" });
     await theSale();

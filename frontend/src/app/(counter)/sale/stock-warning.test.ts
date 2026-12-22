@@ -11,7 +11,14 @@ import { BAG_65000, PUMBA_BAG } from "./test-shop";
 
 /** Pumba's stock on Dawa: 1,335.5 kg, mifuko 26 + kilo 35.5. */
 const STOCK = new Map<string, LineStock>([
-  [PUMBA.id, { stock: new Decimal("1335.5"), units: [PUMBA_BAG, PUMBA_KILO] }],
+  [
+    PUMBA.id,
+    {
+      stock: new Decimal("1335.5"),
+      units: [PUMBA_BAG, PUMBA_KILO],
+      tracksBatches: false,
+    },
+  ],
 ]);
 
 /** A sale of `bags` bags and `kilos` kilos of pumba. */
@@ -42,7 +49,11 @@ describe("taking more than the stock", () => {
     const exactly = new Map<string, LineStock>([
       [
         PUMBA.id,
-        { stock: new Decimal("1335"), units: [PUMBA_BAG, PUMBA_KILO] },
+        {
+          stock: new Decimal("1335"),
+          units: [PUMBA_BAG, PUMBA_KILO],
+          tracksBatches: false,
+        },
       ],
     ]);
     expect(overStock(sale("26", "35"), exactly)).toEqual(new Set());
@@ -54,7 +65,10 @@ describe("taking more than the stock", () => {
 
   it("warns of any sale from a shelf below 0", () => {
     const below = new Map([
-      [PUMBA.id, { stock: new Decimal("-20"), units: [] }],
+      [
+        PUMBA.id,
+        { stock: new Decimal("-20"), units: [], tracksBatches: false },
+      ],
     ]);
     expect(overStock(sale("1", "1"), below)).toEqual(new Set([PUMBA.id]));
   });

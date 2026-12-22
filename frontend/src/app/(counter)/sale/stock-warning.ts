@@ -19,10 +19,12 @@ import { useShopDatabase } from "@/offline/this-shop";
 
 import { type SaleLine, wholeQuantity } from "./lines";
 
-/** A product's stock on this side, in its base unit, and its vipimo, to write it in. */
+/** A product as the laptop holds it now: its stock on this side, in its base unit; its vipimo, to write it in; and
+ * whether it tracks lots, which the office may switch on after the line was added, until its first goods come. */
 export interface LineStock {
   stock: Big;
   units: SellingUnitRow[];
+  tracksBatches: boolean;
 }
 
 /** The sale's products as the laptop holds them now, by id: null for one gone from the laptop, archived by a pull while
@@ -75,7 +77,12 @@ export async function readLineStocks(
       .where("product")
       .equals(product)
       .toArray();
-    stocks.set(product, { stock, units });
+    const row = await db.product.get(product);
+    stocks.set(product, {
+      stock,
+      units,
+      tracksBatches: row?.tracks_batches === true,
+    });
   }
   return stocks;
 }

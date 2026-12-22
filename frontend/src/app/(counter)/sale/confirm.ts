@@ -163,7 +163,12 @@ export function whyHeld({
 
   // A medicine must say which lot it came from (S3), and picking the lot is SALE-8's. The server refuses a line of one
   // with no lot, after the customer has left with it: so held here (Jack, SALE-4: A).
-  const withLots = lines.find((line) => line.product.tracks_batches);
+  // By the laptop's row now, not only the line's own copy: a pull may bring the switch while the line is on the sale.
+  const withLots = lines.find(
+    (line) =>
+      line.product.tracks_batches ||
+      stocks?.get(line.product.id)?.tracksBatches === true,
+  );
   if (withLots !== undefined)
     return { kind: "lots", product: withLots.product.name };
 

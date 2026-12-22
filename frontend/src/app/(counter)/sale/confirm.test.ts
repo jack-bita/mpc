@@ -197,7 +197,10 @@ describe("the drawer", () => {
 describe("what holds Thibitisha", () => {
   const stockOfPumba = (stock: string) =>
     new Map<string, LineStock>([
-      [PUMBA.id, { stock: new Decimal(stock), units: [PUMBA_BAG] }],
+      [
+        PUMBA.id,
+        { stock: new Decimal(stock), units: [PUMBA_BAG], tracksBatches: false },
+      ],
     ]);
   const ready: Checked = {
     lines: LINES,
