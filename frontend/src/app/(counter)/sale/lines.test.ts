@@ -7,7 +7,7 @@ import { Decimal } from "@/lib/decimal";
 import type { PriceRow, SellingUnitRow } from "@/offline/db";
 import { KILO_1400, PUMBA, PUMBA_KILO } from "@/test/shop-lists";
 
-import { addOne, type SaleLine, wholeQuantity, workOut } from "./lines";
+import { addOne, type SaleLine, stepOf, wholeQuantity, workOut } from "./lines";
 
 const PUMBA_BAG: SellingUnitRow = {
   ...PUMBA_KILO,
@@ -142,4 +142,18 @@ describe("the sums", () => {
   it("is 0 for a sale with no lines", () => {
     expect(workOut([], ONE).total?.toString()).toBe("0");
   });
+});
+
+describe("the shop's rounding step, as the laptop holds it", () => {
+  it.each(["1.00", "50", "0.50", "100.00"])("takes %s", (stored) => {
+    expect(stepOf(stored)?.eq(new Decimal(stored))).toBe(true);
+  });
+
+  // A damaged row must never stop the screen: no step, so no sums, as a damaged block rule reads as off.
+  it.each(["0", "0.00", "-50", "0.001", "abc", "", " 50", "1e2"])(
+    "refuses %j",
+    (stored) => {
+      expect(stepOf(stored)).toBeUndefined();
+    },
+  );
 });

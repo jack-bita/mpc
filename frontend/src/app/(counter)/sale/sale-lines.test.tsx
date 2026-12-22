@@ -174,6 +174,17 @@ describe("the sums", () => {
     await waitFor(() => expect(jumla()).toBe(tsh("3950")));
   });
 
+  it("keeps working with a damaged rounding step: the line is there, its sums blank", async () => {
+    await roundingStep("abc");
+    await theScreen();
+    await pick("Kilo");
+
+    expect(
+      await screen.findByRole("textbox", { name: `Idadi: ${KILO}` }),
+    ).toBeDefined();
+    expect(jumla()).toBe("");
+  });
+
   it("says what a quantity must be, and shows no Jumla, while it isn't one", async () => {
     await theScreen();
     await pick("Kilo");

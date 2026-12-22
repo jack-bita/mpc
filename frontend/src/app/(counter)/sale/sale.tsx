@@ -26,13 +26,12 @@ import { PageHeader } from "@/components/design/page-header";
 import { useThisDevice } from "@/features/devices/this-device";
 import { usePersonAtCounter } from "@/features/login/at-the-counter";
 import { maySell } from "@/features/sales/may-sell";
-import { Decimal } from "@/lib/decimal";
 import { useCounterBusy } from "@/offline/busy";
 import { useRule } from "@/offline/reference";
 
 import { FindProducts, type PickedBy } from "./find";
 import type { FoundProduct, FoundSize } from "./found";
-import { addOne, type SaleLine, workOut } from "./lines";
+import { addOne, type SaleLine, stepOf, workOut } from "./lines";
 import { LinesList } from "./lines-list";
 import { SaleFoot } from "./sale-foot";
 import { useLineStocks } from "./stock-warning";
@@ -71,15 +70,12 @@ function TheSale() {
   useCounterBusy(lines.length > 0);
 
   // The step as the laptop holds it today; never a number of the screen's own (SALE-1's note). Undefined while it is
-  // read: the lines show, their totals a moment later.
+  // read, and for a damaged one (stepOf): the lines show, their totals blank until a good step is read.
   const stepText = useRule(ROUNDING_STEP, null);
-  const worked = useMemo(
-    () =>
-      stepText === undefined
-        ? undefined
-        : workOut(lines, new Decimal(stepText)),
-    [lines, stepText],
-  );
+  const worked = useMemo(() => {
+    const step = stepOf(stepText);
+    return step === undefined ? undefined : workOut(lines, step);
+  }, [lines, stepText]);
 
   // This side's stock of each product on the sale, and whether the side blocks selling past it (ADR-0010).
   const stocks = useLineStocks(lines);

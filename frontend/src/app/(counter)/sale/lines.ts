@@ -76,6 +76,22 @@ export function addOne(
   };
 }
 
+/** A money step as the shop's rounding takes it: above zero, with at most two places (roundMoney and fit refuse any
+ * other, and would stop the screen mid-sale). */
+const STEP = /^[0-9]+(\.[0-9]{1,2})?$/;
+
+/**
+ * The shop's rounding step from its stored text, or undefined for a damaged one: "abc", "0", "0.001". The server
+ * never stores such a step; a damaged copy on the laptop must still never stop the Uza screen, so the sums are left
+ * blank instead, as a damaged `stock.block_negative` reads as off.
+ */
+export function stepOf(stored: string | null | undefined): Big | undefined {
+  if (stored === null || stored === undefined || !STEP.test(stored))
+    return undefined;
+  const step = new Decimal(stored);
+  return step.gt("0") ? step : undefined;
+}
+
 /** A sale's sums: each line's, undefined for one whose quantity isn't a number yet; and the *Jumla*, undefined until
  * every line has a number, as a total that leaves a line out would be wrong. */
 export interface Worked {
