@@ -125,6 +125,22 @@ describe("Thibitisha", () => {
     expect(await documents()).toHaveLength(1);
   });
 
+  it("holds the lines still while it saves: what is kept is what the screen showed", async () => {
+    await theSale("70000");
+
+    fireEvent.click(button());
+    // Before the save is done: a number typed, and a line taken off, change nothing.
+    fireEvent.change(quantity(KILO), { target: { value: "9" } });
+    expect((quantity(KILO) as HTMLInputElement).value).toBe("2");
+    fireEvent.click(screen.getByRole("button", { name: `Ondoa ${BAG}` }));
+    expect(quantity(BAG)).toBeDefined();
+
+    expect(await keptLine()).toContain(`Jumla: ${tsh("67800")}`);
+    expect(await documents()).toMatchObject([
+      { payload: { total: "67800.00" } },
+    ]);
+  });
+
   it("isn't pressed by an Enter held down on the way from the search", async () => {
     // Enter in the empty search brings the keyboard to the cash; the same key still down repeats there.
     await theSale();
