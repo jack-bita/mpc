@@ -5,7 +5,8 @@
     a blocked device's key        401 device.blocked
     a paired device's key         200: its shop's sides, accounts, people and rules (the registry's tables), each
                                   rule's default, the cursor: the last change number the copy holds, and the
-                                  laptop's own last number, which its count carries on from
+                                  laptop's own last numbers, its record's and its receipt's, which its counts carry
+                                  on from
 
 The cursor is read before the rows. A change that commits between the two reads is then in the rows, and the device
 pulls it again later, which does no harm. Read after them, it could be counted in the cursor yet missing from the rows,
@@ -31,6 +32,7 @@ from apps.core.permissions import RoleTemplate
 from apps.core.tenancy import shop_context
 from apps.people.models import Device, StaffMember, User
 from apps.people.services import add_staff, block, confirm_pairing, start_pairing
+from apps.sales.tests.helpers import sold_bag
 from apps.shops.models import Setting, Shop, Side
 from apps.shops.selectors import shop_today
 from apps.shops.services import add_side, rename_side
@@ -104,6 +106,7 @@ def test_bootstrap_has_reference_data(
         "min_app_version",
         "cursor",
         "last_device_seq",
+        "last_receipt_number",
         "side",
         "payment_account",
         "staff",
@@ -186,6 +189,18 @@ def test_bootstrap_names_the_laptops_last_number(shop_a: Shop, paired: tuple[Dev
     with shop_context(shop_a):
         Device.objects.filter(pk=device.pk).update(last_device_seq=57)
     assert a_browser(key).get(BOOTSTRAP).json()["last_device_seq"] == 57
+
+
+def test_bootstrap_names_the_laptops_last_receipt(
+    shop_a: Shop, dawa: Side, manager: StaffMember, paired: tuple[Device, str]
+) -> None:
+    # As its last number, its receipts' count is wiped with the laptop's database, and the shop's sales on the server
+    # say where it stood (SALE-4): filled again after D1-0012, its next receipt is D1-0013. How the number is read from
+    # the sales is test_receipt_numbers.py's.
+    device, key = paired
+    assert a_browser(key).get(BOOTSTRAP).json()["last_receipt_number"] == 0
+    sold_bag(dawa, device, manager, number=f"D{device.code}-0012")
+    assert a_browser(key).get(BOOTSTRAP).json()["last_receipt_number"] == 12
 
 
 @pytest.mark.django_db(transaction=True)
@@ -305,7 +320,15 @@ def test_answer_shape_names_every_registry_table() -> None:
     # The answer's documented shape (the API schema, and the app's types made from it) names each registry table with
     # the registry's own fields, so a table a later card adds can't reach devices undocumented, or the other way round.
     fields = BootstrapAnswer().fields
-    assert list(fields) == ["shop", "min_app_version", "cursor", "last_device_seq", *REGISTRY, "setting_keys"]
+    assert list(fields) == [
+        "shop",
+        "min_app_version",
+        "cursor",
+        "last_device_seq",
+        "last_receipt_number",
+        *REGISTRY,
+        "setting_keys",
+    ]
     for code, entry in REGISTRY.items():
         assert type(fields[code].child) is entry.serializer  # type: ignore[attr-defined]
 

@@ -142,6 +142,7 @@ export const BOOTSTRAP: Schemas["BootstrapAnswer"] = {
   min_app_version: 1,
   cursor: 120,
   last_device_seq: 57,
+  last_receipt_number: 11,
   side: [DAWA_SIDE],
   payment_account: [DAWA_DRAWER],
   staff: [ASHA],

@@ -1,14 +1,19 @@
-"""apps/sales/tests/helpers.py — the sale tests' shared rows: pumba by the bag and by the kilo, and a side's cash
-drawer, for the tests of post_sale (SALE-2) and of the sale a laptop pushes (SALE-15, in apps/sync/tests, as `sync` may
-import `sales` but not the other way round). Tests only. Fake data only: the repo is public (03 §10).
+"""apps/sales/tests/helpers.py — the sale tests' shared rows: pumba by the bag and by the kilo, a side's cash drawer,
+and a bag sold under a receipt number, for the tests of post_sale (SALE-2), of the sale a laptop pushes (SALE-15) and of
+a laptop's last receipt (SALE-4), these last two in apps/sync/tests too, as `sync` may import `sales` but not the other
+way round. Tests only. Fake data only: the repo is public (03 §10).
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
 from apps.catalog.models import SellingUnit
 from apps.catalog.services import NewUnit, StartingSide, add_product_with_units
 from apps.core.tenancy import shop_context
+from apps.people.models import Device, StaffMember
+from apps.sales.models import Sale
+from apps.sales.services import CashTaken, FromTheCounter, NewLine, post_sale
 from apps.shops.models import PaymentAccount, PaymentAccountKind, PaymentAccountSide, Side
 
 
@@ -56,3 +61,36 @@ def drawer_of(side: Side) -> PaymentAccount:
     # The side's own cash drawer, which add_side made with it (SHOP-2).
     with shop_context(side.shop_id):
         return PaymentAccountSide.objects.get(side=side, account__kind=PaymentAccountKind.CASH_DRAWER).account
+
+
+def sold_bag(
+    side: Side, device: Device, by: StaffMember, *, number: str, seq: int = 1, bag: SellingUnit | None = None
+) -> Sale:
+    # A bag of pumba sold on `side` for 65,000 in cash, its receipt `number`, sent by `device` as its record `seq`.
+    # `bag`: the bag of a pumba already on the side, for a second sale; None adds one.
+    unit = bag or pumba_units(side)[0]
+    price = Decimal("65000")
+    at = dt.datetime(2026, 12, 22, 7, 14, tzinfo=dt.UTC)  # 10:14 in Arusha (UTC+3)
+    with shop_context(side.shop_id):
+        return post_sale(
+            sale_id=uuid.uuid7(),
+            side=side,
+            number=number,
+            counter=FromTheCounter(device=device, device_seq=seq, client_time=at, received_at=at),
+            lines=[
+                NewLine(
+                    line_id=uuid.uuid7(),
+                    product=unit.product,
+                    selling_unit=unit,
+                    quantity=Decimal("1"),
+                    list_price=price,
+                    floor_price=None,
+                    unit_price=price,
+                    line_total=price,
+                )
+            ],
+            step=Decimal("1"),
+            cash=CashTaken(payment_id=uuid.uuid7(), account=drawer_of(side), amount=price),
+            occurred_at=at,
+            by=by,
+        )
