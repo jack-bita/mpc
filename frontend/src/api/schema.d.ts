@@ -2007,6 +2007,8 @@ export interface components {
             cursor: number;
             /** @description The laptop's own last number: its next record is this plus one, never 1 again. */
             last_device_seq: number;
+            /** @description The count on the laptop's last receipt the server knows: 12 for D1-0012, so its next sale is 13; 0 when it sold nothing yet. */
+            last_receipt_number: number;
             side: components["schemas"]["SideRecord"][];
             payment_account: components["schemas"]["PaymentAccountRecord"][];
             staff: components["schemas"]["StaffRecord"][];

@@ -13,7 +13,7 @@ import {
 import { APP_NUMBER } from "@/lib/version";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
+import { ASHA, BAG_SOLD, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { bootstrap, needsBootstrap, WrongShop } from "./bootstrap";
@@ -21,8 +21,10 @@ import { AppTooOld } from "./pull";
 import {
   CURSOR,
   LAST_DEVICE_SEQ,
+  LAST_RECEIPT_NUMBER,
   readCursor,
   readLastDeviceSeq,
+  readLastReceiptNumber,
   REFILL_NEEDED,
 } from "./meta";
 
@@ -144,6 +146,48 @@ describe("the bootstrap", () => {
     expect(await readLastDeviceSeq(db)).toBe(70);
   });
 
+  it("brings the laptop's last receipt back, so its next sale goes on from it", async () => {
+    // The server knows V1-0011: wiped and filled again, the laptop's next receipt is 0012, never 0001 (SALE-4).
+    freshDatabase();
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await readLastReceiptNumber(db)).toBe(11);
+  });
+
+  it("keeps its own last receipt when filled again, if it is ahead of the server's", async () => {
+    // Three sales wait in its outbox (0012 to 0014): the server's 11 would hand 0012 to a second customer.
+    freshDatabase();
+    await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: 14 });
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await readLastReceiptNumber(db)).toBe(14);
+  });
+
+  it.each([
+    ["the laptop's own count stands", 14, 14],
+    ["a wiped laptop starts from 0, never from no number at all", null, 0],
+    ["and a count already spoiled is put right", NaN, 0],
+  ])("reads a server that sends no receipt count: %s", async (_, own, kept) => {
+    // The server put back to the release before SALE-4, while the laptop kept its newer app.
+    freshDatabase();
+    if (own !== null)
+      await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: own });
+    // Undefined leaves the field out of the JSON, as the older server's answer has none.
+    answer("GET", BOOTSTRAP_ROUTE, {
+      status: 200,
+      body: { ...BOOTSTRAP, last_receipt_number: undefined },
+    });
+
+    await bootstrap(db);
+
+    expect(await readLastReceiptNumber(db)).toBe(kept);
+    expect((await db.meta.get(LAST_RECEIPT_NUMBER))?.value).toBe(kept);
+  });
+
   it("is needed again by a laptop filled before its number was kept", async () => {
     // Filled by SYNC-7, before the bootstrap named the laptop's last number: it has a cursor but no
     // number, so it could never save. It fills itself again, once, and learns where its count stands.
@@ -156,6 +200,25 @@ describe("the bootstrap", () => {
 
     expect(await readLastDeviceSeq(db)).toBe(57);
     expect(await needsBootstrap(db)).toBe(false);
+  });
+
+  it("drops the pending effects its cursor has passed when filled again, and keeps the rest", async () => {
+    // Filled again at change 120. A sale posted at 119 is in the totals it brings, and would be counted twice; one
+    // posted at 121, or not sent yet, is in none of them, and its bag must stay off the shelf (SALE-4).
+    freshDatabase();
+    await db.pending_effects.bulkPut([
+      { ...BAG_SOLD, id: "counted", document_id: "d1", posted_seq: 119 },
+      { ...BAG_SOLD, id: "at-cursor", document_id: "d2", posted_seq: 120 },
+      { ...BAG_SOLD, id: "later", document_id: "d3", posted_seq: 121 },
+      { ...BAG_SOLD, id: "unsent", document_id: "d4", posted_seq: null },
+    ]);
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(
+      (await db.pending_effects.toArray()).map((row) => row.id).sort(),
+    ).toEqual(["later", "unsent"]);
   });
 
   it("keeps no record the server no longer sends, when filled again", async () => {

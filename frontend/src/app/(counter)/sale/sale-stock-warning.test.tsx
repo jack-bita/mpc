@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DAWA } from "@/test/devices";
-import { PUMBA_STOCK } from "@/test/shop-lists";
+import { BAG_SOLD, PUMBA_STOCK } from "@/test/shop-lists";
 
 import { db, fillTheLaptop, product, theScreen, type } from "./test-shop";
 
@@ -85,6 +85,35 @@ describe("too little stock", () => {
     );
 
     await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
+  });
+
+  it("counts what was just sold here: with a bag gone, 26 is one too many, and the list says 25", async () => {
+    // A sale of a bag kept on this laptop, which the server hasn't counted yet (SALE-4). Both reads see it at once: the
+    // found product's stock and the warning's.
+    await bags("26");
+    const pumba = await product("Pumba ya mahindi");
+    expect(
+      within(pumba).getByText("Mzigo: mifuko 26 + kilo 35.5"),
+    ).toBeDefined();
+    expect(screen.queryByText(WARNING)).toBeNull();
+
+    await act(() =>
+      db().pending_effects.add({
+        ...BAG_SOLD,
+        id: "019a5e00-0000-7000-8000-000000000342",
+        document_id: "019a5e00-0000-7000-8000-000000000343",
+        posted_seq: null,
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Kompyuta hii inaonyesha mzigo wa mifuko 25 + kilo 35.5 tu.",
+      ),
+    ).toBeDefined();
+    expect(
+      await screen.findByText("Mzigo: mifuko 25 + kilo 35.5"),
+    ).toBeDefined();
   });
 
   it("says the shop blocks it where this side's rule is on", async () => {

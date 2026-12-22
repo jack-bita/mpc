@@ -1580,6 +1580,8 @@
     "title": "Records the server refused",
     "clock": "{name}: {action}, at {time}",
     "clockOnDay": "{name}: {action}, {date} at {time}",
+    "sale": "{name}: Sale, receipt {number}, {total}, at {time}",
+    "saleOnDay": "{name}: Sale, receipt {number}, {total}, {date} at {time}",
     "other": "Record number {number}",
     "otherOnDay": "Record number {number}, {date}",
     "unknownPerson": "Unknown worker",
@@ -1670,7 +1672,23 @@
       "given": "Cash given",
       "change": "Change: {amount}",
       "short": "Still owed: {amount}",
+      "tooMuch": "This is far too much for this sale. Check it again.",
       "invalid": "Type a whole number of shillings, with no cents."
+    },
+    "confirm": {
+      "action": "Confirm",
+      "kept": "Sale saved · Receipt {number}",
+      "total": "Total: {total}",
+      "totalAndChange": "Total: {total} · Change: {change}",
+      "held": {
+        "noTotal": "The total isn't ready: check each quantity.",
+        "lots": "{product} has a batch number, and can't be sold here yet. Remove it to go on.",
+        "gone": "{product} is no longer sold. Remove it to go on.",
+        "overStock": "{product}: this is more than there is in stock, and the shop blocks selling more.",
+        "noDrawer": "This side has no cash drawer on this laptop. Tell the manager."
+      },
+      "firstSync": "Wait a moment: this laptop is still getting the shop's data for the first time. Try again shortly.",
+      "failed": "The sale was not saved. Try again; if it fails again, tell the manager."
     },
     "stock": {
       "over": "This laptop shows only {stock} in stock.",

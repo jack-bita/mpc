@@ -35,6 +35,13 @@ export const LAST_SERVER_TIME = "last_server_time";
  * no number, and is filled again (needsBootstrap). */
 export const LAST_DEVICE_SEQ = "last_device_seq";
 
+/** The count on the last receipt this laptop gave (SALE-4): 12 for V1-0012, so the next sale is 0013. Kept as the
+ * record's number is, and for the same reasons: each sale's save moves it in its own transaction (outbox.ts), and the
+ * bootstrap brings the server's back after a wipe. A count of its own, not the record's number: clock-ins take record
+ * numbers too, and the shop's receipts would jump from 0012 to 0019 with nobody able to say why. Missing until a
+ * bootstrap that knows it, which means 0: a laptop filled before SALE-4 could not sell. */
+export const LAST_RECEIPT_NUMBER = "last_receipt_number";
+
 /** When the next push may go, in milliseconds by the laptop's clock, after the server said "try later"
  * or a push failed (backoff.ts). Kept here, not in a tab's memory, so every tab waits alike (SYNC-9).
  * Missing while no push waits. */
@@ -72,6 +79,13 @@ export async function readLastDeviceSeq(
 ): Promise<number | null> {
   const row = await db.meta.get(LAST_DEVICE_SEQ);
   return typeof row?.value === "number" ? row.value : null;
+}
+
+/** The count on the laptop's last receipt, 0 when it gave none yet, or when the note is no whole number: JavaScript's
+ * NaN is a number too, and one kept here would write "V1-0NaN" on every receipt after it (SALE-4's review). */
+export async function readLastReceiptNumber(db: ShopDatabase): Promise<number> {
+  const count = (await db.meta.get(LAST_RECEIPT_NUMBER))?.value;
+  return typeof count === "number" && Number.isInteger(count) ? count : 0;
 }
 
 /** The refusal the service worker heard, or null: a note some other app wrote reads as none. */

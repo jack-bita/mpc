@@ -1,5 +1,6 @@
 // outbox.ts — the laptop's outbox (SYNC-8, 03 §6.2): saving a document, with its number and its outbox
-// row, in one transaction; and the live list of the records the server refused, set aside.
+// row, and a sale's receipt number too (SALE-4), in one transaction; and the live list of the records the
+// server refused, set aside.
 //
 // A counter screen never sends anything itself. It saves here and is done at once, online or offline;
 // the push (sync/push.ts) takes what waits in the outbox to the server later, in number order: 2 s after
@@ -16,15 +17,21 @@ import { newId } from "@/lib/ids";
 import { checkPhotosNamed, type LabelledPhoto } from "./attachments";
 import type { DocumentRow, PendingEffectRow, ShopDatabase } from "./db";
 import { tellRecordSaved } from "./sync/asks";
-import { LAST_DEVICE_SEQ, readLastDeviceSeq } from "./sync/meta";
+import { type ReceiptMaker, receiptNumber } from "./receipts";
+import {
+  LAST_DEVICE_SEQ,
+  LAST_RECEIPT_NUMBER,
+  readLastDeviceSeq,
+  readLastReceiptNumber,
+} from "./sync/meta";
 import { waitingInOrder } from "./waiting";
 import { useShopDatabase } from "./this-shop";
 
 /** What a screen hands over to save: the document without what the save fills in, its id and its time. */
 export type Draft = Omit<DocumentRow, "id" | "client_time">;
 
-/** A stock or balance change of the document, as a screen hands it over. Nothing yet: the sale and
- * payment cards add what it changes and by how much. Its id, document and posted_seq are filled in here. */
+/** A stock change of the document, as a screen hands it over: which product, on which side, by how much (SALE-4). Its
+ * id, document and posted_seq are filled in here. */
 export type EffectDraft = Omit<
   PendingEffectRow,
   "id" | "document_id" | "posted_seq"
@@ -96,16 +103,50 @@ export function checkDraft(draft: Draft): void {
  * transaction that writes a drawer waits for the one before it: the second reads the number the first
  * left, never the same one.
  */
-export async function saveDocument(
+export function saveDocument(
   db: ShopDatabase,
   draft: Draft,
   effects: readonly EffectDraft[] = [],
   photos: readonly LabelledPhoto[] = [],
 ): Promise<SavedDocument> {
+  return save(db, draft, effects, photos, null);
+}
+
+/** A sale as saved, with the number on its receipt: "V1-0012". */
+export type SavedWithReceipt = SavedDocument & { number: string };
+
+/**
+ * Saves a sale as saveDocument does, and gives it the laptop's next receipt number (SALE-4, ADR-0007), in the same
+ * transaction: a save that fails takes no number, so no receipt names a sale that isn't there, and two tabs never give
+ * one number to two customers. The screen can't put the number in its draft, as only the save knows it: it goes into
+ * the payload as `number`, where the server reads it (SALE-15), and comes back for the screen to show.
+ */
+export async function saveWithReceipt(
+  db: ShopDatabase,
+  draft: Draft,
+  maker: ReceiptMaker,
+  effects: readonly EffectDraft[] = [],
+): Promise<SavedWithReceipt> {
+  const saved = await save(db, draft, effects, [], maker);
+  return {
+    ...saved,
+    number: (saved.payload as { number: string }).number,
+  };
+}
+
+// The one save behind both. `maker`: the laptop whose next receipt number the document takes, or null for a kind of
+// record that has no receipt, as a clock-in.
+async function save(
+  db: ShopDatabase,
+  draft: Draft,
+  effects: readonly EffectDraft[],
+  photos: readonly LabelledPhoto[],
+  maker: ReceiptMaker | null,
+): Promise<SavedDocument> {
   checkDraft(draft);
   checkPhotosNamed(draft.payload, photos);
   // The laptop's own clock, with its zone (`Z`), as every time a laptop sends must name it (ATT-1).
-  const made: DocumentRow = {
+  const unnumbered: DocumentRow = {
     ...draft,
     id: newId(),
     client_time: new Date().toISOString(),
@@ -126,6 +167,19 @@ export async function saveDocument(
       const device_seq = last + 1;
       // Far past any laptop's life, but a number the server refuses would stop every push after it.
       if (device_seq > HIGHEST_DEVICE_SEQ) throw new BrokenDraft("device_seq");
+      let made = unnumbered;
+      if (maker !== null) {
+        const count = (await readLastReceiptNumber(db)) + 1;
+        // A plain object, as checkDraft made sure, so its parts are kept beside the number.
+        made = {
+          ...unnumbered,
+          payload: {
+            ...(unnumbered.payload as object),
+            number: receiptNumber(maker, count),
+          },
+        };
+        await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: count });
+      }
       await db.documents.add(made);
       await db.outbox.add({
         id: made.id,

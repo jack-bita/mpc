@@ -7,9 +7,10 @@
 // never reached the attendance book. So someone must see it, and the manager decide: the counter lists each,
 // read live (useNeedsAttention, outbox.ts), with what it was, why, and "tell the manager".
 //
-// Here, beside the counter's frame, for every counter screen: the clock-in screen shows it first (SYNC-11),
-// and the sale and payment screens can show it the same way. A record is named by its kind when the counter
-// knows it (a clock-in: who, which tap, when), else by its number on this laptop.
+// Here, beside the counter's frame, for every counter screen: the clock-in screen shows it (SYNC-11), and the sale
+// screen (SALE-4); the payment screens can show it the same way. A record is named by its kind when the counter
+// knows it (a clock-in: who, which tap, when; a sale: who, its receipt, its total, when), else by its number on
+// this laptop.
 //
 // "use client": it asks use-intl for words, and reads the laptop's database, in the browser only.
 "use client";
@@ -20,11 +21,30 @@ import { useTranslations } from "use-intl";
 import { Alert, AlertDescription, AlertTitle } from "@/components/design/alert";
 import { useThisDevice } from "@/features/devices/this-device";
 import { useRefusedRecordWords } from "@/i18n/refused-record";
-import { dayPart, formatDate, formatTime } from "@/lib/format";
+import { Decimal } from "@/lib/decimal";
+import { dayPart, formatDate, formatMoney, formatTime } from "@/lib/format";
 import { CLOCK, useClockDay } from "@/offline/clock-today";
 import { type SetAside, useNeedsAttention } from "@/offline/outbox";
+import { SALE } from "@/offline/receipts";
 import { useStaff } from "@/offline/reference";
 import { shopToday } from "@/offline/rules";
+
+/** A total formatMoney can write: whole shillings, "67800.00", at most the twelve digits a money column holds. */
+const WHOLE_SHILLINGS = /^[0-9]{1,12}(\.0{1,2})?$/;
+
+/** A sale's receipt number and total, from its document; null for a damaged one (a bug's, or a rescue file's), as
+ * formatMoney throws on a total it can't write, and a warning that stops on one record would hide every other. */
+function saleOf(payload: unknown): { number: string; total: string } | null {
+  const { number, total } = (payload ?? {}) as {
+    number?: unknown;
+    total?: unknown;
+  };
+  return typeof number === "string" &&
+    typeof total === "string" &&
+    WHOLE_SHILLINGS.test(total)
+    ? { number, total }
+    : null;
+}
 
 export function NeedsAttention() {
   const t = useTranslations("needsAttention");
@@ -52,23 +72,35 @@ export function NeedsAttention() {
   const nameOf = (staffId: string) =>
     staff.find((row) => row.id === staffId)?.display_name ?? t("unknownPerson");
 
-  /** What the record was: a clock-in by who, which tap and when; any other kind by its number. Made on
-   * another day, with its date: a record set aside stays on the laptop until someone clears it (04 §20), so
-   * Monday's must not read as today's on Friday. */
+  /** What the record was: a clock-in by who, which tap and when; a sale by who, the number on the customer's paper, its
+   * total and when, so the manager finds it by that paper; any other kind by its number. Made on another day, with its
+   * date: a record set aside stays on the laptop until someone clears it (04 §20), so Monday's must not read as today's
+   * on Friday. */
   function whatItWas({ document, device_seq }: SetAside): string {
     const day = shopToday(zone, Date.parse(document.client_time));
     const date = day === today ? null : formatDate(document.client_time, zone);
+    const time = attendance("timeOfDay", {
+      time: formatTime(document.client_time, zone),
+      part: dayPart(document.client_time, zone),
+    });
     const kind = (document.payload as { kind?: unknown } | null)?.kind;
     if (document.type === CLOCK && (kind === "in" || kind === "out")) {
       const clock = {
         name: nameOf(document.created_by),
         action: attendance(kind === "in" ? "clockIn" : "clockOut"),
-        time: attendance("timeOfDay", {
-          time: formatTime(document.client_time, zone),
-          part: dayPart(document.client_time, zone),
-        }),
+        time,
       };
       return date ? t("clockOnDay", { ...clock, date }) : t("clock", clock);
+    }
+    const sold = document.type === SALE ? saleOf(document.payload) : null;
+    if (sold !== null) {
+      const sale = {
+        name: nameOf(document.created_by),
+        number: sold.number,
+        total: formatMoney(new Decimal(sold.total)),
+        time,
+      };
+      return date ? t("saleOnDay", { ...sale, date }) : t("sale", sale);
     }
     return date
       ? t("otherOnDay", { number: device_seq, date })

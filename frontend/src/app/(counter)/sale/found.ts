@@ -3,8 +3,8 @@
 // itself is CAT-7's (search.ts), and how a line is added is the lines' own.
 //
 // Read from the laptop alone (rule 5, ADR-0019), in one read transaction, live: a pull that brings a new price, a
-// new stock total or a new kipimo while the list is on show redraws it, with no reload, as the search's own list
-// does (use-product-search.ts).
+// new stock total or a new kipimo, or a sale kept here, while the list is on show redraws it, with no reload, as the
+// search's own list does (use-product-search.ts).
 import type { Big } from "big.js";
 import { useLiveQuery } from "dexie-react-hooks";
 
@@ -108,6 +108,7 @@ export function useFound(
             [
               db.product,
               db.stock_balance,
+              db.pending_effects, // stockOf adds what was sold here since (SALE-4)
               db.selling_unit,
               db.product_side,
               db.price,

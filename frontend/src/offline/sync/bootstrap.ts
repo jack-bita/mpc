@@ -4,7 +4,7 @@
 // The bootstrap asks for everything at once, `GET /api/sync/v1/bootstrap/`, with the cursor that copy is
 // valid at, and saves it all. From then on, pulls bring only what changed after that cursor (pull.ts).
 // The answer also says where the laptop's own count stands, so its next record carries on from there,
-// never from 1 again (SYNC-8).
+// never from 1 again (SYNC-8); and where its receipts stand, so no customer gets a number twice (SALE-4).
 //
 // The server reads its cursor first and then the lists, so the lists may already hold a change numbered
 // after it. That change comes again in the first pull, which saves the record as it is then: nothing is
@@ -23,8 +23,10 @@ import { AppTooOld } from "./pull";
 import {
   CURSOR,
   LAST_DEVICE_SEQ,
+  LAST_RECEIPT_NUMBER,
   readCursor,
   readLastDeviceSeq,
+  readLastReceiptNumber,
   REFILL_NEEDED,
 } from "./meta";
 
@@ -108,6 +110,7 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       db.batch,
       db.stock_balance,
       db.meta,
+      db.pending_effects,
       db.pin_checks,
     ],
     async () => {
@@ -151,6 +154,21 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
         key: LAST_DEVICE_SEQ,
         value: Math.max(mine, copy.last_device_seq),
       });
+      // And its receipts' count, for the same reason: sales still waiting here took numbers the server hasn't seen
+      // (SALE-4). A server put back to the release before it sends no count, whatever the type says: the laptop's own
+      // stands then, as the largest of a number and nothing is NaN.
+      const given: number | undefined = copy.last_receipt_number;
+      await db.meta.put({
+        key: LAST_RECEIPT_NUMBER,
+        value: Math.max(await readLastReceiptNumber(db), given ?? 0),
+      });
+      // No double counting, as at each pull page (pull.ts, 03 §6.4): the totals above include every sale posted up to
+      // this cursor, so its pending effects go with the old totals. A sale not sent yet has no number and stays, as
+      // its bag is off the shelf and in no total (SALE-4).
+      await db.pending_effects
+        .where("posted_seq")
+        .belowOrEqual(copy.cursor)
+        .delete();
       // Last, inside the same transaction: the cursor says the copy is whole, and no refill waits any more.
       await db.meta.put({ key: CURSOR, value: copy.cursor });
       await db.meta.delete(REFILL_NEEDED);

@@ -10,7 +10,7 @@ import { saveDevice, savedBlocked } from "@/features/devices/this-device";
 import { APP_VERSION } from "@/lib/version";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA } from "@/test/shop-lists";
+import { ASHA, BAG_SOLD } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { saveDocument, type Draft, type SavedDocument } from "../outbox";
@@ -231,7 +231,7 @@ describe("the push", () => {
 
   it("stamps an accepted document's pending effects with its posted_seq", async () => {
     await filledLaptop();
-    const made = await saveDocument(db, CLOCK_IN, [{}]);
+    const made = await saveDocument(db, CLOCK_IN, [BAG_SOLD]);
     acceptsAll(201);
 
     await push(db, pagePlace);
@@ -248,7 +248,7 @@ describe("the push", () => {
     // The server saved it, but its save wrote nothing a laptop keeps a copy of, so no change number
     // came of it (PushedDocument.posted_seq). Nothing for a pull to bring: its effects go at once.
     await filledLaptop();
-    const first = await saveDocument(db, CLOCK_IN, [{}]);
+    const first = await saveDocument(db, CLOCK_IN, [BAG_SOLD]);
     const second = await saveDocument(db, CLOCK_IN);
     answer("POST", PUSH, {
       status: 200,
@@ -325,8 +325,8 @@ describe("the push", () => {
     // A refused sale's stock change would otherwise be counted on the laptop for good: no pull will
     // ever bring a change of it. Another record's effects stay.
     await filledLaptop();
-    const refused = await saveDocument(db, CLOCK_IN, [{}]);
-    const waiting = await saveDocument(db, CLOCK_IN, [{}]);
+    const refused = await saveDocument(db, CLOCK_IN, [BAG_SOLD]);
+    const waiting = await saveDocument(db, CLOCK_IN, [BAG_SOLD]);
     answer("POST", PUSH, {
       status: 200,
       body: {

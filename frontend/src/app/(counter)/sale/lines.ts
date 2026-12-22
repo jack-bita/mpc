@@ -6,7 +6,7 @@
 //   and its kilo, types 2      Pumba · Kilo          2 ×  1,400    2,800
 //                                                      Jumla      67,800
 //
-// The lines live in the screen's memory only: nothing is saved before SALE-4's *Thibitisha*.
+// The lines live in the screen's memory only: nothing is saved before *Thibitisha* (confirm.ts).
 import type { Big } from "big.js";
 
 import { Decimal } from "@/lib/decimal";

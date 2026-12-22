@@ -248,6 +248,11 @@ class BootstrapAnswer(serializers.Serializer[Any]):
     last_device_seq = serializers.IntegerField(
         min_value=0, help_text="The laptop's own last number: its next record is this plus one, never 1 again."
     )
+    last_receipt_number = serializers.IntegerField(
+        min_value=0,
+        help_text="The count on the laptop's last receipt the server knows: 12 for D1-0012, so its next sale is 13; 0"
+        " when it sold nothing yet.",
+    )
     side = SideRecord(many=True)
     payment_account = PaymentAccountRecord(many=True)
     staff = StaffRecord(many=True)

@@ -103,7 +103,9 @@ describe("adding a line", () => {
   });
 
   it("keeps the keyboard in the search after a scan, so a second scan of the bag makes 2", async () => {
-    await theScreen();
+    const box = await theScreen();
+    // The screen moves the keyboard to its search a moment after it shows: a slow machine scanned before that.
+    await waitFor(() => expect(document.activeElement).toBe(box));
     // A scanner is a quick keyboard: it types wherever the keyboard is, then presses Enter there. So each scan goes
     // to whatever has the keyboard, never to the search box by name.
     const scanHere = async (code: string) => {

@@ -102,11 +102,19 @@ export interface OutboxRow {
   last_error: string | null;
 }
 
-/** A stock or balance change of a document the server hasn't confirmed yet, so screens count it
- * (03 §6.1). The sale and payment cards add what it changes and by how much. */
+/** A stock change of a document the server's own numbers don't include yet, so the screens count it (03 §6.1): a bag
+ * of pumba sold here takes 50 kg off Dawa's shelf at once, with no internet (SALE-4). One row per line of the sale.
+ * A customer's balance joins with DEBT-3, as fields of its own. */
 export interface PendingEffectRow {
   id: string;
   document_id: string;
+  /** Whose stock it changes, and on which side's shelf: stockOf (stock.ts) finds it by the two together. The side is
+   * the one the sale was made on, as each side has a stock of its own (ADR-0003). */
+  product: string;
+  side: string;
+  /** By how much, in the product's base unit (S2), as text like every quantity (rule 3): below 0 for goods that leave,
+   * "-50.000" for a bag of 50 kg. */
+  quantity: string;
   /** Its document's posted_seq, copied here when the document is accepted; null until then. Once the
    * pull's cursor reaches it, the server's own numbers include the change, so the row goes (sync rules). */
   posted_seq: number | null;
@@ -325,6 +333,16 @@ export const VERSIONS: readonly Version[] = [
       await tx.table("meta").put({ key: REFILL_NEEDED, value: 6 });
     },
   },
+  {
+    // SALE-4: the pending effects found by product and side together, as the totals are, since each stock the counter
+    // shows now adds them: a search result shows many products, and a laptop offline all day holds hundreds of effects.
+    // The same drawer with one more search key, so every row stays; nothing wrote an effect before this version, so no
+    // old row lacks the two. No note to fill again: it is no list of the server's, so no change line was missed.
+    version: 7,
+    stores: {
+      pending_effects: "id, document_id, posted_seq, [product+side]",
+    },
+  },
 ];
 
 /** Every drawer, typed: TypeScript knows the staff drawer holds staff rows, keyed by id. */
@@ -365,6 +383,7 @@ export type ProductRow = Schemas["ProductRecord"];
 export type ProductSideRow = Schemas["ProductSideRecord"];
 export type SellingUnitRow = Schemas["SellingUnitRecord"];
 export type PriceRow = Schemas["PriceRecord"];
+export type PaymentAccountRow = Schemas["PaymentAccountRecord"];
 
 /** The database's name in the browser: one per shop, by the shop's id, which never changes. */
 export function databaseName(shopId: string): string {

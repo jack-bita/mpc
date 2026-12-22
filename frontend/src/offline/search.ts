@@ -62,8 +62,8 @@ export interface ProductSearch {
   onThisSide: Set<string>;
 }
 
-/** How many times this laptop sold each product lately, by product id: handed in by the screen. No sale
- * is kept on the laptops yet, so nothing fills it before SALE-4; a product it doesn't name sold none. */
+/** How many times this laptop sold each product lately, by product id: handed in by the screen.
+ * Nothing fills it yet: SALE-16 counts the sales kept on this laptop. A product it doesn't name sold none. */
 export type SoldOften = ReadonlyMap<string, number>;
 
 /** No screen shows more; a longer list only means the seller should type more. */

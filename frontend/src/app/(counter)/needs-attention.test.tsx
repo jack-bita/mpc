@@ -167,9 +167,9 @@ describe("the records the server refused", () => {
   });
 
   it("names a record of another kind by its number", async () => {
-    // A later card's record (a sale, say): the counter knows only its number on this laptop.
+    // A later card's record (a repayment, say): the counter knows only its number on this laptop.
     const saved = await refused("document.type_unknown", {
-      draft: { type: "sale", payload: {} },
+      draft: { type: "repayment", payload: {} },
     });
 
     render(<NeedsAttention />);
@@ -184,8 +184,8 @@ describe("the records the server refused", () => {
   it("dates a record refused on another day, so Monday's never reads as today's", async () => {
     // Refused on Monday 10 November, and still on the laptop on Thursday: nothing clears it yet.
     await refused("document.maker_unknown", { at: "2026-11-10T04:55:00Z" });
-    const sale = await refused("document.type_unknown", {
-      draft: { type: "sale", payload: {} },
+    const other = await refused("document.type_unknown", {
+      draft: { type: "repayment", payload: {} },
       at: "2026-11-10T09:00:00Z",
     });
 
@@ -196,7 +196,50 @@ describe("the records the server refused", () => {
       warning.getByText("Asha: Ingia kazini, 10/11/2026 saa 07:55 asubuhi"),
     ).toBeDefined();
     expect(
-      warning.getByText(`Kumbukumbu namba ${sale.device_seq}, 10/11/2026`),
+      warning.getByText(`Kumbukumbu namba ${other.device_seq}, 10/11/2026`),
+    ).toBeDefined();
+  });
+
+  it("names a refused sale by its receipt, its seller, its total and when (SALE-4)", async () => {
+    // The paper in the customer's hand says D1-0012: the manager finds the sale by it. One made today, one on Monday.
+    const sale = (number: string) => ({
+      type: "sale",
+      payload: { number, total: "67800.00" },
+    });
+    await refused("document.maker_unknown", {
+      draft: sale("D1-0011"),
+      at: "2026-11-10T09:00:00Z",
+    });
+    await refused("document.maker_unknown", { draft: sale("D1-0012") });
+
+    render(<NeedsAttention />);
+
+    const rows = within(await theWarning())
+      .getAllByRole("listitem")
+      .map((row) => row.firstChild?.textContent?.replace(/\s+/g, " "));
+    expect(rows).toEqual([
+      "Asha: Mauzo, risiti D1-0011, TSh 67,800, 10/11/2026 saa 12:00 mchana",
+      "Asha: Mauzo, risiti D1-0012, TSh 67,800, saa 07:55 asubuhi",
+    ]);
+  });
+
+  it.each([
+    ["no number", { total: "67800.00" }],
+    ["a total that is no amount", { number: "D1-0012", total: "elfu" }],
+    ["a total with cents", { number: "D1-0012", total: "67800.50" }],
+    ["a total no column holds", { number: "D1-0012", total: "1234567890123" }],
+  ])("names a damaged sale, %s, by its number here", async (_, payload) => {
+    // A bug's record, or a rescue file's: the warning must still show, as it is the only word of it.
+    const saved = await refused("invalid", {
+      draft: { type: "sale", payload },
+    });
+
+    render(<NeedsAttention />);
+
+    expect(
+      within(await theWarning()).getByText(
+        `Kumbukumbu namba ${saved.device_seq}`,
+      ),
     ).toBeDefined();
   });
 
