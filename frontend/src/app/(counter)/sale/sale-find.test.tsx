@@ -4,7 +4,16 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { db, fillTheLaptop, product, theScreen, tsh, type } from "./test-shop";
+import {
+  db,
+  fillTheLaptop,
+  MASHUDU_ON_VYAKULA,
+  product,
+  theScreen,
+  tsh,
+  type,
+  VYAKULA_SIDE,
+} from "./test-shop";
 import { PUMBA_STOCK } from "@/test/shop-lists";
 
 beforeEach(fillTheLaptop);
@@ -75,6 +84,31 @@ describe("what can't be sold here", () => {
     // The side's name, once the laptop's sides are read.
     expect(
       await within(mashudu).findByText("Haiuzwi upande huu: inauzwa Vyakula."),
+    ).toBeDefined();
+  });
+
+  it("names its sides the language's own way: Vyakula na Pembejeo", async () => {
+    // A third side, made up for this test, that sells Mashudu too.
+    const PEMBEJEO = {
+      ...VYAKULA_SIDE,
+      id: "019a5e00-0000-7000-8000-000000000391",
+      code: "P",
+      name: "Pembejeo",
+    };
+    await db().side.put(PEMBEJEO);
+    await db().product_side.put({
+      ...MASHUDU_ON_VYAKULA,
+      id: "019a5e00-0000-7000-8000-000000000392",
+      side: PEMBEJEO.id,
+    });
+    await theScreen();
+    await type("mashudu");
+
+    const mashudu = await product("Mashudu ya alizeti");
+    expect(
+      await within(mashudu).findByText(
+        "Haiuzwi upande huu: inauzwa Vyakula na Pembejeo.",
+      ),
     ).toBeDefined();
   });
 

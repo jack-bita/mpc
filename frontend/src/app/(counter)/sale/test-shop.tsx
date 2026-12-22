@@ -82,7 +82,7 @@ export const MASHUDU: ProductRow = {
   name: "Mashudu ya alizeti",
   other_names: [],
 };
-const MASHUDU_ON_VYAKULA: ProductSideRow = {
+export const MASHUDU_ON_VYAKULA: ProductSideRow = {
   ...PUMBA_ON_DAWA,
   id: "019a5e00-0000-7000-8000-000000000312",
   product: MASHUDU.id,

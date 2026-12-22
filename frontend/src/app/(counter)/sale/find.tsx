@@ -22,7 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 
 import { Button } from "@/components/design/button";
 import { Input } from "@/components/design/input";
@@ -307,6 +307,7 @@ function FoundItem({
 }) {
   const t = useTranslations("sale.find");
   const words = useTranslations();
+  const format = useFormatter();
   const sides = useSides();
   const { product } = item;
 
@@ -317,11 +318,15 @@ function FoundItem({
     item.sizes.map((size) => size.unit),
     words,
   );
-  // The sides it is sold on, by name, in the shop's order; none known yet while the sides are read.
-  const soldOn = (sides ?? [])
-    .filter((side) => item.sides.includes(side.id))
-    .map((side) => side.name)
-    .join(", ");
+  // The sides it is sold on, by name, in the shop's order, joined the reader's language's own way: "Vyakula na
+  // Pembejeo", "Vyakula and Pembejeo" (Intl's list, as *Wafanyakazi* joins roles). None known yet while the sides are
+  // read.
+  const soldOn = format.list(
+    (sides ?? [])
+      .filter((side) => item.sides.includes(side.id))
+      .map((side) => side.name),
+    { type: "conjunction" },
+  );
 
   return (
     <li
