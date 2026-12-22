@@ -33,8 +33,19 @@ describe("taking more than the stock", () => {
     expect(overStock(sale("26", "36"), STOCK)).toEqual(new Set([PUMBA.id]));
   });
 
-  it("is quiet for exactly the stock: 26 bags and 35 kilos fit", () => {
+  it("is quiet below the stock: 26 bags and 35 kilos, 1,335 kg, fit in 1,335.5", () => {
     expect(overStock(sale("26", "35"), STOCK)).toEqual(new Set());
+  });
+
+  it("is quiet for exactly the stock: 26 bags and 35 kilos take all of 1,335 kg", () => {
+    // The very edge: taking all the shelf holds leaves 0, no shortfall. Only more than the stock warns.
+    const exactly = new Map<string, LineStock>([
+      [
+        PUMBA.id,
+        { stock: new Decimal("1335"), units: [PUMBA_BAG, PUMBA_KILO] },
+      ],
+    ]);
+    expect(overStock(sale("26", "35"), exactly)).toEqual(new Set());
   });
 
   it("counts a line typed empty as none", () => {
