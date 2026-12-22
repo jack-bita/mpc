@@ -354,6 +354,18 @@ export type ShopDatabase = Dexie & {
   staff_photos: EntityTable<StaffPhotoRow, "id">;
 };
 
+/**
+ * The shop's rows as this laptop keeps them, by name, for the counter screens (SALE-3): the very types the sync
+ * brings, from the API's description. A counter screen may not import that description itself, not even its types,
+ * as the counter's lint rule keeps every path to the API out (rule 5, `import-rule.test.ts`); so they come from here.
+ */
+export type SideRow = Schemas["SideRecord"];
+export type StaffRow = Schemas["StaffRecord"];
+export type ProductRow = Schemas["ProductRecord"];
+export type ProductSideRow = Schemas["ProductSideRecord"];
+export type SellingUnitRow = Schemas["SellingUnitRecord"];
+export type PriceRow = Schemas["PriceRecord"];
+
 /** The database's name in the browser: one per shop, by the shop's id, which never changes. */
 export function databaseName(shopId: string): string {
   return `mpc-shop-${shopId}`;

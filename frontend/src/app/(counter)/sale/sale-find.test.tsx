@@ -1,0 +1,142 @@
+// sale-find.test.tsx — the Uza screen's search (SALE-3): what a typed text or a scanned code finds, each product with
+// its stock on this laptop's side and each kipimo at today's price; a close answer said as close; another side's
+// product, and a kipimo with no price, shown for what they are. Fake data: every product, price and number is made up.
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PUMBA_STOCK } from "@/test/shop-lists";
+
+import {
+  db,
+  fillTheLaptop,
+  MASHUDU_ON_VYAKULA,
+  product,
+  theScreen,
+  tsh,
+  type,
+  VYAKULA_SIDE,
+} from "./test-shop";
+
+beforeEach(fillTheLaptop);
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("the box", () => {
+  it("is ready to type as the screen opens", async () => {
+    const box = await theScreen();
+    await waitFor(() => expect(document.activeElement).toBe(box));
+  });
+});
+
+describe("what a search finds", () => {
+  it("shows Pumba with its stock on this side and each kipimo at today's price, the bag first", async () => {
+    await theScreen();
+    await type("pum");
+
+    const pumba = await product("Pumba ya mahindi");
+    expect(
+      within(pumba).getByText("Mzigo: mifuko 26 + kilo 35.5"),
+    ).toBeDefined();
+    const sizes = within(pumba)
+      .getAllByRole("listitem")
+      .map((size) => size.textContent?.replace(/\s+/g, " "));
+    // Today's kilo is 1,400: tomorrow's 1,450 is on the laptop, and waits for the shop's midnight.
+    expect(sizes).toEqual([`Mfuko 50 kg${tsh("65000")}`, `Kilo${tsh("1400")}`]);
+  });
+
+  it("says a close answer is close", async () => {
+    await theScreen();
+    await type("pmba");
+
+    await product("Pumba ya mahindi");
+    expect(
+      screen.getByText("Hakuna inayolingana na “pmba”. Zinazokaribia:"),
+    ).toBeDefined();
+  });
+
+  it("says when nothing is found", async () => {
+    await theScreen();
+    await type("trekta");
+
+    expect(
+      await screen.findByText(
+        "Hakuna bidhaa inayolingana na “trekta”.",
+        undefined,
+        { timeout: 3000 },
+      ),
+    ).toBeDefined();
+  });
+
+  it("finds the product a scanned code is printed on", async () => {
+    await theScreen();
+    await type("6201234500012");
+
+    expect(await product("Pumba ya mahindi")).toBeDefined();
+  });
+});
+
+describe("what can't be sold here", () => {
+  it("shows another side's product, and where it is sold", async () => {
+    await theScreen();
+    await type("mashudu");
+
+    const mashudu = await product("Mashudu ya alizeti");
+    // The side's name, once the laptop's sides are read.
+    expect(
+      await within(mashudu).findByText("Haiuzwi upande huu: inauzwa Vyakula."),
+    ).toBeDefined();
+  });
+
+  it("names its sides the language's own way: Vyakula na Pembejeo", async () => {
+    // A third side, made up for this test, that sells Mashudu too.
+    const PEMBEJEO = {
+      ...VYAKULA_SIDE,
+      id: "019a5e00-0000-7000-8000-000000000391",
+      code: "P",
+      name: "Pembejeo",
+    };
+    await db().side.put(PEMBEJEO);
+    await db().product_side.put({
+      ...MASHUDU_ON_VYAKULA,
+      id: "019a5e00-0000-7000-8000-000000000392",
+      side: PEMBEJEO.id,
+    });
+    await theScreen();
+    await type("mashudu");
+
+    const mashudu = await product("Mashudu ya alizeti");
+    expect(
+      await within(mashudu).findByText(
+        "Haiuzwi upande huu: inauzwa Vyakula na Pembejeo.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("shows a kipimo with no price as having none", async () => {
+    await theScreen();
+    await type("chumvi");
+
+    const chumvi = await product("Chumvi ya mifugo");
+    expect(within(chumvi).getByText("Haina bei")).toBeDefined();
+    // Never delivered to Dawa: no total on the laptop, so its stock is 0, never unknown.
+    expect(within(chumvi).getByText("Mzigo: kilo 0")).toBeDefined();
+  });
+});
+
+describe("kept fresh", () => {
+  it("shows a new stock total a pull brings while the list is on show", async () => {
+    await theScreen();
+    await type("pum");
+    const pumba = await product("Pumba ya mahindi");
+
+    // The lorry's 10 bags reach Dawa's shelf, and the next pull brings the new total.
+    await act(() =>
+      db().stock_balance.put({ ...PUMBA_STOCK, quantity: "1835.500" }),
+    );
+
+    expect(
+      await within(pumba).findByText("Mzigo: mifuko 36 + kilo 35.5"),
+    ).toBeDefined();
+  });
+});

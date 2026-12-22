@@ -1,5 +1,5 @@
-// reference.ts — live hooks for the shop's lists on this laptop: sides, payment accounts, staff, and a
-// rule's value today (SYNC-7, 03 §6.1).
+// reference.ts — live hooks for the shop's lists on this laptop: sides, payment accounts, staff, a rule's
+// value today (SYNC-7, 03 §6.1), and the shop's day itself (SALE-3).
 //
 // Counter screens read only the laptop's database, never the server (rule 5, ADR-0019), so they work the
 // same offline. Each hook reads through useLiveQuery (dexie-react-hooks): Dexie watches what the query
@@ -15,6 +15,7 @@ import type { components } from "@/api/schema";
 import { useThisDevice } from "@/features/devices/this-device";
 
 import { DAY_CHECK_EVERY } from "./clock-today";
+import type { ShopDatabase } from "./db";
 import { ruleInForce, shopToday } from "./rules";
 import { CLOCK_OFFSET } from "./sync/meta";
 import { useShopDatabase } from "./this-shop";
@@ -80,16 +81,53 @@ export function useRule(
         const rule = (await db.setting_keys.get(key)) ?? carried;
         if (rule === undefined) return undefined;
         const rows = await db.setting.where("key").equals(key).toArray();
-        const offset = (await db.meta.get(CLOCK_OFFSET))?.value;
-        // A note that isn't a real number counts as no offset: the laptop's own clock, the best left.
-        const now =
-          Date.now() +
-          (typeof offset === "number" && Number.isFinite(offset) ? offset : 0);
-        return ruleInForce(rows, rule, side, shopToday(timezone, now));
+        return ruleInForce(
+          rows,
+          rule,
+          side,
+          shopToday(timezone, await serverNow(db)),
+        );
       },
     );
     // `minute` isn't read inside: it is here so the query runs again as it changes.
   }, [db, key, side, timezone, carried, minute]);
+}
+
+/**
+ * The shop's day today ("2026-12-21"), on the server's clock as far as the laptop knows it, as a rule's day
+ * is (useRule): the day a price is read on (priceOn, prices.ts), so the sale screen turns to tomorrow's price
+ * at the shop's midnight, offline too, within a minute (SALE-3). Undefined while it is read, or on a laptop
+ * not registered.
+ */
+export function useShopDay(): string | undefined {
+  const db = useShopDatabase();
+  const timezone = useThisDevice()?.shop.timezone;
+  const minute = useMinutes();
+  return useLiveQuery(async () => {
+    if (db === null || timezone === undefined) return undefined;
+    return shopDayNow(db, timezone);
+    // `minute` isn't read inside: it is here so the query runs again as it changes.
+  }, [db, timezone, minute]);
+}
+
+/** The shop's day at this moment, read once: for a screen that acts at a key, as a scan's Enter does, and must not
+ * wait for the hook's first read (SALE-3). The same answer as useShopDay's. */
+export async function shopDayNow(
+  db: ShopDatabase,
+  timezone: string,
+): Promise<string> {
+  return shopToday(timezone, await serverNow(db));
+}
+
+/** Now, in milliseconds since 1970, by the laptop's clock put right by the offset the last pull kept. Read
+ * inside the caller's query, so a pull that moves the offset runs it again. */
+async function serverNow(db: ShopDatabase): Promise<number> {
+  const offset = (await db.meta.get(CLOCK_OFFSET))?.value;
+  // A note that isn't a real number counts as no offset: the laptop's own clock, the best left.
+  return (
+    Date.now() +
+    (typeof offset === "number" && Number.isFinite(offset) ? offset : 0)
+  );
 }
 
 /** A count that goes up once a minute, from the first draw: the beat a rule's day turns on. */
