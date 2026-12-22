@@ -81,10 +81,11 @@ export async function readLastDeviceSeq(
   return typeof row?.value === "number" ? row.value : null;
 }
 
-/** The count on the laptop's last receipt, 0 when it gave none yet. */
+/** The count on the laptop's last receipt, 0 when it gave none yet, or when the note is no whole number: JavaScript's
+ * NaN is a number too, and one kept here would write "V1-0NaN" on every receipt after it (SALE-4's review). */
 export async function readLastReceiptNumber(db: ShopDatabase): Promise<number> {
-  const row = await db.meta.get(LAST_RECEIPT_NUMBER);
-  return typeof row?.value === "number" ? row.value : 0;
+  const count = (await db.meta.get(LAST_RECEIPT_NUMBER))?.value;
+  return typeof count === "number" && Number.isInteger(count) ? count : 0;
 }
 
 /** The refusal the service worker heard, or null: a note some other app wrote reads as none. */

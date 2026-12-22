@@ -167,6 +167,27 @@ describe("the bootstrap", () => {
     expect(await readLastReceiptNumber(db)).toBe(14);
   });
 
+  it.each([
+    ["the laptop's own count stands", 14, 14],
+    ["a wiped laptop starts from 0, never from no number at all", null, 0],
+    ["and a count already spoiled is put right", NaN, 0],
+  ])("reads a server that sends no receipt count: %s", async (_, own, kept) => {
+    // The server put back to the release before SALE-4, while the laptop kept its newer app.
+    freshDatabase();
+    if (own !== null)
+      await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: own });
+    // Undefined leaves the field out of the JSON, as the older server's answer has none.
+    answer("GET", BOOTSTRAP_ROUTE, {
+      status: 200,
+      body: { ...BOOTSTRAP, last_receipt_number: undefined },
+    });
+
+    await bootstrap(db);
+
+    expect(await readLastReceiptNumber(db)).toBe(kept);
+    expect((await db.meta.get(LAST_RECEIPT_NUMBER))?.value).toBe(kept);
+  });
+
   it("is needed again by a laptop filled before its number was kept", async () => {
     // Filled by SYNC-7, before the bootstrap named the laptop's last number: it has a cursor but no
     // number, so it could never save. It fills itself again, once, and learns where its count stands.

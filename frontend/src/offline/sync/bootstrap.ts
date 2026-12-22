@@ -155,13 +155,12 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
         value: Math.max(mine, copy.last_device_seq),
       });
       // And its receipts' count, for the same reason: sales still waiting here took numbers the server hasn't seen
-      // (SALE-4).
+      // (SALE-4). A server put back to the release before it sends no count, whatever the type says: the laptop's own
+      // stands then, as the largest of a number and nothing is NaN.
+      const given: number | undefined = copy.last_receipt_number;
       await db.meta.put({
         key: LAST_RECEIPT_NUMBER,
-        value: Math.max(
-          await readLastReceiptNumber(db),
-          copy.last_receipt_number,
-        ),
+        value: Math.max(await readLastReceiptNumber(db), given ?? 0),
       });
       // No double counting, as at each pull page (pull.ts, 03 §6.4): the totals above include every sale posted up to
       // this cursor, so its pending effects go with the old totals. A sale not sent yet has no number and stays, as
