@@ -2,6 +2,7 @@
 // its stock on this laptop's side and each kipimo at today's price; a close answer said as close; another side's
 // product, and a kipimo with no price, shown for what they are. Fake data: every product, price and number is made up.
 import { act, screen, waitFor, within } from "@testing-library/react";
+import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readSoldOften } from "@/offline/often";
@@ -133,6 +134,42 @@ describe("what this laptop sells often", () => {
 
     await waitFor(() => expect(names()).toEqual([WHEAT.name, PUMBA.name]));
   });
+
+  it("waits for the first count before it shows a list, and a scan does not", async () => {
+    // Another tab in the middle of a long write to the sales: the count's read waits its turn behind it.
+    let finish = () => {};
+    const writing = db().transaction("rw", db().documents, async () => {
+      await db().documents.count();
+      await Dexie.waitFor(new Promise<void>((done) => (finish = done)), 20_000);
+    });
+    try {
+      await theScreen();
+      // The bag's own code: read from the products alone, so it answers at once.
+      await type("6201234500012");
+      await product(PUMBA.name);
+
+      await type("pum");
+      // The scan's answer goes as the words settle. With no wait for the count, theirs would follow in about 0.2 s:
+      // looked for over a whole second, so this can't pass by being early. In short waits, as the screen draws only at
+      // the end of each `act`: one long wait would hold its next step back, and pass whatever the code did.
+      await waitFor(() => expect(screen.queryByText(PUMBA.name)).toBeNull(), {
+        timeout: 3000,
+      });
+      for (let waited = 0; waited < 1000; waited += 100) {
+        await act(() => new Promise((done) => setTimeout(done, 100)));
+        expect(
+          screen.queryByRole("list", { name: "Bidhaa zilizopatikana" }),
+        ).toBeNull();
+      }
+    } finally {
+      finish();
+      await writing;
+    }
+
+    // The count is in: the list comes by itself, with nothing typed again.
+    await product(PUMBA.name);
+    expect(names()).toEqual([PUMBA.name, WHEAT.name]);
+  }, 15_000);
 
   it("never moves the list on show, nor the keyboard in it, for a sale made in another tab", async () => {
     await theScreen();
