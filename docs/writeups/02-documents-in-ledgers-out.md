@@ -6,7 +6,7 @@
 
 ## The problem
 
-MPC is a family agro-vet shop in Usa River, near Arusha in Tanzania. Today its sales, debts and stock are in paper books, and many cash sales leave no record at all. At closing, the drawer often doesn't match, and nobody can say where the difference came from.
+MPC is a family agro-vet shop in Usa River, near Arusha in Tanzania. Its drugs side uses a commercial program; the rest is in paper books, and on the busier foods side a cash sale leaves no record at all. At closing, the money on paper doesn't match the cash, and nothing explains the difference.
 
 A system that only stores the latest numbers doesn't fix that. If the stock says 26 and the shelf holds 24, "26" can't tell you what happened. If anyone can correct a sale by typing over it, the difference disappears from the screen, not from the drawer.
 
@@ -27,7 +27,7 @@ This is the sale in the GIF. The internet is off. Asha sells a sprayer for 45,00
 
 ### On the laptop: one document
 
-When she taps *Thibitisha* (confirm), the laptop builds this ([`confirm.ts`](../../frontend/src/app/%28counter%29/sale/confirm.ts)), shown here with its ids left out:
+When she taps *Thibitisha* (confirm), the laptop builds this ([`confirm.ts`](../../frontend/src/app/%28counter%29/sale/confirm.ts); the receipt's number is added as it is saved), shown here with its ids left out:
 
 ```json
 {
@@ -107,13 +107,13 @@ A copy can go wrong when two sales arrive together. If both read "100" and both 
 StockBalance.objects.filter(**key).update(quantity=F("quantity") + line.quantity)
 ```
 
-Two tests guard this. `test_two_posts_at_once_lose_nothing` runs two postings at the same moment ([`test_posting.py`](../../backend/apps/inventory/tests/test_posting.py)). `test_balance_always_equals_the_sum` uses Hypothesis, a tool that invents test cases: it makes up a hundred different weeks of stock on every run, and checks after each one that the total equals the sum of the lines ([`test_book_and_totals.py`](../../backend/apps/inventory/tests/test_book_and_totals.py)).
+Three tests guard this. `test_total_added_in_the_database` reads the SQL itself, to prove that the total is added to and never read first. `test_two_posts_at_once_lose_nothing` runs two postings at the same moment ([`test_posting.py`](../../backend/apps/inventory/tests/test_posting.py)). `test_balance_always_equals_the_sum` uses Hypothesis, a tool that invents test cases: it makes up a hundred different weeks of stock on every run, and checks after each one that the total equals the sum of the lines ([`test_book_and_totals.py`](../../backend/apps/inventory/tests/test_book_and_totals.py)).
 
 ## The same sale, sent twice
 
 The connection can drop after the server saves a sale and before the laptop hears about it. The laptop then sends it again, and there are two guards against counting it twice:
 
-1. The push keeps an answer for every document id. An id it has seen gets its first answer back, and nothing is posted (`test_pushed_twice_same_answer`, [`test_sale_document.py`](../../backend/apps/sync/tests/test_sale_document.py)).
+1. The push keeps its answer for every document it has accepted or refused. An id it has answered gets its first answer back, and nothing is posted (`test_pushed_twice_same_answer`, [`test_sale_document.py`](../../backend/apps/sync/tests/test_sale_document.py)).
 2. The sale's id is also its primary key, and the sale is the first row written. A repeat that got past the first guard would stop there, before any cash or stock (`test_posted_twice_kept_once`).
 
 ## A sale that breaks a rule
@@ -125,22 +125,22 @@ A usual API would answer "400, not for sale". But the customer has paid and gone
 | What the server finds | What it does |
 |---|---|
 | The product was archived, or isn't sold on this side | keeps the sale, flags `not_for_sale` |
-| A price below the lowest one allowed | keeps the sale, flags `below_floor` |
+| A price below the lowest one allowed (the sale screen can't do this yet; the server checks anyway) | keeps the sale, flags `below_floor` |
 | Its own total differs from the laptop's | keeps the laptop's total, the money that changed hands, and flags `total_mismatch` with both |
 | The seller wasn't allowed to sell | keeps the sale, flags `permission_break` |
-| The lines don't add up to the document's own total | refuses it |
+| Something that can't be kept at all, such as lines that don't add up to the document's own total | refuses it, and flags `invalid_document` |
 
-The last row is a different kind of problem. It isn't a person breaking a rule; it is a bug in the laptop's code, and no one can tell which number the customer paid. The laptop sets that sale aside and shows it, so it isn't lost.
+The last row is a different kind of problem: the document can't be turned into rows. Nearly always that means a bug in the laptop's code. One case doesn't, and it is a known gap: the office starts tracking a medicine by batch while a laptop is offline, and the laptop sells it without naming one. Either way, the laptop sets the sale aside and shows it, and a manager gets the flag, so it isn't lost.
 
 The third row should never happen. The same sums run in Python and in TypeScript, and both are tested against one shared file of examples, [`sale.json`](../../shared/test-vectors/sale.json). The flag is there in case that isn't enough.
 
-**Stock below zero** gets the same treatment. If the system says 0 sprayers and Asha is holding one, the system is wrong. So the screen warns her and lets her sell, and the total goes to −1 ([ADR-0010](../adr/0010-the-stock-number-never-blocks-a-real-sale.md)). A shop that wants to block such sales can switch that on.
+**Stock below zero** never stops a sale either. If the system says 0 sprayers and Asha is holding one, the system is wrong. So the screen warns her and lets her sell, and the total goes to −1 ([ADR-0010](../adr/0010-the-stock-number-never-blocks-a-real-sale.md)). A shop that wants to block such sales can switch that on.
 
 ## What it costs
 
-- **More tables, and more rows.** One sprayer is five rows, and a running total to update.
-- **Fixing data is slower on purpose.** There is no quick `UPDATE` for a wrong line, even for me. Every repair is a new row with a reason.
-- **Migrations meet the trigger too.** Django fills a new required column with an `UPDATE`, which a ledger with rows in it refuses. Such a change has to be planned.
+- **More tables, and more rows.** One sprayer is five rows, a running total to update, and the sync's own notes.
+- **Fixing data is slower on purpose.** There is no quick `UPDATE` for a wrong line, even for me. Every repair is a new row or a void stamp, with a reason.
+- **Migrations meet the trigger too.** Making an existing column required, or correcting old rows in a migration, runs an `UPDATE`, which a ledger with rows in it refuses. Such a change has to be planned.
 - **Flags need a person.** "Accept, then flag" only works if a manager reads the flags.
 - **The laptop has to pretend for a while.** Until the server answers, it shows its own guess of the stock, and it must drop that guess at exactly the right moment. The first write-up explains how.
 
@@ -153,6 +153,6 @@ Today a sale is one-screen, in cash and paid in full, and it runs on a demo with
 - bargaining down to a lowest price, with an approval below it;
 - cancelling a sale, and returns;
 - medicines sold by batch and expiry date, which the sale screen holds back for now;
-- a nightly check that every running total still equals its book.
+- a flag for stock still below zero when the day closes, and a nightly check that every running total still equals its book.
 
 Every step of this is planned in the open, in the [build plan](../04-build-plan.md).
