@@ -2008,6 +2008,10 @@
       "days_backwards": "Hadi iko kabla ya Kuanzia.",
       "too_many_days": "Chagua siku zisizozidi mwaka mmoja."
     },
+    "sale": {
+      "days_backwards": "Hadi iko kabla ya Kuanzia.",
+      "too_many_days": "Chagua siku zisizozidi mwaka mmoja."
+    },
     "advance": {
       "amount_invalid": "Andika kiasi cha shilingi nzima, zaidi ya sifuri.",
       "amount_too_big": "Kiasi hiki ni kikubwa mno. Angalia sifuri zake.",

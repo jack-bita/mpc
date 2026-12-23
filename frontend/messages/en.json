@@ -2008,6 +2008,10 @@
       "days_backwards": "To is before From.",
       "too_many_days": "Choose at most a year of days."
     },
+    "sale": {
+      "days_backwards": "To is before From.",
+      "too_many_days": "Choose at most a year of days."
+    },
     "advance": {
       "amount_invalid": "Type a whole number of shillings, above 0.",
       "amount_too_big": "This amount is too big. Check its zeros.",

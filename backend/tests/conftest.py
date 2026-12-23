@@ -36,7 +36,7 @@ import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.catalog.models import TagGroup
+from apps.catalog.models import SellingUnit, TagGroup
 from apps.catalog.services import (
     StartingSide,
     add_product,
@@ -57,6 +57,7 @@ from apps.inventory.services import StockLine, find_or_add_batch, post_movements
 from apps.people.device_keys import DEVICE_KEY_COOKIE
 from apps.people.models import Device, StaffMember, User
 from apps.people.services import Outage, add_staff, confirm_pairing, record_outages, set_pin, start_pairing
+from apps.sales.tests.helpers import sold_bag
 from apps.shops.models import Setting, Shop, Side, StockLocation
 from apps.shops.selectors import shop_today
 from apps.shops.services import add_closure, add_side
@@ -97,6 +98,7 @@ def sweep_shops(
     sweep_corrections: tuple[Shop, Shop],
     sweep_own_days_and_pay: tuple[Shop, Shop],
     sweep_products: tuple[Shop, Shop],
+    sweep_sales: tuple[Shop, Shop],
 ) -> tuple[Shop, Shop]:
     # Shop A, whose rows must never show, and shop B, the visitor's own, each filled with every table below: their
     # sides, a paired device each, which the office device list shows (AUTH-5), with an offline period the health page
@@ -106,8 +108,9 @@ def sweep_shops(
     # note, which the flags' page lists (CTRL-4), a day's meal money, which Hela ya chakula lists (WAGE-7), money given
     # before payday, which Advansi lists (WAGE-8), and an approved month and a payslip, which the pay's routes show
     # (WAGE-3), with its payment, crossed out through its own route (WAGE-9), and a correction of a worker's pay, which
-    # their pay shows (WAGE-10); the visitor's own days and pay, which Siku na malipo yangu shows (WAGE-4); and a
-    # product with its tag, its selling unit and today's price, which Bidhaa shows (CAT-3).
+    # their pay shows (WAGE-10); the visitor's own days and pay, which Siku na malipo yangu shows (WAGE-4); a product
+    # with its tag, its selling unit and today's price, which Bidhaa shows (CAT-3); and a sale of it made today, which
+    # Mauzo counts (SALE-17).
     return sweep_sides
 
 
@@ -517,6 +520,26 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
 
 
 @pytest.fixture
+def sweep_sales(
+    sweep_products: tuple[Shop, Shop], sweep_device_keys: tuple[str, str], staff_a: StaffMember, staff_b: StaffMember
+) -> tuple[Shop, Shop]:
+    # Each shop sold one of its product today, on its first side, from its own laptop, at a price of its own: Mauzo's
+    # totals add it up (SALE-17). Shop B's owner must never see shop A's side beside a sum, nor the sum. The price isn't
+    # the list's of sweep_products, so a leak is told apart from a leak of the price list.
+    for shop, seller, product, number, price in (
+        (sweep_products[0], staff_a, "Josho la Mfano", "D1-7001", "13579"),
+        (sweep_products[1], staff_b, "Mbolea ya Jirani", "P1-8001", "97531"),
+    ):
+        with shop_context(shop):
+            side = Side.objects.order_by("code").first()
+            assert side is not None
+            laptop = Device.objects.get(home_side=side)
+            unit = SellingUnit.objects.get(product__name=product)
+        sold_bag(side, laptop, seller, number=number, bag=unit, price=price, at=timezone.now())
+    return sweep_products
+
+
+@pytest.fixture
 def sweep_device_clients(sweep_device_keys: tuple[str, str]) -> tuple[APIClient, APIClient]:
     # The browsers that hold the two devices' keys: the visitors the sweep sends to every device route (AUTH-2).
     clients = []
@@ -593,7 +616,8 @@ def sweep_queries(shop_a: Shop, staff_a: StaffMember) -> dict[str, dict[str, str
     # month would list nobody. A worker's month names its month the same way (ATT-12); its worker is in the address,
     # each of shop A's in turn, as for any route of one row. The meal money names its days (WAGE-7): yesterday's, which
     # sweep_meal_money types. The pay names its month as the attendance does (WAGE-2), and so do the advances (WAGE-8).
-    # A worker's own days and pay name this month, as below (WAGE-4).
+    # A worker's own days and pay name this month, as below (WAGE-4). Mauzo's totals name today, when sweep_sales sold
+    # (SALE-17).
     yesterday = shop_today(shop_a) - timedelta(days=1)
     return {
         "pay-rate-list": {"staff": str(staff_a.pk)},
@@ -607,4 +631,5 @@ def sweep_queries(shop_a: Shop, staff_a: StaffMember) -> dict[str, dict[str, str
         # starts today, and a month before it is refused (mine.before_job), on the 1st too.
         "mine-attendance": {"month": shop_today(shop_a).strftime("%Y-%m")},
         "mine-pay": {"month": shop_today(shop_a).strftime("%Y-%m")},
+        "sale-totals-list": {"first": shop_today(shop_a).isoformat(), "last": shop_today(shop_a).isoformat()},
     }

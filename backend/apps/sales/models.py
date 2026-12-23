@@ -156,6 +156,10 @@ class Sale(CounterRecord):
         indexes = [
             # A receipt found by its number, the paper in the customer's hand. Not unique (above). Leads with `shop`.
             models.Index(fields=["shop", "number"], name="sales_sale_by_number"),
+            # Mauzo reads a period's sales (SALE-17): the shop and the day find them, for a day's total as for a year's,
+            # without passing over the sales of every other day. The time and the id after them put one day's sales in
+            # the order its list shows them, so that list needs no index of its own.
+            models.Index(fields=["shop", "business_date", "occurred_at", "id"], name="sales_sale_by_day"),
         ]
 
     def __str__(self) -> str:

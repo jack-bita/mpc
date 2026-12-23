@@ -1114,6 +1114,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/totals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_totals_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/closures/": {
         parameters: {
             query?: never;
@@ -3828,6 +3844,16 @@ export interface components {
             readonly name: string;
             readonly permissions: string[];
         };
+        RowSold: {
+            count: number;
+            /** Format: decimal */
+            total: string;
+            /**
+             * Format: date
+             * @description The day, or the month's first day.
+             */
+            date: string;
+        };
         RuleAnswer: {
             key: components["schemas"]["SettingKeyEnum"];
             kind: components["schemas"]["SettingKindEnum"];
@@ -3848,6 +3874,20 @@ export interface components {
          * @enum {string}
          */
         SaleFlowEnum: "one_screen" | "writer_cashier_loader";
+        SaleTotalsAnswer: {
+            /** Format: date */
+            first: string;
+            /** Format: date */
+            last: string;
+            /** Format: date */
+            today: string;
+            count: number;
+            /** Format: decimal */
+            total: string;
+            sides: components["schemas"]["SideSold"][];
+            /** @description Newest first; only those that had a sale. */
+            rows: components["schemas"]["RowSold"][];
+        };
         SeenTotalRequest: {
             /** Format: uuid */
             staff: string;
@@ -4084,6 +4124,14 @@ export interface components {
             may_change: boolean;
         };
         SideSeen: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        SideSold: {
+            count: number;
+            /** Format: decimal */
+            total: string;
             /** Format: uuid */
             id: string;
             name: string;
@@ -6623,6 +6671,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Staff"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_totals_list: {
+        parameters: {
+            query: {
+                /**
+                 * @description A row per day, or per month for a year.
+                 *
+                 *     * `day` - A row per day
+                 *     * `month` - A row per month
+                 */
+                by?: "day" | "month";
+                /** @description The first day, as 2026-12-01. */
+                first: string;
+                /** @description The last day, counted, as 2026-12-31. */
+                last: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleTotalsAnswer"][];
                 };
             };
             default: {
