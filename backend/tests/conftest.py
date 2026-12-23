@@ -616,8 +616,8 @@ def sweep_queries(shop_a: Shop, staff_a: StaffMember) -> dict[str, dict[str, str
     # month would list nobody. A worker's month names its month the same way (ATT-12); its worker is in the address,
     # each of shop A's in turn, as for any route of one row. The meal money names its days (WAGE-7): yesterday's, which
     # sweep_meal_money types. The pay names its month as the attendance does (WAGE-2), and so do the advances (WAGE-8).
-    # A worker's own days and pay name this month, as below (WAGE-4). Mauzo's totals name today, when sweep_sales sold
-    # (SALE-17).
+    # A worker's own days and pay name this month, as below (WAGE-4). Mauzo's totals and its day's list name today, when
+    # sweep_sales sold (SALE-17).
     yesterday = shop_today(shop_a) - timedelta(days=1)
     return {
         "pay-rate-list": {"staff": str(staff_a.pk)},
@@ -632,4 +632,5 @@ def sweep_queries(shop_a: Shop, staff_a: StaffMember) -> dict[str, dict[str, str
         "mine-attendance": {"month": shop_today(shop_a).strftime("%Y-%m")},
         "mine-pay": {"month": shop_today(shop_a).strftime("%Y-%m")},
         "sale-totals-list": {"first": shop_today(shop_a).isoformat(), "last": shop_today(shop_a).isoformat()},
+        "sale-list": {"day": shop_today(shop_a).isoformat()},
     }

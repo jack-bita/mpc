@@ -11,10 +11,10 @@ The shop's days (made-up numbers), each sale a bag of pumba at a price of its ow
 
 Behind `report.view`, on the sides where the person holds it: the rule itself, a side's rows shown behind a key of
 their own, is the base's and has its own tests (backend/tests/test_route_permissions.py); these check that the totals
-keep it, as a sum gives a hidden side away as surely as a row does. Fake data only: the repo is public (03 §10).
+keep it, as a sum gives a hidden side away as surely as a row does. The shop is conftest.py's. Fake data
+only: the repo is public (03 §10).
 """
 
-import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
@@ -23,17 +23,15 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
-from apps.catalog.models import SellingUnit
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import shop_context
-from apps.people.models import Device, StaffMember
+from apps.people.models import StaffMember
 from apps.people.services import suspend
 from apps.sales.api.views import SaleTotalsViewSet
 from apps.sales.models import Sale, SaleStatus
-from apps.sales.tests.helpers import pumba_units, sold_bag
+from apps.sales.tests.helpers import client_for, in_arusha, live
 from apps.shops.models import Shop, Side
 from apps.shops.selectors import shop_today
-from apps.shops.services import add_side
 
 pytestmark = pytest.mark.django_db
 
@@ -42,68 +40,6 @@ Sell = Callable[..., Sale]
 
 TOTALS = "/api/v1/sales/totals/"
 THESE_DAYS = {"first": "2026-12-19", "last": "2026-12-23"}
-
-
-def client_for(staff: StaffMember) -> APIClient:
-    client = APIClient()
-    client.force_authenticate(user=staff.user, token=staff)  # type: ignore[arg-type]
-    return client
-
-
-def in_arusha(day: int, hour: int = 10, minute: int = 0, *, month: int = 12) -> dt.datetime:
-    # A moment on the shop's clock, three hours ahead of UTC all year.
-    return dt.datetime(2026, month, day, hour, minute, tzinfo=dt.timezone(dt.timedelta(hours=3)))
-
-
-def live(side: Side) -> Side:
-    # A side in use (ADR-0033): one is made switched off.
-    with shop_context(side.shop_id):
-        Side.objects.filter(pk=side.pk).update(is_live=True)
-    side.refresh_from_db()
-    return side
-
-
-@pytest.fixture
-def dawa(side_a: Side) -> Side:
-    return live(side_a)
-
-
-@pytest.fixture
-def vyakula(shop_a: Shop) -> Side:
-    with shop_context(shop_a):
-        return live(add_side(shop=shop_a, code="F", name="Vyakula", by=None))
-
-
-@pytest.fixture
-def baba(staff_a2: StaffMember, give_role: GiveRole) -> StaffMember:
-    give_role(staff_a2, RoleTemplate.OWNER, None)
-    return staff_a2
-
-
-@pytest.fixture
-def sell(device_a: Device, staff_a: StaffMember) -> Sell:
-    # Sells a bag on a side, each sale the laptop's next: `sell(dawa, "10000", in_arusha(19))`.
-    bags: dict[Any, SellingUnit] = {}
-    count = 0
-
-    def sold(side: Side, price: str, at: dt.datetime, *, received_at: dt.datetime | None = None) -> Sale:
-        nonlocal count
-        count += 1
-        if side.pk not in bags:
-            bags[side.pk] = pumba_units(side, f"Pumba {side.name}")[0]
-        return sold_bag(
-            side,
-            device_a,
-            staff_a,
-            number=f"{side.code}1-{count:04}",
-            seq=count,
-            bag=bags[side.pk],
-            price=price,
-            at=at,
-            received_at=received_at,
-        )
-
-    return sold
 
 
 @pytest.fixture

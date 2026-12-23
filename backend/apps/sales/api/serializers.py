@@ -3,7 +3,8 @@
 Thin (ADR-0015): they describe fields and check the shape of what the address asks; the sums are the selectors'. Money
 travels as strings (rule 3). No buying price and no profit is in any answer here: those are behind `cost.view`.
 
-A period (SaleTotalsQuery), and what the shop sold in it (SaleTotalsAnswer).
+A period (SaleTotalsQuery), and what the shop sold in it (SaleTotalsAnswer). A day (DaySalesQuery), and each sale of it,
+a row of the list (SaleRowSerializer).
 """
 
 import datetime as dt
@@ -72,3 +73,30 @@ class SaleTotalsAnswer(serializers.Serializer[Any]):
     total = serializers.DecimalField(source="totals.whole.total", max_digits=20, decimal_places=2)
     sides = SideSoldSerializer(source="totals.sides", many=True)
     rows = RowSoldSerializer(source="totals.rows", many=True, help_text="Newest first; only those that had a sale.")
+
+
+class DaySalesQuery(serializers.Serializer[Any]):
+    # Which day's sales, in the address (?day=2026-12-23). A list of one day, as a longer period shows its days.
+    day = serializers.DateField(help_text="The day, on the shop's calendar, as 2026-12-23.")
+
+
+class SoldProductSerializer(serializers.Serializer[Any]):
+    # One product of a sale, in a few words: "Layers mash, mifuko 2". The unit's two words, and not one picked here: the
+    # word goes with the count, and the app picks it as it does for the stock (formatStock). The product's name is
+    # today's, as on every page: a receipt is found by its product after the owner mends a name's spelling.
+    product = serializers.CharField(source="product.name")
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3)
+    word_one = serializers.CharField(source="selling_unit.word_one")
+    word_many = serializers.CharField(source="selling_unit.word_many")
+
+
+class SaleRowSerializer(serializers.Serializer[Any]):
+    # One sale in the day's list: when it was made, who sold it, on which side, what, and what the customer paid. Names,
+    # not ids: the page only shows them. The id opens the sale's own page.
+    id = serializers.UUIDField()
+    number = serializers.CharField(help_text="The receipt's number, as the laptop printed it.")
+    made_at = serializers.DateTimeField(source="occurred_at", help_text="When it was made, by the laptop's clock.")
+    by = serializers.CharField(source="created_by.display_name", help_text="The seller's nickname.")
+    side = serializers.CharField(source="side.name")
+    total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    lines = SoldProductSerializer(many=True)

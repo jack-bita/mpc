@@ -5,6 +5,8 @@ per day or per month that had sales.
 
     23 Dec 2026   5 sales   281,500      Dawa 3 sales, 66,500 · Vyakula 2 sales, 215,000
 
+One day's sales (days_sales), newest first, for the same page's list, which always adds up to the day's total.
+
 And a laptop's last receipt number (last_receipt_number), which the bootstrap gives a laptop filled again after a wipe
 (SALE-4, ADR-0007).
 
@@ -21,12 +23,12 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.db.models import BigIntegerField, Count, F, Max, QuerySet, Sum, TextChoices
+from django.db.models import BigIntegerField, Count, F, Max, Prefetch, QuerySet, Sum, TextChoices
 from django.db.models.functions import Cast, Substr, TruncMonth
 
 from apps.core.tenancy import ShopMismatch, current_shop
 from apps.people.models import Device
-from apps.sales.models import Sale, SaleStatus
+from apps.sales.models import Sale, SaleLine, SaleStatus
 from apps.shops.models import Side
 
 # The most digits read as a laptop's count: 999,999,999 sales, past any laptop's life. A longer one is an odd number the
@@ -56,6 +58,13 @@ def last_receipt_number(device: Device) -> int:
         highest=Max(Cast(Substr("number", start), BigIntegerField()))
     )["highest"]
     return highest or 0
+
+
+def _that_count(sales: QuerySet[Sale]) -> QuerySet[Sale]:
+    # Only a completed sale counts: its money came in and its goods went out. One cancelled (SALE-11) or still waiting
+    # for its cashier (R2) is no money the shop took. One rule, for the totals and for the list under them, so a day's
+    # list always adds up to its total.
+    return sales.filter(status=SaleStatus.COMPLETED)
 
 
 class RowsBy(TextChoices):
@@ -104,16 +113,14 @@ def sales_totals(
     """What `sales` came to from `first` to `last`, both counted, by the day each was made in the shop (02 §1): a sale
     made offline and sent a day late counts on its own day. `sales`: the ones the person asking may see. `seen`: the
     sides they may see, or None for all. The two must say the same, and the route hands both from one rule (PPL-5): a
-    sum gives a hidden side away as surely as a row does.
-
-    Only a completed sale counts: its money came in and its goods went out. One cancelled (SALE-11) or still waiting for
-    its cashier (R2) is no money the shop took."""
+    sum gives a hidden side away as surely as a row does. Only the sales that count (_that_count)."""
     starts = TruncMonth("business_date") if by == RowsBy.MONTH else F("business_date")
     # One question, answered with a line per day (or month) and side, which the database adds up: a year of a busy
     # shop is tens of thousands of sales, and a few hundred lines. And only one, as a sale may arrive between two: the
     # whole, the sides and the rows all come from the same lines, so they always agree.
     groups = (
-        sales.filter(status=SaleStatus.COMPLETED, business_date__range=(first, last))
+        _that_count(sales)
+        .filter(business_date__range=(first, last))
         .order_by()  # an order of the table's own would join the groups, and split them
         .values("side_id", starts=starts)
         .annotate(count=Count("pk"), money=Sum("total"))
@@ -133,4 +140,21 @@ def sales_totals(
         # it sold, or the sides wouldn't add up to the whole.
         sides=[SideSold(side, by_side[side.pk]) for side in sides if side.is_live or side.pk in by_side],
         rows=[RowSold(date, by_start[date]) for date in sorted(by_start, reverse=True)],
+    )
+
+
+def days_sales(sales: QuerySet[Sale], day: dt.date) -> QuerySet[Sale]:
+    """The ones of `sales` made on `day`, the shop's own (02 §1), that count (_that_count), each with its side, its
+    seller and its lines: what a row of *Mauzo*'s list says. In no order yet: the list's pages put them newest first
+    (SalesPage). `sales`: the ones the person asking may see.
+
+    Loaded with the sales, in a question or two for a whole page, never one per sale."""
+    # In the order the seller put them in, by when each was saved: post_sale saves them one after another in that order.
+    # Their ids wouldn't do: the laptop makes a sale's together, and two of one millisecond stand in no set order.
+    lines = SaleLine.objects.select_related("product", "selling_unit").order_by("created_at", "id")
+    return (
+        _that_count(sales)
+        .filter(business_date=day)
+        .select_related("side", "created_by")
+        .prefetch_related(Prefetch("lines", queryset=lines))
     )
