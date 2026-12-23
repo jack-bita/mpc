@@ -14,7 +14,7 @@ An offline-first, Swahili-first system for the counter and the office: staff att
 
 ![On the demo, Asha sells a sprayer with no internet: one tap saves the sale on the laptop, and the screen says one record is waiting. When the internet is back, it says every record has been sent, with no tap.](docs/media/offline-sale.gif)
 
-*A sale with no internet, on the live demo: saved on the laptop, then sent by itself when the internet comes back. [How it works inside](docs/writeups/01-offline-first-outbox-change-log.md).*
+*A sale with no internet, on the live demo: saved on the laptop, then sent by itself when the internet comes back. How it works inside: [how the sale gets there once](docs/writeups/01-offline-first-outbox-change-log.md), and [what the server keeps](docs/writeups/02-documents-in-ledgers-out.md).*
 
 **Status:** in development. Working today:
 
@@ -41,6 +41,7 @@ Pay, selling, payments, debts and stock are not built yet. The [build plan](docs
 | [Build plan](docs/04-build-plan.md) | Every task, in order |
 | [Decisions](docs/adr/README.md) | One short record for each big decision |
 | [Offline-first write-up](docs/writeups/01-offline-first-outbox-change-log.md) | How a record made with no internet reaches the server once: the outbox and the change log |
+| [Documents in, ledgers out](docs/writeups/02-documents-in-ledgers-out.md) | How one sale becomes lines in the stock and money books that nobody can quietly change |
 | [Spike reports](docs/spikes/) | Experiments run before building, with their results |
 | [Runbooks](docs/runbooks/) | Step-by-step jobs, such as setting up the demo |
 | [Changelog](CHANGELOG.md) | What changed in each release |
