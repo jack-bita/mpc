@@ -189,12 +189,17 @@ function readFile(text: string, shopId: string): RescueFile {
 // A UUID of version 7, as the server's `uuid7_only` takes for a record's id (ADR-0007): the version digit is
 // the 13th, and the variant digit, 8 to b, the 17th. Every id this app makes is one (lib/ids.ts); a file
 // edited by hand may carry a random one, which the server refuses with the whole push.
+//
+// In small letters alone, as this app and the server write every id. One in capitals the server takes, and answers in
+// small letters: the push (sync/push.ts) looks for the answer by the id it sent, finds none, and stops there at every
+// push, so nothing made on this laptop would ever leave it again (SALE-16's review).
 const UUID7 =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-// Any UUID, as the server's check of a laptop's id takes one: laptops' ids are the server's own.
+// Any UUID, as the server's check of a laptop's id takes one: laptops' ids are the server's own, as products' and sides'
+// are. In small letters alone too, as each is compared with this laptop's own rows as text.
 const ANY_UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // A time as the server's ZonedDateTimeField takes one: an ISO 8601 date and time, ending in its zone, a capital
 // `Z` or an offset like +03:00. A day alone, a time with no zone, or a small `z`, is refused there with the

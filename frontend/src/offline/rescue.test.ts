@@ -264,6 +264,15 @@ describe("the stock its sales took (SALE-16)", () => {
     ["that is no list", "none"],
     ["with nothing in it", [null]],
     ["of a product that isn't an id", [{ ...BAG_SOLD, product: "Pumba" }]],
+    // Kept as typed, it would match no product here, and the shelf would show the bag still on it.
+    [
+      "of a product whose id is in capitals",
+      [{ ...BAG_SOLD, product: PUMBA.id.toUpperCase() }],
+    ],
+    [
+      "on a side whose id is in capitals",
+      [{ ...BAG_SOLD, side: DAWA.id.toUpperCase() }],
+    ],
     ["with no side", [{ product: PUMBA.id, quantity: "-50.000" }]],
     ["by a word", [{ ...BAG_SOLD, quantity: "a bag" }]],
     ["by a plain number", [{ ...BAG_SOLD, quantity: -50 }]],
@@ -506,6 +515,14 @@ describe("the import", () => {
     [
       "an id with no version 7 variant",
       (r) => (r.id = "019a5e00-0000-7000-0000-000000000001"),
+    ],
+    // The server answers with the id in small letters, so the push would find no answer to this one, and stop at it for
+    // good, with every record after it.
+    ["an id in capitals", (r) => (r.id = String(r.id).toUpperCase())],
+    [
+      "its laptop's id in capitals",
+      (r) =>
+        (r.made_on = { device: DAWA_LAPTOP.id.toUpperCase(), device_seq: 58 }),
     ],
     ["a time with no zone", (r) => (r.client_time = "2026-11-13T07:30:00")],
     ["a small z for its zone", (r) => (r.client_time = "2026-11-13T07:30:00z")],
