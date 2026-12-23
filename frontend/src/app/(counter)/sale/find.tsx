@@ -21,6 +21,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 
@@ -34,7 +35,7 @@ import { formatMoney } from "@/lib/format";
 import type { ProductRow } from "@/offline/db";
 import { useSoldOften } from "@/offline/often";
 import { shopDayNow, useSides } from "@/offline/reference";
-import { findByBarcode, findProducts } from "@/offline/search";
+import { findByBarcode, findProducts, type SoldOften } from "@/offline/search";
 import { useShopDatabase } from "@/offline/this-shop";
 import { useProductSearch } from "@/offline/use-product-search";
 
@@ -64,6 +65,19 @@ export function canAdd(item: FoundProduct, size: FoundSize): boolean {
 /** How a kipimo reached the sale: picked by hand from the list, or scanned. */
 export type PickedBy = "hand" | "scan";
 
+/** What this laptop sells often, as it stood when `asked` was first searched for: a sale saved since, in another tab or
+ * this one, counts at the next search. Taken at once, it would put the list on show in a new order while Asha's finger
+ * is on its way to a size, and take the keyboard's place in it away (SALE-16's review). Undefined until the laptop's
+ * first count is read. */
+function useOftenAt(asked: string): SoldOften | undefined {
+  const now = useSoldOften();
+  const [held, setHeld] = useState<{ asked: string; often: SoldOften }>();
+  // Set while drawing, as React allows for a value that follows another: the next draw comes before anything shows.
+  if (now !== undefined && held?.asked !== asked)
+    setHeld({ asked, often: now });
+  return held?.asked === asked ? held.often : undefined;
+}
+
 /** What marks a size the keyboard can land on: one that can go on the sale (canAdd). */
 const PICK = "[data-pick]";
 
@@ -88,8 +102,8 @@ export function FindProducts({
   const t = useTranslations("sale.find");
   const db = useShopDatabase();
   const search = useProductSearch();
-  const often = useSoldOften();
   const asked = useSettled(typed.trim());
+  const often = useOftenAt(asked);
 
   // Ready to type as the screen opens, and `/` brings the keyboard back from anywhere on it (keyboard first, 03 §14).
   useSlashToSearch(box);

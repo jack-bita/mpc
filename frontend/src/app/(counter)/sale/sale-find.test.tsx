@@ -4,6 +4,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readSoldOften } from "@/offline/often";
 import { saveDocument } from "@/offline/outbox";
 import { SALE } from "@/offline/receipts";
 import { PUMBA, PUMBA_ON_DAWA, PUMBA_STOCK } from "@/test/shop-lists";
@@ -121,15 +122,34 @@ describe("what this laptop sells often", () => {
     expect(names()).toEqual([WHEAT.name, PUMBA.name]);
   });
 
-  it("counts a sale made since the screen opened", async () => {
+  it("counts a sale made since the screen opened, at the next search", async () => {
     await theScreen();
     await type("pum");
     await product(WHEAT.name);
     expect(names()).toEqual([PUMBA.name, WHEAT.name]);
 
     await act(() => sellsWheat(12));
+    await type("pumba");
 
     await waitFor(() => expect(names()).toEqual([WHEAT.name, PUMBA.name]));
+  });
+
+  it("never moves the list on show, nor the keyboard in it, for a sale made in another tab", async () => {
+    await theScreen();
+    await type("pum");
+    const bag = within(await product(PUMBA.name)).getByRole("button", {
+      name: /Mfuko 50 kg/,
+    });
+    bag.focus();
+
+    await act(() => sellsWheat(12));
+    // The count's own read is over once a second one like it is; and a moment for the screen to draw it.
+    await act(() => readSoldOften(db(), Date.now()));
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+
+    expect(names()).toEqual([PUMBA.name, WHEAT.name]);
+    // The very same button: a list taken away and drawn again would leave the keyboard nowhere.
+    expect(document.activeElement).toBe(bag);
   });
 });
 
