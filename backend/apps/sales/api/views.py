@@ -3,6 +3,7 @@
     GET totals/?first=2026-12-01&last=2026-12-31            what the shop sold in a period, with a row per day
     GET totals/?first=2026-01-01&last=2026-12-31&by=month   the same, with a row per month
     GET sales/?day=2026-12-23                               a day's sales, newest first, in pages
+    GET sales/{id}/                                         one sale, whole
 
 For *Mauzo*, where the owner and the managers read what the shop sold. Only reads: a sale is made at a counter, offline
 too, and arrives by the push (SALE-15). Thin, as every route is (ADR-0015): the sums are the selectors'.
@@ -17,9 +18,15 @@ from rest_framework.response import Response
 from apps.core.api.base import ShopViewSet
 from apps.core.permissions import Permission
 from apps.sales.api.pagination import SalesPage
-from apps.sales.api.serializers import DaySalesQuery, SaleRowSerializer, SaleTotalsAnswer, SaleTotalsQuery
+from apps.sales.api.serializers import (
+    DaySalesQuery,
+    SaleRowSerializer,
+    SaleSerializer,
+    SaleTotalsAnswer,
+    SaleTotalsQuery,
+)
 from apps.sales.models import Sale
-from apps.sales.selectors import RowsBy, days_sales, sales_totals
+from apps.sales.selectors import RowsBy, days_sales, sales_totals, whole_sale
 from apps.shops.models import Shop
 from apps.shops.selectors import shop_today
 
@@ -54,11 +61,11 @@ class SaleTotalsViewSet(ShopViewSet[Sale]):
 
 
 class SaleViewSet(ShopViewSet[Sale]):
-    # GET sales/?day=…: the sales of one day, under *Mauzo*'s total of it.
+    # GET sales/?day=…: the sales of one day, under *Mauzo*'s total of it; GET sales/{id}/: one of them, on its page.
     model = Sale
     side_field = "side"
     # Behind the same key as the totals, on the same sides: whoever may read the sum may read what it is made of.
-    action_permissions = {"list": Permission.REPORT_VIEW}
+    action_permissions = {"list": Permission.REPORT_VIEW, "retrieve": Permission.REPORT_VIEW}
     serializer_class = SaleRowSerializer
     pagination_class = SalesPage
 
@@ -68,3 +75,9 @@ class SaleViewSet(ShopViewSet[Sale]):
         asked.is_valid(raise_exception=True)
         page = self.paginate_queryset(days_sales(self.get_queryset(), asked.validated_data["day"]))
         return self.get_paginated_response(SaleRowSerializer(page, many=True).data)
+
+    @extend_schema(responses=SaleSerializer)
+    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        # One of a side whose reports the person may not read, another shop's, or an id no shop has: "not found", alike
+        # (get_object).
+        return Response(SaleSerializer(whole_sale(self.get_object())).data)

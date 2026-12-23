@@ -1130,6 +1130,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/sales/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_sales_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/totals/": {
         parameters: {
             query?: never;
@@ -3897,12 +3913,54 @@ export interface components {
             value: string;
             rows: components["schemas"]["Setting"][];
         };
+        Sale: {
+            /** Format: uuid */
+            id: string;
+            /** @description The receipt's number, as the laptop printed it. */
+            number: string;
+            /**
+             * Format: date-time
+             * @description When it was made, by the laptop's clock.
+             */
+            made_at: string;
+            /** @description The seller's nickname. */
+            by: string;
+            side: string;
+            /** Format: decimal */
+            total: string;
+            lines: components["schemas"]["SaleLine"][];
+            payments: components["schemas"]["SalePayment"][];
+        };
         /**
          * @description * `one_screen` - One screen
          *     * `writer_cashier_loader` - Writer, cashier, loader
          * @enum {string}
          */
         SaleFlowEnum: "one_screen" | "writer_cashier_loader";
+        SaleLine: {
+            product: string;
+            /** @description The unit's name: "Mfuko 50 kg". */
+            unit: string;
+            /** Format: decimal */
+            quantity: string;
+            /**
+             * Format: decimal
+             * @description What one was sold for.
+             */
+            unit_price: string;
+            /** Format: decimal */
+            total: string;
+        };
+        SalePayment: {
+            method: components["schemas"]["SalePaymentMethodEnum"];
+            /** Format: decimal */
+            amount: string;
+        };
+        /**
+         * @description * `cash` - Cash
+         * @enum {string}
+         */
+        SalePaymentMethodEnum: "cash";
         SaleRow: {
             /** Format: uuid */
             id: string;
@@ -6756,6 +6814,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedSaleRowList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_sales_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this sale. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
                 };
             };
             default: {

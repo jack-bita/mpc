@@ -4,7 +4,7 @@ Thin (ADR-0015): they describe fields and check the shape of what the address as
 travels as strings (rule 3). No buying price and no profit is in any answer here: those are behind `cost.view`.
 
 A period (SaleTotalsQuery), and what the shop sold in it (SaleTotalsAnswer). A day (DaySalesQuery), and each sale of it,
-a row of the list (SaleRowSerializer).
+a row of the list (SaleRowSerializer). And one sale, whole, for its own page (SaleSerializer).
 """
 
 import datetime as dt
@@ -12,6 +12,7 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.money.models import PaymentMethod
 from apps.sales.selectors import RowsBy
 
 # No shop's sales are older, as with a month of attendance: an earlier day is a slip of a typed address.
@@ -100,3 +101,32 @@ class SaleRowSerializer(serializers.Serializer[Any]):
     side = serializers.CharField(source="side.name")
     total = serializers.DecimalField(max_digits=14, decimal_places=2)
     lines = SoldProductSerializer(many=True)
+
+
+class SaleLineSerializer(serializers.Serializer[Any]):
+    # One line of the sale's page: the product, in which unit, how many, the price of one, and what the line came to.
+    # The price is the one agreed that day, copied on the line (T4), whatever the price list says since; the names are
+    # today's, as in the list. Not the floor nor the buying price: each is behind a key of its own (02 §5).
+    product = serializers.CharField(source="product.name")
+    unit = serializers.CharField(source="selling_unit.name", help_text='The unit\'s name: "Mfuko 50 kg".')
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3)
+    unit_price = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="What one was sold for.")
+    total = serializers.DecimalField(source="line_total", max_digits=14, decimal_places=2)
+
+
+class SalePaymentSerializer(serializers.Serializer[Any]):
+    # How much of a payment went to this sale, and how it came. A code, which the page says in words (ADR-0040).
+    method = serializers.ChoiceField(source="payment.method", choices=PaymentMethod.choices)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+
+
+class SaleSerializer(serializers.Serializer[Any]):
+    # One sale, whole, as its own page shows it: what the customer's receipt says, and who sold it.
+    id = serializers.UUIDField()
+    number = serializers.CharField(help_text="The receipt's number, as the laptop printed it.")
+    made_at = serializers.DateTimeField(source="occurred_at", help_text="When it was made, by the laptop's clock.")
+    by = serializers.CharField(source="created_by.display_name", help_text="The seller's nickname.")
+    side = serializers.CharField(source="side.name")
+    total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    lines = SaleLineSerializer(many=True)
+    payments = SalePaymentSerializer(source="allocations", many=True)

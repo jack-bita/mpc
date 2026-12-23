@@ -5,7 +5,8 @@ per day or per month that had sales.
 
     23 Dec 2026   5 sales   281,500      Dawa 3 sales, 66,500 · Vyakula 2 sales, 215,000
 
-One day's sales (days_sales), newest first, for the same page's list, which always adds up to the day's total.
+One day's sales (days_sales), newest first, for the same page's list, which always adds up to the day's total. And one
+sale whole (whole_sale), with its lines and how it was paid, for its own page.
 
 And a laptop's last receipt number (last_receipt_number), which the bootstrap gives a laptop filled again after a wipe
 (SALE-4, ADR-0007).
@@ -23,12 +24,22 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.db.models import BigIntegerField, Count, F, Max, Prefetch, QuerySet, Sum, TextChoices
+from django.db.models import (
+    BigIntegerField,
+    Count,
+    F,
+    Max,
+    Prefetch,
+    QuerySet,
+    Sum,
+    TextChoices,
+    prefetch_related_objects,
+)
 from django.db.models.functions import Cast, Substr, TruncMonth
 
 from apps.core.tenancy import ShopMismatch, current_shop
 from apps.people.models import Device
-from apps.sales.models import Sale, SaleLine, SaleStatus
+from apps.sales.models import PaymentAllocation, Sale, SaleLine, SaleStatus
 from apps.shops.models import Side
 
 # The most digits read as a laptop's count: 999,999,999 sales, past any laptop's life. A longer one is an odd number the
@@ -143,18 +154,35 @@ def sales_totals(
     )
 
 
+def _with_its_lines() -> Prefetch[str]:
+    # A sale's lines, each with its product and its unit, in the order the seller put them in: by when each was saved,
+    # as post_sale saves them one after another in that order. Their ids wouldn't do: the laptop makes a sale's
+    # together, and two of one millisecond stand in no set order (src/lib/ids.ts).
+    return Prefetch(
+        "lines", queryset=SaleLine.objects.select_related("product", "selling_unit").order_by("created_at", "id")
+    )
+
+
 def days_sales(sales: QuerySet[Sale], day: dt.date) -> QuerySet[Sale]:
     """The ones of `sales` made on `day`, the shop's own (02 §1), that count (_that_count), each with its side, its
     seller and its lines: what a row of *Mauzo*'s list says. In no order yet: the list's pages put them newest first
     (SalesPage). `sales`: the ones the person asking may see.
 
     Loaded with the sales, in a question or two for a whole page, never one per sale."""
-    # In the order the seller put them in, by when each was saved: post_sale saves them one after another in that order.
-    # Their ids wouldn't do: the laptop makes a sale's together, and two of one millisecond stand in no set order.
-    lines = SaleLine.objects.select_related("product", "selling_unit").order_by("created_at", "id")
     return (
         _that_count(sales)
         .filter(business_date=day)
         .select_related("side", "created_by")
-        .prefetch_related(Prefetch("lines", queryset=lines))
+        .prefetch_related(_with_its_lines())
     )
+
+
+def whole_sale(sale: Sale) -> Sale:
+    """`sale`, found already among those the person asking may see, with its side, its seller, its lines and the money
+    that paid it loaded onto it, for its own page.
+
+    How it was paid is read from the allocations, never the sale's stored `paid` alone: each says how much of which
+    payment paid this sale (02 §10), so a sale paid part in cash and part by M-Pesa shows both (MONEY-4)."""
+    money = PaymentAllocation.objects.select_related("payment").order_by("created_at", "id")
+    prefetch_related_objects([sale], "side", "created_by", _with_its_lines(), Prefetch("allocations", queryset=money))
+    return sale

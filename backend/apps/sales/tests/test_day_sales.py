@@ -162,7 +162,7 @@ def test_another_shops_sales_are_never_listed(sell: Sell, dawa: Side, staff_clie
 
 def test_the_sale_routes_name_their_permissions() -> None:
     # The shared staff clients hold every key, so they can't catch a route behind the wrong one (.claude/rules).
-    assert SaleViewSet.action_permissions == {"list": Permission.REPORT_VIEW}
+    assert SaleViewSet.action_permissions == {"list": Permission.REPORT_VIEW, "retrieve": Permission.REPORT_VIEW}
 
 
 # --- What is asked, and what it costs
