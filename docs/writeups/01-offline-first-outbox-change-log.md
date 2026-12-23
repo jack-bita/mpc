@@ -23,7 +23,7 @@ The GIF shows the answer from the outside. This page shows how it works inside.
 The key choice ([ADR-0020](../adr/0020-sync-push-documents-pull-changes.md)) is to split the data by who writes it:
 
 - **Facts made at the counter** (a clock-in, a cash sale; other payments and debts later) are made on one laptop and never edited. They go **up**: the laptop *pushes* them.
-- **Reference data** (staff, settings and the shop's *sides*, its sections, each with its own stock, cash drawer and staff, such as Dawa for drugs and Vyakula for foods; products and prices) is edited only in the office, online. It comes **down**: the laptop *pulls* the changes.
+- **Reference data** (staff, settings and the shop's *sides*, its sections, each with its own stock, cash drawer and staff, such as Dawa for drugs and Vyakula for foods; products and prices) is edited only in the office, online. It comes **down**: the laptop *pulls* the changes. The stock totals come down the same way; only the server writes those.
 
 Each kind of data has one writer, so two copies never need merging. I don't need last-write-wins, or CRDTs (data structures that merge edits made in two places). They solve a problem this shop doesn't have, and in a money system "last write wins" means a record quietly lost.
 
@@ -69,6 +69,8 @@ A `retry` stops the batch there, so the records after it never jump ahead. After
 
 One rule matters most: **a fact made offline is never refused for breaking a business rule.** Say the manager suspends Juma, and a laptop that hasn't synced yet lets him clock in. That clock-in still happened. The server accepts it and raises a **flag** for the manager to look at. Refusing it would only hide it.
 
+What the server does refuse is a record it can't save at all. Nearly always that is a bug in the laptop's code. One case isn't, and it is a known gap: the office starts tracking a medicine by batch while a laptop is offline, and the laptop sells it without naming one. The laptop sets such a record aside and shows it, and the server flags it for the manager.
+
 ## Down: the change log, and the late-commit trap
 
 The laptop learns about the office's changes with a cursor, the number of the last change it has: "give me every change after number 41."
@@ -99,7 +101,7 @@ Two smaller choices keep the pull simple:
 
 ## Not counting twice on the laptop
 
-A sale made offline must lower the stock on the laptop's screen at once, before the server knows about it. The laptop keeps that as a **pending effect**. When the server accepts the sale, its answer carries `posted_seq`, the change-log number its save got. Once the laptop's cursor reaches that number, the server's stock already includes the sale, and the laptop drops its pending effect. So the screen never subtracts the sale twice, or forgets it. The sale was the first record to use it. An end-to-end test sells a bottle offline, reloads, reconnects, and checks that the shelf drops by one, never two ([`sale-offline.spec.ts`](../../frontend/e2e/sale-offline.spec.ts)).
+A sale made offline must lower the stock on the laptop's screen at once, before the server knows about it. The laptop keeps that as a **pending effect**. When the server accepts the sale, its answer carries `posted_seq`, the change-log number its save got. Once the laptop's cursor reaches that number, the server's stock already includes the sale, and the laptop drops its pending effect. So the screen neither subtracts the sale twice nor forgets it. One gap is left on purpose: if the server saves the sale but its answer is lost, the laptop can count it twice for up to 5 minutes, until its next push ([`stock.ts`](../../frontend/src/offline/stock.ts)). The sale was the first record to use it. An end-to-end test sells a bottle offline, reloads, reconnects, and checks that the shelf drops by one, never two ([`sale-offline.spec.ts`](../../frontend/e2e/sale-offline.spec.ts)).
 
 ## How I know it works
 
