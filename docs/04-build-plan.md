@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.310 · 23 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.311 · 23 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.311** (23 Dec 2026, FOLIO-4 built and reviewed): the FOLIO-4 card says what it built and what the review found, with notes for STK-8, SALE-8, SALE-11 and the cards that change what the write-ups say. Marked **(v1.311)**.
 
 **Changes in v1.310** (23 Dec 2026, FOLIO-4's card): the FOLIO-4 row became a full card, approved by Jack: the sale's GIF in five pictures, the write-up *Documents in, ledgers out*, and, new to the row, the README's *Status*, which still said selling and pay were not built. Marked **(v1.310)**.
 
@@ -3295,6 +3297,9 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 - [ ] The README's *Status* and write-up 1 match what is built today.
 - [ ] Every link in the changed pages opens.
 **Commits:** `docs(plan): folio-4's card` → `docs: offline sale gif` → `docs: documents in, ledgers out, first draft` → `docs: the readme says what works today`
+**Built** **(v1.311)**: in the plan Jack approved, three commits after the card's, each with his yes. *GIF* (`f45d7522`): five pictures from the live demo, 720 × 696, about 15 seconds a loop, 100 KB. A sprayer and not Amitraz, which the first takes had sold below 0; a drawn face for the pretend camera, as Jack chose at ATT-3. *Write-up* (`6323bb93`): the sprayer's sale from the laptop's document to the server's five rows, with links to the code, the tests and the ADRs; write-up 1 brought up to date. *Status* (`618b9319`): what works today, what isn't built yet, and how a visitor sells offline on the demo. As Asha only: *Jaribu demo* always makes a Dawa laptop, so Baraka, who sells on Vyakula, has no *Uza* there.
+**Reviewed** **(v1.311)**: the reviewer found no rule broken, four must-fix, seven should-fix and eight small ones; Jack chose to fix all, in four commits and this note. *True* (`34c52bb3`): write-up 2 said four things that weren't so: that a new required column is refused by a ledger's trigger (only an existing column made required, or old rows corrected, is); that stock below 0 raises a flag (STK-8's, not built); that a refused sale is always a bug; and that all the shop's records are on paper. *Proofs and limits* (`7ad4a73e`): the missing links; *trigger* and *ADR* explained; the owner of the tables can still switch the trigger off, until the app has a database user of its own (03 §5.4). *Write-up 1* (`d21dfb94`): the one real sale the server refuses, and the sale a laptop may count twice for up to 5 minutes (both SALE-4's notes). *README* (`33246810`): a visitor waits about a minute for the offline copy before turning the network off; a flag that can happen today.
+**For later cards** **(v1.311)**: the write-ups and the README's *Status* say what isn't built yet, so the card that builds it changes them too: STK-8 (the flag for stock below 0), SALE-5 (a price below the floor), SALE-8 (medicines by batch), SALE-11 (cancelling a sale, the first screen that voids a payment and reverses stock), MONEY-3 (mobile money and bank) and DEBT-5 (credit).
 
 ## 11. Stage 6 — Drugs side live (R1)
 
