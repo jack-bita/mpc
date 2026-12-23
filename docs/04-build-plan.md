@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.312 · 23 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.313 · 23 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.313** (23 Dec 2026, SALE-17's card): a new card at the end of stage 5, Claude-led and M: *Mauzo*, the office page where the owner and the managers see what the shop sold, by day, month, year or a range of dates, and one sale whole. Why: a sale reaches the server since SALE-4 and no page shows it, and the daily report (CASH-5) waits for the drawer's cards; the owner sees his shop's sales on the demo before the server is rented. Approved by Jack. Marked **(v1.313)**.
 
 **Changes in v1.312** (23 Dec 2026, FOLIO-4 ticked): merged as #462 (Hours 1), its issue #461 under the FOLIO epic #6, closed by the merge; the FOLIO-4 card's boxes ticked, and what was checked written on it. Marked **(v1.312)**.
 
@@ -3303,6 +3305,34 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Reviewed** **(v1.311)**: the reviewer found no rule broken, four must-fix, seven should-fix and eight small ones; Jack chose to fix all, in four commits and this note. *True* (`34c52bb3`): write-up 2 said four things that weren't so: that a new required column is refused by a ledger's trigger (only an existing column made required, or old rows corrected, is); that stock below 0 raises a flag (STK-8's, not built); that a refused sale is always a bug; and that all the shop's records are on paper. *Proofs and limits* (`7ad4a73e`): the missing links; *trigger* and *ADR* explained; the owner of the tables can still switch the trigger off, until the app has a database user of its own (03 §5.4). *Write-up 1* (`d21dfb94`): the one real sale the server refuses, and the sale a laptop may count twice for up to 5 minutes (both SALE-4's notes). *README* (`33246810`): a visitor waits about a minute for the offline copy before turning the network off; a flag that can happen today.
 **For later cards** **(v1.311)**: the write-ups and the README's *Status* say what isn't built yet, so the card that builds it changes them too: STK-8 (the flag for stock below 0), SALE-5 (a price below the floor), SALE-8 (medicines by batch), SALE-11 (cancelling a sale, the first screen that voids a payment and reverses stock), MONEY-3 (mobile money and bank) and DEBT-5 (credit).
 **Checked** **(v1.312)**: merged as #462 on 23 Dec 2026 (`7b86e5ed`), Hours 1, issue #461 under the FOLIO epic, #6, closed by the merge; its board fields came out empty (the sync's known gap), so Claude set Done, Hours 1, Stage 5, S and Claude-led by hand. No code changed. On the laptop, in parts: the backend's 4,194 tests, 99% covered, in five groups at once, each with a database of its own, in 23 minutes; one failed, the flaky trigram test (#409), green alone three times of three. The frontend's 3,431 tests; 20 failed in the full run, mostly timeouts, while another project's tests kept the laptop busy, and passed when their 15 files ran again with three workers. Lint, types, `check:api`, the build, the image's smoke test, and the browser tests 30 of 30. Every check of the PR green at the first run. The merge's deploy of the demo passed at the first try, and the demo answered `7b86e5ed`. Each box: #1 the GIF, its five pictures looked at one by one, approved by Jack, and playing in the PR; #2 and #3 by the reviewer's reading of each claim against the code, and the fixes after it, which had no second review; #4 a script that opened every file link in the README, the media page and both write-ups, and found every test they name (81). Tried on the live demo: the sprayer sold offline as Asha, and no *Uza* for Baraka.
+
+### SALE-17 · Mauzo: the shop's sales
+`M` · Claude-led · after SALE-15, CTRL-4 · branch `feat/sale-17-mauzo` **(v1.313)**
+**Build:** an office page, *Mauzo*, where Baba and the managers see what the shop sold. Today a sale reaches the server and no page shows it. The shop's story (made-up numbers): Baba is at home in the evening. He opens *Mauzo* on his phone: *Jumla* 281,500, Dawa 66,500 from 3 sales, Vyakula 215,000 from 2. He taps the 12:03 sale and sees that Asha sold three syringes and a dog soap, paid in cash. Then he opens the year, taps December, and taps a day.
+- *The page:* opens on today. At the top, the period's total and each side's, with how many sales. Under them, by period:
+  - a day: its sales, newest first, 50 at a time with *Onyesha zaidi*. Each has its time, who sold it, its side, its products and its total;
+  - a month, or from one date to another: a row per day that had sales, newest first. A tap opens the day;
+  - a year: a row per month that had sales. A tap opens the month.
+- *Choosing the period:* tapping the date opens a sheet: *Siku*, *Mwezi*, *Mwaka*, or *Tarehe* with *kutoka* and *hadi*. ‹ › moves a day, a month or a year, never past today. The address keeps the period, so the back arrow returns to it.
+- *One sale, on its own page:* its receipt number, day and time, side, who sold it, each product with quantity, price and total, the sale's total, and how it was paid.
+- *When each laptop last sent:* on any period that holds today, a line per working laptop ("Laptop ya Dawa: imetuma 12:05"), from the route *Hali ya vifaa* already uses. A sale still on a laptop is not in the total, and Baba must be able to see why.
+- *Who sees it:* whoever holds `report.view`, on the sides where they hold it. A manager of Dawa alone sees Dawa's sales and Dawa's total. Asha has no button, and the server refuses her.
+- *The routes:* three reads in the `sales` app: a period's totals with its rows, a day's sales, and one sale. The database does the adding, and money travels as text (ADR-0024).
+**Choices by Jack (23 Dec 2026):** the screens as drawn in the chat; the month, the year and the date range in this card.
+**Claude's defaults:** no week choice, as *Tarehe* covers it. A range is one year at most. A day or month with no sales has no row. Only completed sales count.
+**Watch out:** a sale belongs to the day it was made, by the laptop's clock: one made offline yesterday and sent today raises yesterday's total, and a laptop with a wrong date puts its sales on the wrong day, as a sale has no time check of its own (SALE-15). No buying price or profit leaves the server here: those are behind `cost.view`. A new index on the shop and the day, so a year stays fast: a migration, read line by line. The demo has no past sales, so its months stay almost empty until its data comes, in the next card. If it passes 8 hours, stop and propose a split (§3.3).
+**Done when:**
+- [ ] *Mauzo* opens on today with the total, each side's total and the day's sales, newest first.
+- [ ] A month, a year and a date range show their totals and rows. The rows add up to the total, and each opens its own day or month.
+- [ ] One sale's page shows its products, its total, who sold it and how it was paid.
+- [ ] A sale sent late appears on the day it was made.
+- [ ] A period that holds today says when each working laptop last sent.
+- [ ] A manager of one side sees only that side, in the rows and in the totals. A seller is refused, and another shop's sale is "not found".
+- [ ] A year's page asks the database the same number of queries with 10 sales or 1,000.
+- [ ] A browser test: Asha sells, the laptop sends, and Meneja finds the sale on *Mauzo*.
+- [ ] New words are in both languages, with the Swahili checked by Jack.
+**For later cards:** SALE-11 (cancel) and SALE-9 (print again) start from the sale's page. A cancelled sale stays in the list, crossed out, and leaves the total.
+**Commits:** `docs(plan): sale-17's card` → `feat(sales): a period's totals, by day or by month` → `feat(sales): a day's sales` → `feat(sales): one sale, whole` → `feat(frontend): mauzo, the day's sales` → `feat(frontend): mauzo by month, year or dates, picked in a sheet` → `feat(frontend): one sale on its own page` → `feat(frontend): mauzo says when each laptop last sent` → `test(e2e): meneja finds asha's sale on mauzo` → `docs(plan): sale-17 says what it built`
 
 ## 11. Stage 6 — Drugs side live (R1)
 
