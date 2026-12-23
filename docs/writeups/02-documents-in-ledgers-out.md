@@ -14,7 +14,7 @@ So the owner needs two things: numbers that are exact, and a history that explai
 
 ## The idea
 
-The design is one sentence ([ADR-0008](../adr/0008-documents-in-ledgers-out.md)): **people make documents; only the server writes ledgers.**
+The design is one sentence ([ADR-0008](../adr/0008-documents-in-ledgers-out.md); an ADR is a short record of one decision): **people make documents; only the server writes ledgers.**
 
 - A **document** is everything that happened in one action. A sale is one document: what was sold, at what price, and the cash that paid for it.
 - A **ledger** is a book of lines that are only ever added. Stock is one: +1,000 kg opening, −150 kg sold, −12.5 kg sold loose. The number on the shelf is the sum of the lines.
@@ -58,7 +58,7 @@ The laptop saves the document, its place in the queue and a note that one spraye
 
 ### On the server: five kinds of row
 
-One function, [`post_sale`](../../backend/apps/sales/services.py), turns the document into rows:
+One function, [`post_sale`](../../backend/apps/sales/services.py), turns the document into rows. *Dawa* is the shop's drugs side; each side has its own drawer and its own shelf.
 
 ```
  the document                    the server's rows
@@ -69,8 +69,6 @@ One function, [`post_sale`](../../backend/apps/sales/services.py), turns the doc
                              └─ StockMovement      −1 sprayer, off Dawa's shelf
 ```
 
-*Dawa* is the shop's drugs side; each side has its own drawer and its own shelf.
-
 **PaymentAllocation** looks unnecessary here, since one payment pays for one sale. It is there because that won't stay true: a customer will pay part of a debt, or clear three old ones at once. Keeping "money arrived" apart from "what it paid for" means those cases need more rows, not a different design.
 
 All of it is written in **one database transaction**: every row is kept, or none is. If the stock book refuses a line, the cash disappears with it, so there is never money in the drawer for a sale that doesn't exist. `test_refused_stock_line_leaves_nothing` makes the last step fail and checks that nothing is left ([`test_post_sale.py`](../../backend/apps/sales/tests/test_post_sale.py)).
@@ -80,7 +78,7 @@ All of it is written in **one database transaction**: every row is kept, or none
 Sale lines, payments, allocations and stock movements are **append-only**: you can add a row, never change or delete one. The rule is kept in two places ([ADR-0021](../adr/0021-posting-services-and-append-only-ledgers.md)):
 
 1. In Python, the [`AppendOnly`](../../backend/apps/core/models.py) base class refuses to save a row a second time, or to delete one. This gives a clear error early, but a bulk update or hand-typed SQL goes around it.
-2. In PostgreSQL, a trigger refuses the same thing, whoever asks ([`operations.py`](../../backend/apps/core/operations.py)):
+2. In PostgreSQL, a *trigger*, a rule the database runs by itself before a change, refuses the same thing, whatever code asks ([`operations.py`](../../backend/apps/core/operations.py)):
 
 ```sql
 CREATE TRIGGER append_only
@@ -95,13 +93,17 @@ People still make mistakes, so each book has its own way to fix one:
 - **Stock:** a new line, a *reversal*, with the opposite quantity, pointing at the wrong one. Both stay in the book ([`reverse_movement`](../../backend/apps/inventory/services.py)).
 - **Payments:** a *void stamp*: who, when and why. It is the one change the trigger lets through, and only once (`test_void_stamp_fills_once_in_database`, [`test_payments.py`](../../backend/apps/money/tests/test_payments.py)).
 
+Both are built and tested, but no screen offers them yet.
+
+The lock has a limit. The database user that owns the tables could still switch the trigger off or empty a table, and today the app connects as that user. Before a second shop joins, the app gets a user of its own without that right.
+
 The `Sale` row itself is not a ledger. It has a status, which will move when a sale can be cancelled. It can't be deleted, and every edit to it is recorded ([ADR-0036](../adr/0036-office-edits-are-recorded-by-our-own-trigger.md)).
 
 ## The number on the shelf
 
 Adding up the whole stock book on every search would get slower each month, so a running total, `StockBalance`, sits beside it. It is a copy for speed; the book is the truth.
 
-A copy can go wrong when two sales arrive together. If both read "100" and both write "99", one sale is lost. So the code never reads the total before changing it. PostgreSQL does the sum itself, on a row it has locked:
+A copy can go wrong when two sales arrive together. If both read "100" and both write "99", one sale is lost. So the code never reads the total before changing it. PostgreSQL does the sum itself, on a row it has locked ([`services.py`](../../backend/apps/inventory/services.py)):
 
 ```python
 StockBalance.objects.filter(**key).update(quantity=F("quantity") + line.quantity)
@@ -127,20 +129,20 @@ A usual API would answer "400, not for sale". But the customer has paid and gone
 | The product was archived, or isn't sold on this side | keeps the sale, flags `not_for_sale` |
 | A price below the lowest one allowed (the sale screen can't do this yet; the server checks anyway) | keeps the sale, flags `below_floor` |
 | Its own total differs from the laptop's | keeps the laptop's total, the money that changed hands, and flags `total_mismatch` with both |
-| The seller wasn't allowed to sell | keeps the sale, flags `permission_break` |
+| The seller wasn't allowed to sell | keeps the sale, flags `permission_break` ([`push.py`](../../backend/apps/sync/push.py)) |
 | Something that can't be kept at all, such as lines that don't add up to the document's own total | refuses it, and flags `invalid_document` |
 
-The last row is a different kind of problem: the document can't be turned into rows. Nearly always that means a bug in the laptop's code. One case doesn't, and it is a known gap: the office starts tracking a medicine by batch while a laptop is offline, and the laptop sells it without naming one. Either way, the laptop sets the sale aside and shows it, and a manager gets the flag, so it isn't lost.
+The last row is a different kind of problem: the document can't be turned into rows. Nearly always that means a bug in the laptop's code. One case doesn't, and it is a known gap: the office starts tracking a medicine by batch while a laptop is offline, and the laptop sells it without naming one. Either way, the laptop sets the sale aside and shows it ([`needs-attention.tsx`](../../frontend/src/app/%28counter%29/needs-attention.tsx)), and a manager gets the flag, so it isn't lost.
 
 The third row should never happen. The same sums run in Python and in TypeScript, and both are tested against one shared file of examples, [`sale.json`](../../shared/test-vectors/sale.json). The flag is there in case that isn't enough.
 
-**Stock below zero** never stops a sale either. If the system says 0 sprayers and Asha is holding one, the system is wrong. So the screen warns her and lets her sell, and the total goes to −1 ([ADR-0010](../adr/0010-the-stock-number-never-blocks-a-real-sale.md)). A shop that wants to block such sales can switch that on.
+**Stock below zero** never stops a sale either. If the system says 0 sprayers and Asha is holding one, the system is wrong. So the screen warns her ([`stock-warning.ts`](../../frontend/src/app/%28counter%29/sale/stock-warning.ts)) and lets her sell, and the total goes to −1 ([ADR-0010](../adr/0010-the-stock-number-never-blocks-a-real-sale.md)). A shop that wants to block such sales can switch that on (`whyHeld`, [`confirm.ts`](../../frontend/src/app/%28counter%29/sale/confirm.ts)).
 
 ## What it costs
 
 - **More tables, and more rows.** One sprayer is five rows, a running total to update, and the sync's own notes.
 - **Fixing data is slower on purpose.** There is no quick `UPDATE` for a wrong line, even for me. Every repair is a new row or a void stamp, with a reason.
-- **Migrations meet the trigger too.** Making an existing column required, or correcting old rows in a migration, runs an `UPDATE`, which a ledger with rows in it refuses. Such a change has to be planned.
+- **Migrations meet the trigger too.** Making an existing column required, or correcting old rows in a migration, runs an `UPDATE`, which a ledger with rows in it refuses. Such a change has to be planned ([`operations.py`](../../backend/apps/core/operations.py)).
 - **Flags need a person.** "Accept, then flag" only works if a manager reads the flags.
 - **The laptop has to pretend for a while.** Until the server answers, it shows its own guess of the stock, and it must drop that guess at exactly the right moment. The first write-up explains how.
 
@@ -152,7 +154,7 @@ Today a sale is one-screen, in cash and paid in full, and it runs on a demo with
 - credit (*madeni*), with a third book for who owes what;
 - bargaining down to a lowest price, with an approval below it;
 - cancelling a sale, and returns;
-- medicines sold by batch and expiry date, which the sale screen holds back for now;
+- medicines sold by batch and expiry date, which the sale screen holds back for now (`whyHeld` again);
 - a flag for stock still below zero when the day closes, and a nightly check that every running total still equals its book.
 
 Every step of this is planned in the open, in the [build plan](../04-build-plan.md).
