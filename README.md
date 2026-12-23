@@ -24,16 +24,16 @@ An offline-first, Swahili-first system for the counter and the office: staff att
 - **Products:** the office adds products with their sizes, photos, selling prices and buying prices, and sets a new price for a day to come. The laptops keep the list, so the search works with no internet.
 - **Attendance:** staff clock in and out with a photo. The system works out each day, and a manager decides the ones it can't.
 - **Pay:** each worker's month is worked out from their days, less fines, meals and advances. The owner approves it, workers paid in cash sign on the screen, and it prints or goes to Excel. Workers read their own days and pay.
-- **Flags:** what looks wrong, such as a sale below its lowest price or a missing record, waits on one page for a manager.
+- **Flags:** what looks wrong, such as a sale of a product the office had stopped selling, or a missing record, waits on one page for a manager.
 - Managers log in with a password. The *Device health* page shows each laptop's last sync, what it still holds, its clock and its internet cuts this week.
 - CI (automatic checks, tests in a real browser among them) runs on every pull request, and every merge updates the demo.
 
-Not built yet: mobile money and bank payments, credit (*madeni*), closing the drawer, returns, receiving and counting stock, and selling medicines by batch. The shop itself doesn't use the system yet: it runs on the demo only. The [build plan](docs/04-build-plan.md) ticks each task when it merges.
+Not built yet: mobile money and bank payments, credit (*madeni*), bargaining, closing the drawer, cancelling a sale, returns, receiving and counting stock, and selling medicines by batch. The shop itself doesn't use the system yet: it runs on the demo only. The [build plan](docs/04-build-plan.md) ticks each task when it merges.
 
 **Demo:** <https://mabatinipumba-demo.onrender.com>, with fake data only. It sleeps when nobody uses it, so the first visit takes about a minute. It holds one made-up shop, *Duka la Mfano*, made fresh every night; the logins are public on purpose:
 
 - **The manager:** after *Jaribu demo*, tap Meneja's tile: the login opens with `meneja@example.com` and `jaribu-demo` already filled, so *Ingia* is one tap. Or, on a phone or a second browser, `/login/` with the same.
-- **A seller at a laptop:** tap *Jaribu demo* on the Karibu screen, then a seller's tile, which shows the PIN: Asha (PIN `2580`, Dawa) or Baraka (PIN `1470`, Vyakula). Turn the network off and clock in: it works offline. As Asha you can sell offline too: *Uza*, then search "pampu", a sprayer. (Baraka can't: a visitor's laptop is always on the Dawa side.) The demo has received no goods, so its stock starts at 0 and goes below it. Or the long way, as a real shop: *Sajili kifaa hiki*, and the manager confirms its code.
+- **A seller at a laptop:** tap *Jaribu demo* on the Karibu screen, then a seller's tile, which shows the PIN: Asha (PIN `2580`, Dawa) or Baraka (PIN `1470`, Vyakula). Give the laptop about a minute to save its offline copy, then turn the network off and clock in: it works offline. As Asha you can sell offline too: *Uza*, then search "pampu", a sprayer. (Baraka can't here: *Jaribu demo* always makes a Dawa laptop, and he sells on Vyakula.) The demo has received no goods, so its stock starts at 0 and goes below it. Or the long way, as a real shop: *Sajili kifaa hiki*, and the manager confirms its code.
 
 ## Start here
 
