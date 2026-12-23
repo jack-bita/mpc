@@ -48,6 +48,70 @@ const BOTTLE_IN_THOUSANDTHS = BigInt(100);
 /** How long a sale may take from the tap to the green line (03 §14). */
 const CONFIRM_WITHIN_MS = 300;
 
+/** The sales a busy laptop holds from the last 30 days: a hundred a day (SALE-16). */
+const SALES_THIS_MONTH = 3000;
+
+/** Puts `count` sales of the last 30 days in the laptop's own database, as if it had sold them, of the kind the search
+ * counts to put what sells often first (often.ts): each save makes that count again, and must not slow the next. Only
+ * in `documents`, as sales sent long ago lie: none waits, so the server never hears of them. */
+function soldAllMonth(counter: Page, count: number): Promise<void> {
+  return counter.evaluate(async (howMany) => {
+    const saved = JSON.parse(localStorage.getItem("mpc.device") ?? "null") as {
+      device?: { shop?: { id?: string } };
+    } | null;
+    const shopId = saved?.device?.shop?.id;
+    if (shopId === undefined) throw new Error("this laptop has no shop");
+    await new Promise<void>((done, failed) => {
+      const opening = indexedDB.open(`mpc-shop-${shopId}`);
+      opening.onerror = () => failed(opening.error);
+      opening.onsuccess = () => {
+        const db = opening.result;
+        const saving = db.transaction("documents", "readwrite");
+        const documents = saving.objectStore("documents");
+        const now = Date.now();
+        for (let n = 0; n < howMany; n += 1)
+          documents.add({
+            id: crypto.randomUUID(),
+            type: "sale",
+            schema_version: 1,
+            // One about every 14 minutes, back over 29 days: all inside the month the count reads.
+            client_time: new Date(
+              now - ((n + 1) * 29 * 24 * 60 * 60 * 1000) / howMany,
+            ).toISOString(),
+            created_by: crypto.randomUUID(),
+            // As heavy as a real sale of three lines (confirm.ts), as reading it back is what costs.
+            payload: {
+              number: `D9-${String(n + 1).padStart(4, "0")}`,
+              rounding_step: "1.00",
+              total: "24000.00",
+              lines: [0, 1, 2].map(() => ({
+                id: crypto.randomUUID(),
+                product: crypto.randomUUID(),
+                selling_unit: crypto.randomUUID(),
+                quantity: "1.000",
+                list_price: "8000.00",
+                floor_price: null,
+                unit_price: "8000.00",
+                line_total: "8000.00",
+                batch: null,
+              })),
+              cash: {
+                payment_id: crypto.randomUUID(),
+                account: crypto.randomUUID(),
+                amount: "24000.00",
+              },
+            },
+          });
+        saving.oncomplete = () => {
+          db.close();
+          done();
+        };
+        saving.onerror = () => failed(saving.error);
+      };
+    });
+  }, count);
+}
+
 /** How many rows a drawer of the laptop's own database holds: the PIN checks it keeps (SYNC-10), or the stock notes
  * that wait for the server's count (pending effects). */
 function rowsIn(
@@ -212,6 +276,8 @@ test("a sale made offline reaches the server once, and so does one made online",
     await logsIn(counter, ASHA);
     // The check is saved after the server's yes, on its own: without it no PIN opens the laptop offline.
     await expect.poll(() => rowsIn(counter, "pin_checks")).toBe(1);
+    // A month's sales behind her: every time below is a busy laptop's.
+    await soldAllMonth(counter, SALES_THIS_MONTH);
     await opensUza(counter);
     await expect(await findsAmitraz(counter)).toContainText(
       words(sw.sale.find.stock, {

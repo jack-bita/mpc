@@ -96,7 +96,7 @@ export function Rescue() {
         await importWaiting(
           db,
           device.shop.id,
-          device.id,
+          device,
           await file.text(),
           person.row.id,
         ),

@@ -37,9 +37,10 @@ export const LAST_DEVICE_SEQ = "last_device_seq";
 
 /** The count on the last receipt this laptop gave (SALE-4): 12 for V1-0012, so the next sale is 0013. Kept as the
  * record's number is, and for the same reasons: each sale's save moves it in its own transaction (outbox.ts), and the
- * bootstrap brings the server's back after a wipe. A count of its own, not the record's number: clock-ins take record
- * numbers too, and the shop's receipts would jump from 0012 to 0019 with nobody able to say why. Missing until a
- * bootstrap that knows it, which means 0: a laptop filled before SALE-4 could not sell. */
+ * bootstrap brings the server's back after a wipe, as the laptop's own rescue file does the ones it never sent (SALE-16).
+ * A count of its own, not the record's number: clock-ins take record numbers too, and the shop's receipts would jump
+ * from 0012 to 0019 with nobody able to say why. Missing until a bootstrap that knows it, which means 0: a laptop filled
+ * before SALE-4 could not sell. */
 export const LAST_RECEIPT_NUMBER = "last_receipt_number";
 
 /** When the next push may go, in milliseconds by the laptop's clock, after the server said "try later"

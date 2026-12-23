@@ -2,11 +2,16 @@
 // its stock on this laptop's side and each kipimo at today's price; a close answer said as close; another side's
 // product, and a kipimo with no price, shown for what they are. Fake data: every product, price and number is made up.
 import { act, screen, waitFor, within } from "@testing-library/react";
+import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PUMBA_STOCK } from "@/test/shop-lists";
+import { readSoldOften } from "@/offline/often";
+import { saveDocument } from "@/offline/outbox";
+import { SALE } from "@/offline/receipts";
+import { PUMBA, PUMBA_ON_DAWA, PUMBA_STOCK } from "@/test/shop-lists";
 
 import {
+  ASHA,
   db,
   fillTheLaptop,
   MASHUDU_ON_VYAKULA,
@@ -73,6 +78,115 @@ describe("what a search finds", () => {
     await type("6201234500012");
 
     expect(await product("Pumba ya mahindi")).toBeDefined();
+  });
+});
+
+describe("what this laptop sells often", () => {
+  // Wheat bran, beside Pumba ya mahindi: "pum" starts a word of both.
+  const WHEAT = {
+    ...PUMBA,
+    id: "019a5e00-0000-7000-8000-000000000341",
+    name: "Pumba ya ngano",
+  };
+  /** Sells wheat bran `times` times on this laptop. */
+  async function sellsWheat(times: number) {
+    for (let n = 0; n < times; n += 1)
+      await saveDocument(db(), {
+        type: SALE,
+        schema_version: 1,
+        created_by: ASHA.id,
+        payload: { lines: [{ product: WHEAT.id }] },
+      });
+  }
+  /** The found products' names, from the top. */
+  const names = () =>
+    within(screen.getByRole("list", { name: "Bidhaa zilizopatikana" }))
+      .getAllByRole("listitem")
+      .map((item) => item.getAttribute("aria-label"))
+      .filter((name) => name?.startsWith("Pumba"));
+
+  beforeEach(async () => {
+    await db().product.put(WHEAT);
+    await db().product_side.put({
+      ...PUMBA_ON_DAWA,
+      id: "019a5e00-0000-7000-8000-000000000342",
+      product: WHEAT.id,
+    });
+  });
+
+  it("comes first, for the same words", async () => {
+    await sellsWheat(12);
+    await theScreen();
+    await type("pum");
+
+    await product(WHEAT.name);
+    expect(names()).toEqual([WHEAT.name, PUMBA.name]);
+  });
+
+  it("counts a sale made since the screen opened, at the next search", async () => {
+    await theScreen();
+    await type("pum");
+    await product(WHEAT.name);
+    expect(names()).toEqual([PUMBA.name, WHEAT.name]);
+
+    await act(() => sellsWheat(12));
+    await type("pumba");
+
+    await waitFor(() => expect(names()).toEqual([WHEAT.name, PUMBA.name]));
+  });
+
+  it("waits for the first count before it shows a list, and a scan does not", async () => {
+    // Another tab in the middle of a long write to the sales: the count's read waits its turn behind it.
+    let finish = () => {};
+    const writing = db().transaction("rw", db().documents, async () => {
+      await db().documents.count();
+      await Dexie.waitFor(new Promise<void>((done) => (finish = done)), 20_000);
+    });
+    try {
+      await theScreen();
+      // The bag's own code: read from the products alone, so it answers at once.
+      await type("6201234500012");
+      await product(PUMBA.name);
+
+      await type("pum");
+      // The scan's answer goes as the words settle. With no wait for the count, theirs would follow in about 0.2 s:
+      // looked for over a whole second, so this can't pass by being early. In short waits, as the screen draws only at
+      // the end of each `act`: one long wait would hold its next step back, and pass whatever the code did.
+      await waitFor(() => expect(screen.queryByText(PUMBA.name)).toBeNull(), {
+        timeout: 3000,
+      });
+      for (let waited = 0; waited < 1000; waited += 100) {
+        await act(() => new Promise((done) => setTimeout(done, 100)));
+        expect(
+          screen.queryByRole("list", { name: "Bidhaa zilizopatikana" }),
+        ).toBeNull();
+      }
+    } finally {
+      finish();
+      await writing;
+    }
+
+    // The count is in: the list comes by itself, with nothing typed again.
+    await product(PUMBA.name);
+    expect(names()).toEqual([PUMBA.name, WHEAT.name]);
+  }, 15_000);
+
+  it("never moves the list on show, nor the keyboard in it, for a sale made in another tab", async () => {
+    await theScreen();
+    await type("pum");
+    const bag = within(await product(PUMBA.name)).getByRole("button", {
+      name: /Mfuko 50 kg/,
+    });
+    bag.focus();
+
+    await act(() => sellsWheat(12));
+    // The count's own read is over once a second one like it is; and a moment for the screen to draw it.
+    await act(() => readSoldOften(db(), Date.now()));
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+
+    expect(names()).toEqual([PUMBA.name, WHEAT.name]);
+    // The very same button: a list taken away and drawn again would leave the keyboard nowhere.
+    expect(document.activeElement).toBe(bag);
   });
 });
 

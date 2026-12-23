@@ -1,7 +1,7 @@
 // search.ts — the counter's product search, on the laptop, with no server (CAT-7, 03 §5.14, ADR-0026).
 // Owns the search index over the laptop's product list: which words find a product, how a typed text is
 // cut into words, the two passes, sure matches first and close ones only when there are none, and the
-// order: where the word sits, this laptop's side, and what it sells often; and a barcode's own lookup.
+// order: where the word sits, then this laptop's side, then what it sells most; and a barcode's own lookup.
 //
 // Why on the laptop: search is the sale screen's strongest part (spec principle 4), and the counter
 // works with the internet down (ADR-0019). The office's Bidhaa searches on the server instead (CAT-3).
@@ -16,7 +16,7 @@
 // short lists, never every product. It lives in memory only and is built again from the drawers when
 // they change (use-product-search.ts): building it is quick, and a saved copy would be one more thing to
 // keep true.
-import MiniSearch from "minisearch";
+import MiniSearch, { type SearchResult } from "minisearch";
 
 import type { components } from "@/api/schema";
 import { fold } from "@/lib/fold";
@@ -62,24 +62,22 @@ export interface ProductSearch {
   onThisSide: Set<string>;
 }
 
-/** How many times this laptop sold each product lately, by product id: handed in by the screen.
- * Nothing fills it yet: SALE-16 counts the sales kept on this laptop. A product it doesn't name sold none. */
+/** How many of this laptop's sales each product was in lately, by product id: handed in by the screen, which
+ * counts them live (useSoldOften, often.ts, SALE-16). A product it doesn't name was in none. */
 export type SoldOften = ReadonlyMap<string, number>;
 
 /** No screen shows more; a longer list only means the seller should type more. */
 const MOST = 50;
 
-// Where the word sits. A word on the name is what the product is called; on another name, what some
+// Where a word sits, best first. A word on the name is what the product is called; on another name, what some
 // customers call it; on a lebo or a shelf, what it is for or where it stands, shared with many others.
-// Only the order these give is tested, never the numbers, so they can be tuned with the shop.
-const WEIGHTS = { name: 3, otherNames: 2, tagWords: 1, shelf: 1 };
-// A product this side sells counts half again: for the same words it comes first, but a far better
-// match on another side's product, its name against a lebo, still wins.
-const THIS_SIDE = 1.5;
-// What this laptop sells often climbs slowly: a tenth of the side's lift per doubling of the sales, so a
-// few sales never lift another side's product above this side's own, and a best seller lifts far less
-// than a better match. log2(1 + 0) is 0: a product never sold keeps its score.
-const PER_DOUBLING = 0.05;
+const PLACES: Record<string, number> = {
+  name: 0,
+  otherNames: 1,
+  tagWords: 2,
+  shelf: 2,
+};
+const LAST_PLACE = 2;
 
 const NOTHING: Found = { products: [], close: false };
 
@@ -190,48 +188,79 @@ export function findProducts(
   // an empty query read as "nothing found".
   if (words(typed).every((word) => plainWord(word) === null)) return NOTHING;
 
-  // MiniSearch multiplies each product's score by this, for every word that finds it.
-  const lift = (id: string): number =>
-    (search.onThisSide.has(id) ? THIS_SIDE : 1) *
-    (1 + PER_DOUBLING * Math.log2(1 + (often.get(id) ?? 0)));
-
   // AND: every typed word must match, so "dawa kupe" narrows what "dawa" found, never widens it.
   const sure = search.index.search(typed, {
     prefix: true,
     combineWith: "AND",
-    boost: WEIGHTS,
-    boostDocument: lift,
   });
-  if (sure.length > 0) return answer(search, sure, false);
+  if (sure.length > 0) return answer(search, typed, often, sure, false);
 
   const close = search.index.search(typed, {
     prefix: true,
     fuzzy: closeEnough,
     combineWith: "AND",
-    boost: WEIGHTS,
-    boostDocument: lift,
   });
-  return close.length > 0 ? answer(search, close, true) : NOTHING;
+  return close.length > 0 ? answer(search, typed, often, close, true) : NOTHING;
 }
 
-/** MiniSearch's results, best first, as product records; ties in name order, then by id, so a list
- * never jumps between two searches. */
+/** How well a product holds what was typed, 0 the best: by the weakest typed word, each at the best place it is found.
+ * "lambo madini" on a product named Madini with a lebo Lambo is a lebo's match: only half of what was asked for is its
+ * name. `match` is MiniSearch's: each of the product's own words that matched, with the parts of its entry it is in. */
+function placeOf(match: Record<string, string[]>, asked: string[]): number {
+  const found = Object.entries(match);
+  return Math.max(
+    ...asked.map((word) => {
+      // The product's words this typed word starts. In the close pass a letter off starts none: then all that matched.
+      const starts = found.filter(([held]) => held.startsWith(word));
+      const places = (starts.length > 0 ? starts : found).flatMap(
+        ([, fields]) => fields.map((field) => PLACES[field] ?? LAST_PLACE),
+      );
+      return Math.min(LAST_PLACE, ...places);
+    }),
+  );
+}
+
+/**
+ * MiniSearch's results as product records, in the counter's order (Jack, SALE-16's review):
+ *   1. where the typed words sit: on the name, then another name, then a lebo or a shelf;
+ *   2. this side's products, which this counter can sell;
+ *   3. what this laptop sells most;
+ *   4. how well the words fit, MiniSearch's own score;
+ *   5. by name, then by id, so a list never jumps between two searches.
+ *
+ * One after the other, never mixed into one number, as they were at first: the score also favours a word few products
+ * hold and a short name, so Punje, in 2 sales, stood above Pumba, in 40, for "pu".
+ */
 function answer(
   search: ProductSearch,
-  results: { id: string; score: number }[],
+  typed: string,
+  often: SoldOften,
+  results: SearchResult[],
   close: boolean,
 ): Found {
+  const asked = words(typed)
+    .map(plainWord)
+    .filter((word) => word !== null);
   const found = results
-    .map((result) => ({
-      score: result.score,
-      item: search.products.get(result.id),
-    }))
+    .map((result) => {
+      const id = result.id as string;
+      return {
+        item: search.products.get(id),
+        place: placeOf(result.match, asked),
+        side: search.onThisSide.has(id) ? 0 : 1,
+        sales: often.get(id) ?? 0,
+        score: result.score,
+      };
+    })
     .filter(
-      (hit): hit is { score: number; item: Schemas["ProductRecord"] } =>
+      (hit): hit is typeof hit & { item: Schemas["ProductRecord"] } =>
         hit.item !== undefined,
     )
     .sort(
       (a, b) =>
+        a.place - b.place ||
+        a.side - b.side ||
+        b.sales - a.sales ||
         b.score - a.score ||
         a.item.name.localeCompare(b.item.name) ||
         a.item.id.localeCompare(b.item.id),

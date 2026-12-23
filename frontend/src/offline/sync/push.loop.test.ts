@@ -1,6 +1,7 @@
 // push.loop.test.ts — the push (SYNC-8, 03 §6.3): the outbox goes to the server in number order, up to
 // 100 at a time, and each answer is read: accepted leaves the outbox, invalid is set aside and the rest
-// go on, a duplicate is read as its first answer, and a retry stops the batch with the rest kept.
+// go on, a duplicate is read as its first answer, and a retry stops the batch with the rest kept. And a sale out of a
+// rescue file, from the load through the push to the pull (SALE-16).
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,14 +9,17 @@ import { ApiRefusal, NoConnection } from "@/api/refusal";
 import type { components } from "@/api/schema";
 import { saveDevice, savedBlocked } from "@/features/devices/this-device";
 import { APP_VERSION } from "@/lib/version";
-import { DAWA_LAPTOP } from "@/test/devices";
+import { DAWA, DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA, BAG_SOLD } from "@/test/shop-lists";
+import { ASHA, BAG_SOLD, PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { saveDocument, type Draft, type SavedDocument } from "../outbox";
+import { importWaiting, RESCUE_FORMAT, RESCUE_KIND } from "../rescue";
+import { stockOf } from "../stock";
 import { CURSOR, LAST_DEVICE_SEQ } from "./meta";
 import { pagePlace } from "./page-place";
+import { pull } from "./pull";
 import { BrokenPush, push } from "./push";
 
 vi.mock("@/api/client", async (importOriginal) =>
@@ -542,5 +546,110 @@ describe("the push", () => {
     await expect(push(db, pagePlace)).rejects.toBeInstanceOf(NoConnection);
 
     expect(await db.outbox.toArray()).toEqual(before);
+  });
+});
+
+describe("a sale a rescue file brought, all the way (SALE-16)", () => {
+  // Dawa's other laptop sold a bag of pumba and died before it sent the sale. This one, of the same side, loads its file.
+  const SALE_ID = "019a5e00-0000-7000-8000-00000000a001";
+  const OTHER_LAPTOP = "019a5e00-0000-7000-8000-0000000000e3";
+  const PULL = "/api/sync/v1/pull/";
+
+  async function loadsTheFile(): Promise<void> {
+    await filledLaptop();
+    await db.product.put(PUMBA);
+    await db.stock_balance.put(PUMBA_STOCK);
+    const file = {
+      kind: RESCUE_KIND,
+      format: RESCUE_FORMAT,
+      shop_id: DAWA_LAPTOP.shop.id,
+      made_at: "2026-12-21T07:00:00Z",
+      documents: [
+        {
+          id: SALE_ID,
+          type: "sale",
+          schema_version: 1,
+          client_time: "2026-12-21T06:55:00Z",
+          created_by: ASHA.id,
+          payload: { number: "D4-0012" },
+          device_seq: 9,
+          made_on: { device: OTHER_LAPTOP, device_seq: 9 },
+          effects: [BAG_SOLD],
+        },
+      ],
+    };
+    await importWaiting(
+      db,
+      DAWA_LAPTOP.shop.id,
+      DAWA_LAPTOP,
+      JSON.stringify(file),
+      ASHA.id,
+    );
+  }
+
+  /** The pull's next page: up to change `cursor`, with the server's own count of pumba, a bag fewer, when it has one. */
+  function pullBrings(cursor: number, counted: boolean): void {
+    answer("GET", PULL, {
+      status: 200,
+      body: {
+        changes: counted
+          ? [
+              {
+                seq: cursor,
+                entity: "stock_balance",
+                id: PUMBA_STOCK.id,
+                op: "upsert",
+                data: { ...PUMBA_STOCK, quantity: "1285.500" },
+              },
+            ]
+          : [],
+        cursor,
+        has_more: false,
+        server_time: "2026-12-21T07:05:00Z",
+        min_app_version: 1,
+      },
+    });
+  }
+
+  const pumba = async () => (await stockOf(db, PUMBA.id, DAWA.id))?.toString();
+
+  it("takes the bag off the shelf once: at the load, after the push, and after the pull", async () => {
+    await loadsTheFile();
+    expect(await pumba()).toBe("1285.5");
+
+    acceptsAll(201);
+    await push(db, pagePlace);
+    // Accepted, and not in the server's count here yet: its own note holds until the pull brings that.
+    expect(await pumba()).toBe("1285.5");
+
+    pullBrings(201, true);
+    await pull(db);
+    expect(await pumba()).toBe("1285.5");
+    expect(await db.pending_effects.count()).toBe(0);
+  });
+
+  it("comes right when the dying laptop came back and sent the sale first", async () => {
+    await loadsTheFile();
+    // The other laptop's push was change 150, and this one's pull brings it before its own push goes: the bag is
+    // counted twice, the gap rescue.ts tells of.
+    pullBrings(150, true);
+    await pull(db);
+    expect(await pumba()).toBe("1235.5");
+
+    // The server knows the sale already, and names the change it was posted at the first time.
+    answer("POST", PUSH, {
+      status: 200,
+      body: {
+        answers: [
+          { ...accepted(SALE_ID, 150), status: "duplicate", first: "accepted" },
+        ],
+      },
+    });
+    await push(db, pagePlace);
+    pullBrings(150, false);
+    await pull(db);
+
+    expect(await pumba()).toBe("1285.5");
+    expect(await db.pending_effects.count()).toBe(0);
   });
 });

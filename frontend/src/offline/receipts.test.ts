@@ -8,7 +8,7 @@ import { ASHA, BAG_SOLD } from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "./db";
 import { type Draft, saveDocument, saveWithReceipt } from "./outbox";
-import { receiptNumber } from "./receipts";
+import { receiptCount, receiptNumber } from "./receipts";
 import {
   LAST_DEVICE_SEQ,
   LAST_RECEIPT_NUMBER,
@@ -54,6 +54,30 @@ describe("a receipt's number", () => {
   ])("of sale %i is %s", (count, number) => {
     expect(receiptNumber(V1, count)).toBe(number);
   });
+});
+
+describe("the count read back from a receipt's number", () => {
+  it.each([
+    ["V1-0012", 1, 12],
+    ["V1-10000", 1, 10000],
+    ["D12-0040", 12, 40],
+    ["D1-999999999", 1, 999999999],
+  ])("%s was laptop %i's sale %i", (number, laptop, count) => {
+    expect(receiptCount(number, laptop)).toBe(count);
+  });
+
+  // Laptop 1's twelfth sale says nothing of laptop 2's or 12's, whose own counts start by themselves.
+  it.each([2, 12, 11])("D1-0012 says nothing of laptop %i", (laptop) => {
+    expect(receiptCount("D1-0012", laptop)).toBeUndefined();
+  });
+
+  // Longer than the server reads too (last_receipt_number): taken as the count, every later receipt would be that long.
+  it.each(["D1-1000000000", "D1-", "D1-00x2", "0012", "", undefined, 12])(
+    "%s says nothing",
+    (number) => {
+      expect(receiptCount(number, 1)).toBeUndefined();
+    },
+  );
 });
 
 describe("saving a sale with its receipt", () => {

@@ -6,7 +6,8 @@
 //
 // Asha types "pum": Pumba shows "Mzigo: mifuko 26 + kilo 35.5", its Mfuko 50 kg at 65,000 and its Kilo at 1,400.
 // The screen asks once the typing pauses (useSettled), as Bidhaa does: a code first, as a scanner types one and an
-// Enter (findByBarcode), and only when no product or kipimo holds it, the words (findProducts). A close answer says
+// Enter (findByBarcode), and only when no product or kipimo holds it, the words (findProducts), what this laptop sells
+// often first (useSoldOften, SALE-16). A close answer says
 // so, "Zinazokaribia", so a seller never takes Pamba for the Pumba asked for (CAT-3, CAT-7).
 //
 // "use client": it asks use-intl for words, keeps what is typed, and reads the laptop's database, in the browser.
@@ -20,6 +21,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 
@@ -31,8 +33,9 @@ import { useThisDevice } from "@/features/devices/this-device";
 import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import type { ProductRow } from "@/offline/db";
+import { useSoldOften } from "@/offline/often";
 import { shopDayNow, useSides } from "@/offline/reference";
-import { findByBarcode, findProducts } from "@/offline/search";
+import { findByBarcode, findProducts, type SoldOften } from "@/offline/search";
 import { useShopDatabase } from "@/offline/this-shop";
 import { useProductSearch } from "@/offline/use-product-search";
 
@@ -62,6 +65,19 @@ export function canAdd(item: FoundProduct, size: FoundSize): boolean {
 /** How a kipimo reached the sale: picked by hand from the list, or scanned. */
 export type PickedBy = "hand" | "scan";
 
+/** What this laptop sells often, as it stood when `asked` was first searched for: a sale saved since, in another tab or
+ * this one, counts at the next search. Taken at once, it would put the list on show in a new order while Asha's finger
+ * is on its way to a size, and take the keyboard's place in it away (SALE-16's review). Undefined until the laptop's
+ * first count is read. */
+function useOftenAt(asked: string): SoldOften | undefined {
+  const now = useSoldOften();
+  const [held, setHeld] = useState<{ asked: string; often: SoldOften }>();
+  // Set while drawing, as React allows for a value that follows another: the next draw comes before anything shows.
+  if (now !== undefined && held?.asked !== asked)
+    setHeld({ asked, often: now });
+  return held?.asked === asked ? held.often : undefined;
+}
+
 /** What marks a size the keyboard can land on: one that can go on the sale (canAdd). */
 const PICK = "[data-pick]";
 
@@ -87,6 +103,7 @@ export function FindProducts({
   const db = useShopDatabase();
   const search = useProductSearch();
   const asked = useSettled(typed.trim());
+  const often = useOftenAt(asked);
 
   // Ready to type as the screen opens, and `/` brings the keyboard back from anywhere on it (keyboard first, 03 §14).
   useSlashToSearch(box);
@@ -113,9 +130,11 @@ export function FindProducts({
         .filter((item) => !seen.has(item.id) && seen.add(item.id));
       return { asked, products, close: false };
     }
-    // `often` is left empty: SALE-16 fills it, from the sales kept on this laptop.
-    return { asked, ...findProducts(search, asked) };
-  }, [asked, scanned, search]);
+    // Waited for, a moment as the screen opens: a list drawn without the count would change its order when it came, under
+    // a finger on its way to a size. A scan, above, needs no order, so it never waits.
+    if (often === undefined) return undefined;
+    return { asked, ...findProducts(search, asked, often) };
+  }, [asked, scanned, search, often]);
 
   // The list on show, only while it answers the text the search settled on: never a draw of the last text's under
   // the new one's words.

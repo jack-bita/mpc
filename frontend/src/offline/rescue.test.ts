@@ -5,8 +5,8 @@
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DAWA_LAPTOP } from "@/test/devices";
-import { ASHA } from "@/test/shop-lists";
+import { DAWA, DAWA_LAPTOP } from "@/test/devices";
+import { ASHA, BAG_SOLD, PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
 
 import { type DocumentRow, openShopDatabase, type ShopDatabase } from "./db";
 import {
@@ -14,6 +14,7 @@ import {
   NeverFilled,
   type SavedDocument,
   saveDocument,
+  saveWithReceipt,
 } from "./outbox";
 import {
   exportWaiting,
@@ -22,14 +23,29 @@ import {
   RESCUE_KIND,
   RescueRefused,
 } from "./rescue";
+import { SALE } from "./receipts";
+import { stockOf } from "./stock";
 import { listenForAsks } from "./sync/asks";
-import { LAST_DEVICE_SEQ, readLastDeviceSeq } from "./sync/meta";
+import {
+  LAST_DEVICE_SEQ,
+  LAST_RECEIPT_NUMBER,
+  readLastDeviceSeq,
+  readLastReceiptNumber,
+} from "./sync/meta";
 import { waitingInOrder } from "./waiting";
 
 const SHOP = DAWA_LAPTOP.shop.id;
-/** The Vyakula laptop's id, for a file it saves itself. */
-const VYAKULA_LAPTOP = "019a5e00-0000-7000-8000-0000000000e2";
-/** The manager who loads the file on the Vyakula laptop. */
+/** The Vyakula laptop, the shop's second: its id, and its code, which its receipts carry (F2-0040). */
+const VYAKULA_LAPTOP = {
+  id: "019a5e00-0000-7000-8000-0000000000e2",
+  code: 2,
+};
+/** Dawa's second laptop: the same side, so the same shelf. */
+const SECOND_LAPTOP = {
+  id: "019a5e00-0000-7000-8000-0000000000e3",
+  code: 3,
+};
+/** The manager who loads the file on the other laptop. */
 const NEEMA = "019a5e00-0000-7000-8000-0000000000c4";
 const OTHER_SHOP = "019a5e00-0000-7000-8000-00000000ffff";
 
@@ -77,6 +93,40 @@ async function dyingLaptop() {
   return { dawa, saved, text };
 }
 
+/** A bag of pumba sold on Dawa: the sale as the Uza screen saves it, and its 50 kg off the shelf. */
+async function sellsABag(db: ShopDatabase): Promise<SavedDocument> {
+  return saveDocument(
+    db,
+    {
+      type: SALE,
+      schema_version: 1,
+      created_by: ASHA.id,
+      payload: { number: "D1-0012", lines: [{ product: PUMBA.id }] },
+    },
+    [BAG_SOLD],
+  );
+}
+
+/** The Dawa laptop with a clock-in and a bag's sale unsent, #58 and #59, and the file it saves. */
+async function dyingWithASale() {
+  const dawa = await laptop("dawa-test", 57);
+  await saveDocument(dawa, clock("in"));
+  const sale = await sellsABag(dawa);
+  const text = JSON.stringify(await exportWaiting(dawa, SHOP, DAWA_LAPTOP.id));
+  return { sale, text };
+}
+
+/** Dawa's second laptop: pumba on its shelf as the server last counted it, 1,335.5 kg. */
+async function secondDawaLaptop() {
+  const db = await laptop("dawa-two-test", 140);
+  await db.product.put(PUMBA);
+  await db.stock_balance.put(PUMBA_STOCK);
+  return db;
+}
+
+const pumbaOnDawa = async (db: ShopDatabase) =>
+  (await stockOf(db, PUMBA.id, DAWA.id))?.toString();
+
 describe("the export", () => {
   it("writes every waiting record, in its order, with its id, its number and where it was made", async () => {
     const { saved, text } = await dyingLaptop();
@@ -99,7 +149,7 @@ describe("the export", () => {
     const vyakula = await laptop("vyakula-test", 140);
     await importWaiting(vyakula, SHOP, VYAKULA_LAPTOP, text, NEEMA);
 
-    const again = await exportWaiting(vyakula, SHOP, VYAKULA_LAPTOP);
+    const again = await exportWaiting(vyakula, SHOP, VYAKULA_LAPTOP.id);
     expect(again.documents[0]).toMatchObject({
       id: saved[0]!.id,
       device_seq: 141,
@@ -121,6 +171,202 @@ describe("the export", () => {
       saved[0]!.id,
       saved[2]!.id,
     ]);
+  });
+});
+
+describe("the stock its sales took (SALE-16)", () => {
+  it("goes in the file with its sale, and a record that took none says nothing of it", async () => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+
+    expect(file.documents[0]).not.toHaveProperty("effects");
+    expect(file.documents[1]!.effects).toEqual([BAG_SOLD]);
+  });
+
+  it("comes off the shelf of the laptop that loads it, at once", async () => {
+    const { sale, text } = await dyingWithASale();
+    const second = await secondDawaLaptop();
+    expect(await pumbaOnDawa(second)).toBe("1335.5");
+
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+
+    expect(await pumbaOnDawa(second)).toBe("1285.5");
+    // Its sale's, and not yet the server's, so the push and the pull take it away as they do the laptop's own.
+    expect(await second.pending_effects.toArray()).toEqual([
+      expect.objectContaining({
+        ...BAG_SOLD,
+        document_id: sale.id,
+        posted_seq: null,
+      }),
+    ]);
+  });
+
+  it("comes off once, though the file is loaded twice", async () => {
+    const { text } = await dyingWithASale();
+    const second = await secondDawaLaptop();
+
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+
+    expect(await pumbaOnDawa(second)).toBe("1285.5");
+  });
+
+  it("goes on in the file of a laptop that dies too", async () => {
+    const { text } = await dyingWithASale();
+    const second = await secondDawaLaptop();
+    await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
+
+    const again = await exportWaiting(second, SHOP, SECOND_LAPTOP.id);
+
+    expect(again.documents[1]!.effects).toEqual([BAG_SOLD]);
+  });
+
+  it("is missing from a file saved before it was carried, which loads as it did", async () => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+    delete file.documents[1]!.effects;
+    const second = await secondDawaLaptop();
+
+    expect(
+      await importWaiting(
+        second,
+        SHOP,
+        SECOND_LAPTOP,
+        JSON.stringify(file),
+        NEEMA,
+      ),
+    ).toEqual({ added: 2, alreadyHere: 0 });
+    expect(await pumbaOnDawa(second)).toBe("1335.5");
+  });
+
+  it("saves only its own three parts, whatever else a file carries", async () => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+    // A posted_seq of its own would make the next pull drop it before the server has counted the sale.
+    file.documents[1]!.effects = [{ ...BAG_SOLD, id: "mine", posted_seq: 1 }];
+    const second = await secondDawaLaptop();
+
+    await importWaiting(
+      second,
+      SHOP,
+      SECOND_LAPTOP,
+      JSON.stringify(file),
+      NEEMA,
+    );
+
+    const [effect] = await second.pending_effects.toArray();
+    expect(effect?.id).not.toBe("mine");
+    expect(effect?.posted_seq).toBeNull();
+  });
+
+  // One bad quantity saved would stop every search on Uza: stockOf adds each up in big.js, which throws at a word.
+  it.each<[string, unknown]>([
+    ["that is no list", "none"],
+    ["with nothing in it", [null]],
+    ["of a product that isn't an id", [{ ...BAG_SOLD, product: "Pumba" }]],
+    // Kept as typed, it would match no product here, and the shelf would show the bag still on it.
+    [
+      "of a product whose id is in capitals",
+      [{ ...BAG_SOLD, product: PUMBA.id.toUpperCase() }],
+    ],
+    [
+      "on a side whose id is in capitals",
+      [{ ...BAG_SOLD, side: DAWA.id.toUpperCase() }],
+    ],
+    ["with no side", [{ product: PUMBA.id, quantity: "-50.000" }]],
+    ["by a word", [{ ...BAG_SOLD, quantity: "a bag" }]],
+    ["by a plain number", [{ ...BAG_SOLD, quantity: -50 }]],
+    ["by nothing", [{ ...BAG_SOLD, quantity: "" }]],
+    ["finer than a gram", [{ ...BAG_SOLD, quantity: "-0.0001" }]],
+    [
+      "longer than a stock total",
+      [{ ...BAG_SOLD, quantity: "-123456789012.000" }],
+    ],
+  ])("refuses the whole file for a stock change %s", async (_, effects) => {
+    const { text } = await dyingWithASale();
+    const file = JSON.parse(text) as { documents: Record<string, unknown>[] };
+    file.documents[1]!.effects = effects;
+    const second = await secondDawaLaptop();
+
+    await expect(
+      importWaiting(second, SHOP, SECOND_LAPTOP, JSON.stringify(file), NEEMA),
+    ).rejects.toEqual(new RescueRefused("broken_record"));
+    expect(await second.outbox.count()).toBe(0);
+    expect(await second.pending_effects.count()).toBe(0);
+  });
+});
+
+describe("a wiped laptop's receipts (SALE-16)", () => {
+  const D1 = { side: "D", laptop: 1 };
+  const BAG: Draft = {
+    type: SALE,
+    schema_version: 1,
+    created_by: ASHA.id,
+    payload: { lines: [{ product: PUMBA.id }] },
+  };
+
+  /** The Dawa laptop's file, with its sales D1-0013 and D1-0014 unsent: the server knows its receipts up to 0012. */
+  async function twoSalesUnsent(): Promise<string> {
+    const dawa = await laptop("dawa-test", 57);
+    await dawa.meta.put({ key: LAST_RECEIPT_NUMBER, value: 12 });
+    await saveWithReceipt(dawa, BAG, D1);
+    await saveWithReceipt(dawa, BAG, D1);
+    return JSON.stringify(await exportWaiting(dawa, SHOP, DAWA_LAPTOP.id));
+  }
+
+  /** A laptop filled again by a bootstrap, its last receipt `last` by the server's word. */
+  async function filledAgain(name: string, last: number) {
+    const db = await laptop(name, 60);
+    await db.meta.put({ key: LAST_RECEIPT_NUMBER, value: last });
+    return db;
+  }
+
+  it("go on from its own file, so no customer holds the same number", async () => {
+    const text = await twoSalesUnsent();
+    const wiped = await filledAgain("dawa-wiped-test", 12);
+
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA);
+
+    const next = await saveWithReceipt(wiped, BAG, D1);
+    expect(next.number).toBe("D1-0015");
+  });
+
+  it("never go back, when the laptop has sold more since", async () => {
+    const text = await twoSalesUnsent();
+    const wiped = await filledAgain("dawa-wiped-test", 20);
+
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA);
+
+    expect(await readLastReceiptNumber(wiped)).toBe(20);
+  });
+
+  it("take nothing from another laptop's file, whose receipts carry its own code", async () => {
+    const text = await twoSalesUnsent();
+    const second = await filledAgain("dawa-two-test", 3);
+
+    await importWaiting(second, SHOP, VYAKULA_LAPTOP, text, NEEMA);
+
+    expect(await readLastReceiptNumber(second)).toBe(3);
+  });
+
+  it("take nothing from a sale it made under an older code", async () => {
+    // Registered again as laptop 4 with two sales of laptop 1's still waiting: it saves them as its own. Counted, its
+    // next receipt would jump from D4-0003 to D4-0015, as if eleven sales were missing.
+    const text = await twoSalesUnsent();
+    const now = await filledAgain("dawa-four-test", 3);
+
+    await importWaiting(now, SHOP, { ...DAWA_LAPTOP, code: 4 }, text, NEEMA);
+
+    expect(await readLastReceiptNumber(now)).toBe(3);
+  });
+
+  it("pass over a sale whose number can't be read", async () => {
+    const text = (await twoSalesUnsent()).replace("D1-0014", "D1-14b");
+    const wiped = await filledAgain("dawa-wiped-test", 12);
+
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA);
+
+    expect(await readLastReceiptNumber(wiped)).toBe(13);
   });
 });
 
@@ -164,9 +410,10 @@ describe("the import", () => {
     const { saved, text } = await dyingLaptop();
     const wiped = await laptop("dawa-wiped-test", 60);
 
-    expect(
-      await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA),
-    ).toEqual({ added: 3, alreadyHere: 0 });
+    expect(await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA)).toEqual({
+      added: 3,
+      alreadyHere: 0,
+    });
     const document = await wiped.documents.get(saved[0]!.id);
     expect(document).toEqual(withoutNumber(saved[0]!));
     expect(document).not.toHaveProperty("carried_from");
@@ -268,6 +515,14 @@ describe("the import", () => {
     [
       "an id with no version 7 variant",
       (r) => (r.id = "019a5e00-0000-7000-0000-000000000001"),
+    ],
+    // The server answers with the id in small letters, so the push would find no answer to this one, and stop at it for
+    // good, with every record after it.
+    ["an id in capitals", (r) => (r.id = String(r.id).toUpperCase())],
+    [
+      "its laptop's id in capitals",
+      (r) =>
+        (r.made_on = { device: DAWA_LAPTOP.id.toUpperCase(), device_seq: 58 }),
     ],
     ["a time with no zone", (r) => (r.client_time = "2026-11-13T07:30:00")],
     ["a small z for its zone", (r) => (r.client_time = "2026-11-13T07:30:00z")],
