@@ -1695,6 +1695,24 @@
       "overBlocked": "Kompyuta hii inaonyesha mzigo wa {stock} tu, na duka limezuia kuuza zaidi ya mzigo uliopo."
     }
   },
+  "sales": {
+    "title": "Mauzo",
+    "notAllowed": "Huna ruhusa ya kuona mauzo.",
+    "days": "Chagua siku",
+    "before": "Siku iliyotangulia",
+    "after": "Siku inayofuata",
+    "day": "{weekday} {date}",
+    "today": "Leo, {weekday} {date}",
+    "total": "Jumla",
+    "sidesLabel": "Jumla ya kila upande",
+    "count": "mauzo {count, number}",
+    "listLabel": "Mauzo ya siku hii",
+    "who": "{by} · {side}",
+    "sold": "{product}, {count}",
+    "none": "Hakuna mauzo siku hii.",
+    "more": "Onyesha zaidi",
+    "tryAgain": "Jaribu tena"
+  },
   "slip": {
     "saleNumber": "Namba ya mauzo: {number}",
     "date": "Tarehe: {date}",

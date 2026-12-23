@@ -127,6 +127,22 @@ function wordFor(words: UnitWords, count: Big): string {
 export type WritePart = (part: { count: string; unit: string }) => string;
 
 /**
+ * A count of one thing, with its word for one or for many: "mifuko 2", "kipande 1", as a sale's line says what was sold
+ * (SALE-17). Kept as it was counted, never cut into bigger units as formatStock cuts a stock: three bags sold are three
+ * bags.
+ */
+export function formatCount(
+  count: Big,
+  words: UnitWords,
+  writePart: WritePart,
+): string {
+  return writePart({
+    count: formatQuantity(count),
+    unit: wordFor(words, count),
+  });
+}
+
+/**
  * Stock as people count it: 1,335.5 kg in bags of 50 is "mifuko 26 + kilo 35.5". Units go biggest
  * first; `base` is the base unit's two words ("kilo", or "kipande" and "vipande"). Each part takes its
  * word for one or for many by its count: "mfuko 1 + kilo 35.5". A part that is zero is left out ("kilo 35.5",
@@ -147,14 +163,10 @@ export function formatStock(
   const parts = counts.flatMap((count, at) => {
     const unit = units[at];
     if (unit === undefined || count.eq("0")) return [];
-    return [
-      writePart({ count: formatQuantity(count), unit: wordFor(unit, count) }),
-    ];
+    return [formatCount(count, unit, writePart)];
   });
   if (!rest.eq("0") || parts.length === 0)
-    parts.push(
-      writePart({ count: formatQuantity(rest), unit: wordFor(base, rest) }),
-    );
+    parts.push(formatCount(rest, base, writePart));
   const stock = parts.join(" + ");
   return quantity.lt("0") ? `${MINUS}(${stock})` : stock;
 }
@@ -223,6 +235,13 @@ export function formatDayMonth(day: string): string {
 export function dayBefore(day: string): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/** The day after `day`, counted as dayBefore counts: "2026-12-31" → "2027-01-01" (› on Mauzo, SALE-17). */
+export function dayAfter(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
 }
 

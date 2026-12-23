@@ -1695,6 +1695,24 @@
       "overBlocked": "This laptop shows only {stock} in stock, and the shop blocks selling more than there is."
     }
   },
+  "sales": {
+    "title": "Sales",
+    "notAllowed": "You are not allowed to see the sales.",
+    "days": "Choose a day",
+    "before": "Previous day",
+    "after": "Next day",
+    "day": "{weekday} {date}",
+    "today": "Today, {weekday} {date}",
+    "total": "Total",
+    "sidesLabel": "Each side's total",
+    "count": "{count, plural, one {# sale} other {# sales}}",
+    "listLabel": "This day's sales",
+    "who": "{by} · {side}",
+    "sold": "{product}, {count}",
+    "none": "No sales on this day.",
+    "more": "Show more",
+    "tryAgain": "Try again"
+  },
   "slip": {
     "saleNumber": "Sale number: {number}",
     "date": "Date: {date}",
