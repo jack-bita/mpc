@@ -3278,9 +3278,9 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 ### FOLIO-4 · Show the sale
 `S` · Claude-led · after SALE-4 · branch `docs/folio-4-show-the-sale` **(v1.310)**
 **Build:** docs only, no app code. A visitor sees a sale made with no internet reach the server, and an engineer can read how it is kept.
-- *GIF:* `docs/media/offline-sale.gif`, made from the live demo the way FOLIO-2's was; how it was made goes in `docs/media/README.md`. Five pictures of Asha selling one Amitraz (made-up price):
-  1. no internet, Amitraz picked: *Jumla* 8,000;
-  2. no internet, the customer gives 10,000: *Chenji* 2,000;
+- *GIF:* `docs/media/offline-sale.gif`, made from the live demo the way FOLIO-2's was; how it was made goes in `docs/media/README.md`. Five pictures of Asha selling one sprayer (*Pampu ya kunyunyizia 16 L*, made-up price):
+  1. no internet, the sprayer picked: *Jumla* 45,000;
+  2. no internet, the customer gives 50,000: *Chenji* 5,000;
   3. no internet, *Thibitisha*: "Mauzo yamehifadhiwa" and the receipt's number;
   4. no internet, *Mahudhurio*: "Kumbukumbu 1 inasubiri kutumwa";
   5. the internet back, with no tap: "Kumbukumbu zote zimetumwa".
@@ -3288,7 +3288,7 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 - *README:* the new GIF, a link to the write-up, and a true *Status*.
 - *Write-up 1:* it still says "when selling comes"; that part is brought up to date.
 **Claude's defaults:** the sale's GIF takes the clock-in's place in the README, and the clock-in's moves into write-up 1: one GIF keeps the front page short, and the old one was made before the clock-in's photo (ATT-3). The write-up is in English, for engineers. Posting it is Jack's, later (§17).
-**Watch out:** *Uza* doesn't show what waits to be sent, so pictures 4 and 5 are on *Mahudhurio*. The demo has received no goods, so Amitraz shows *Mzigo* 0, then below 0: the pictures leave the search's list closed, and the write-up says stock may go below 0 on purpose (ADR-0010). Say only what is built: cash sales paid in full; credit, other payments, bargaining, returns and batches are named as not built yet. Demo names and made-up prices only (rule 10).
+**Watch out:** *Uza* doesn't show what waits to be sent, so pictures 4 and 5 are on *Mahudhurio*. The demo has received no goods, so every product shows *Mzigo* 0, then below 0 once sold: the pictures show one not sold that day, with the search's list open, as with it closed the line's stock warning in red takes the eye (found while making it; the card first said Amitraz, with the list closed). The write-up says stock may go below 0 on purpose (ADR-0010). Say only what is built: cash sales paid in full; credit, other payments, bargaining, returns and batches are named as not built yet. Demo names and made-up prices only (rule 10).
 **Done when:**
 - [ ] The README shows a short GIF: an offline sale → back online → sent.
 - [ ] *Documents in, ledgers out* is drafted, and each claim in it links to the code, test or ADR behind it.

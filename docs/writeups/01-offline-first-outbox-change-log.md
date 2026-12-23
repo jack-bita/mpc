@@ -12,7 +12,11 @@ That raises three questions:
 2. Records from one laptop must be saved in the order they were made, even when they arrive hours late.
 3. The office changes things while the laptop is offline: a new worker, a suspended one, later a new price. The laptop must learn every change, once, and never miss one.
 
-The GIF in the [README](../../README.md) shows the answer from the outside. This page shows how it works inside.
+![On the demo, Asha clocks in with no internet: the laptop saves it and says one record is waiting. When the internet is back, the screen says every record has been sent, with no tap.](../media/offline-clock-in.gif)
+
+*A clock-in with no internet, on the live demo in November 2026, before a clock-in took a photo.*
+
+The GIF shows the answer from the outside. This page shows how it works inside.
 
 ## Two directions, two kinds of data
 
