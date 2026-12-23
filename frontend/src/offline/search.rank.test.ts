@@ -1,6 +1,6 @@
 // search.rank.test.ts — the order the counter's search gives (CAT-7, 03 §5.14): a word on the name counts
-// for more than on another name, which counts for more than on a lebo; this laptop's side first, and what
-// this laptop sells often. The tests hold the order, never the weights, so the weights can be tuned.
+// for more than on another name, which counts for more than on a lebo; then this laptop's side first; then what this
+// laptop sells most (SALE-16); and only then how well the words fit.
 // Fake data: made-up products, as src/test/catalog.ts makes them.
 import { describe, expect, it } from "vitest";
 
@@ -60,6 +60,24 @@ function catalog(): Catalog {
   };
 }
 
+/** The Dawa laptop's search over `items`, all sold on Dawa, among a hundred others, as in a real shop: how rare a word
+ * is counts for nothing in a shop of two products. */
+function onDawa(items: Catalog["product"]) {
+  const others = Array.from({ length: 100 }, (_, at) =>
+    product(500 + at, `Dawa aina ${String(at)}`),
+  );
+  const all = [...items, ...others];
+  return searchIndex(
+    {
+      product: all,
+      tag: [],
+      product_tag: [],
+      product_side: all.map((item, at) => onSide(700 + at, item, DAWA.id, "")),
+    },
+    DAWA.id,
+  );
+}
+
 function ids(found: { products: { id: string }[] }): string[] {
   return found.products.map((item) => item.id);
 }
@@ -103,6 +121,69 @@ describe("the counter's search order", () => {
     ]);
   });
 
+  it("puts the best seller first though the other's word is rarer in the shop", () => {
+    // Typed "pu": three products are a pumba and one a punje, so a search alone favours the rare word. Forty sales
+    // against two say what the customer most likely wants (Jack, SALE-16's review).
+    const pumba = product(390, "Pumba ya mahindi");
+    const punje = product(391, "Punje za mahindi");
+    const shop = onDawa([
+      pumba,
+      punje,
+      product(392, "Pumba ya ngano"),
+      product(393, "Pumba ya mchele"),
+    ]);
+    const often = new Map([
+      [pumba.id, 40],
+      [punje.id, 2],
+    ]);
+    expect(ids(findProducts(shop, "pu", often)).slice(0, 2)).toEqual([
+      pumba.id,
+      punje.id,
+    ]);
+  });
+
+  it("puts the best seller first though the other's name is shorter", () => {
+    // "Pumba" is all of one name and a third of the other's, which a search alone favours.
+    const short = product(394, "Pumba");
+    const long = product(395, "Pumba ya mahindi");
+    const often = new Map([
+      [short.id, 2],
+      [long.id, 40],
+    ]);
+    expect(ids(findProducts(onDawa([short, long]), "pumba", often))).toEqual([
+      long.id,
+      short.id,
+    ]);
+  });
+
+  it("puts the best seller first among close answers too", () => {
+    const short = product(394, "Pumba");
+    const long = product(395, "Pumba ya mahindi");
+    const found = findProducts(
+      onDawa([short, long]),
+      "pmba",
+      new Map([[long.id, 40]]),
+    );
+    expect(found.close).toBe(true);
+    expect(ids(found)).toEqual([long.id, short.id]);
+  });
+
+  it("keeps a word on the name before a best seller's lebo", () => {
+    // Forty sales say nothing of what was typed: "lambo" is the name of one, and only a lebo of the other.
+    const often = new Map([[BY_TAG.id, 40]]);
+    expect(
+      ids(findProducts(searchIndex(catalog(), DAWA.id), "lambo", often)),
+    ).toEqual([BY_NAME.id, BY_OTHER_NAME.id, BY_TAG.id]);
+  });
+
+  it("goes by the weakest of two typed words", () => {
+    // "lambo madini": both on one's names; the other has "madini" on its name, and "lambo" on its lebo alone.
+    const often = new Map([[BY_TAG.id, 40]]);
+    expect(
+      ids(findProducts(searchIndex(catalog(), DAWA.id), "lambo madini", often)),
+    ).toEqual([BY_NAME.id, BY_TAG.id]);
+  });
+
   it("lets a far better match on another side's product beat this side's lebo match", () => {
     // On the Dawa laptop, "lambo" is the name of a Vyakula product, and only a lebo of a Dawa one: the
     // name is what the seller asked for, so it comes first, side or not.
@@ -124,9 +205,10 @@ describe("the counter's search order", () => {
     ]);
   });
 
-  it("lets the side count for more than a few sales", () => {
-    // A product of the other side sold a few times here never climbs above this side's own.
-    const often = new Map([[ON_VYAKULA.id, 3]]);
+  it("lets the side count for more than any sales", () => {
+    // A product of the other side never climbs above this side's own, however often it was sold here: the laptop was
+    // the other side's once, and this counter can't sell it now.
+    const often = new Map([[ON_VYAKULA.id, 40]]);
     expect(
       ids(findProducts(searchIndex(catalog(), DAWA.id), "mwamba", often)),
     ).toEqual([ON_DAWA.id, ON_VYAKULA.id]);
