@@ -1698,18 +1698,48 @@
   "sales": {
     "title": "Sales",
     "notAllowed": "You are not allowed to see the sales.",
-    "days": "Choose a day",
-    "before": "Previous day",
-    "after": "Next day",
+    "choose": {
+      "title": "Show sales for",
+      "kind": {
+        "day": "A day",
+        "month": "A month",
+        "year": "A year",
+        "dates": "Dates"
+      },
+      "first": "From",
+      "last": "To",
+      "notADay": "This date is not right.",
+      "inFuture": "This day has not come yet.",
+      "show": "Show"
+    },
+    "before": {
+      "day": "Previous day",
+      "month": "Previous month",
+      "year": "Previous year"
+    },
+    "after": {
+      "day": "Next day",
+      "month": "Next month",
+      "year": "Next year"
+    },
     "day": "{weekday} {date}",
-    "today": "Today, {weekday} {date}",
+    "today": "Today, {day}",
+    "year": "Year {year}",
+    "dates": "{first} to {last}",
     "total": "Total",
     "sidesLabel": "Each side's total",
     "count": "{count, plural, one {# sale} other {# sales}}",
     "listLabel": "This day's sales",
     "who": "{by} · {side}",
     "sold": "{product}, {count}",
-    "none": "No sales on this day.",
+    "daysLabel": "Days with sales",
+    "monthsLabel": "Months with sales",
+    "none": {
+      "day": "No sales on this day.",
+      "month": "No sales in this month.",
+      "year": "No sales in this year.",
+      "dates": "No sales on these days."
+    },
     "more": "Show more",
     "tryAgain": "Try again"
   },

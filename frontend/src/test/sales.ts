@@ -96,3 +96,40 @@ export function salesPage(
 ): SalesPage {
   return { next, previous: null, results: rows };
 }
+
+/** December's totals so far, a row per day that sold, newest first: 700,000 from two days, unless told otherwise. */
+export function decemberTotals(fields: Partial<SaleTotals> = {}): SaleTotals {
+  return dayTotals(TODAY, {
+    first: "2026-12-01",
+    last: "2026-12-31",
+    count: 9,
+    total: "700000.00",
+    sides: [
+      { id: DAWA.id, name: "Dawa", count: 5, total: "120000.00" },
+      { id: VYAKULA.id, name: "Vyakula", count: 4, total: "580000.00" },
+    ],
+    rows: [
+      { date: "2026-12-23", count: 5, total: "281500.00" },
+      { date: "2026-12-14", count: 4, total: "418500.00" },
+    ],
+    ...fields,
+  });
+}
+
+/** The year's totals so far, a row per month that sold, newest first. */
+export function yearTotals(): SaleTotals {
+  return dayTotals(TODAY, {
+    first: "2026-01-01",
+    last: "2026-12-31",
+    count: 1290,
+    total: "5650000.00",
+    sides: [
+      { id: DAWA.id, name: "Dawa", count: 1200, total: "650000.00" },
+      { id: VYAKULA.id, name: "Vyakula", count: 90, total: "5000000.00" },
+    ],
+    rows: [
+      { date: "2026-12-01", count: 9, total: "700000.00" },
+      { date: "2026-11-01", count: 1281, total: "4950000.00" },
+    ],
+  });
+}

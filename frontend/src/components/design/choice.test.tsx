@@ -232,3 +232,20 @@ describe("the choice", () => {
     ).toBeNull();
   });
 });
+
+describe("a name the page already shows (SALE-17)", () => {
+  it("is kept for a screen reader, and hidden from the eye", () => {
+    render(
+      <Choice
+        label="Upande"
+        labelHidden
+        options={SIDES}
+        value="d"
+        onValueChange={() => undefined}
+      />,
+    );
+
+    expect(screen.getByRole("radiogroup", { name: "Upande" })).toBeTruthy();
+    expect(screen.getByText("Upande").className).toBe("sr-only");
+  });
+});

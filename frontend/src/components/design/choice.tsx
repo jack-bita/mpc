@@ -55,6 +55,7 @@ export const DOT_LOOK = [
 
 export function Choice({
   label,
+  labelHidden = false,
   hint,
   error,
   options,
@@ -64,6 +65,9 @@ export function Choice({
   className,
 }: {
   label: string;
+  /** Kept for a screen reader, which names the group by it, and not shown: for a sheet whose title says the same words
+   * right above (SALE-17). */
+  labelHidden?: boolean;
   hint?: string;
   error?: string;
   options: ChoiceOption[];
@@ -87,7 +91,12 @@ export function Choice({
   return (
     <div className={cn("grid gap-2", className)}>
       {/* The Label piece's look, on a <p> (see the top of this file). */}
-      <p id={labelId} className="text-base leading-snug font-semibold">
+      <p
+        id={labelId}
+        className={
+          labelHidden ? "sr-only" : "text-base leading-snug font-semibold"
+        }
+      >
         {label}
       </p>
       {hint ? (

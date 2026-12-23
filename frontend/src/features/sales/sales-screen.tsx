@@ -1,26 +1,30 @@
 // sales-screen.tsx — Mauzo, what the shop sold, on the phone of whoever sees its reports (SALE-17), as Jack pictured it
 // (23 Dec 2026):
 //
-//   ←  Mauzo
-//    ‹      Leo, Jumatano 23/12      ›
-//   Jumla                  TSh 281,500
-//   Dawa      mauzo 3       TSh 66,500
-//   Vyakula   mauzo 2      TSh 215,000
+//   ←  Mauzo                               ←  Mauzo
+//    ‹    Leo, Jumatano 23/12 ⌄    ›        ‹        Desemba 2026 ⌄        ›
+//   Jumla                TSh 281,500       Jumla                TSh 700,000
+//   Dawa     mauzo 3      TSh 66,500       Dawa     mauzo 5     TSh 120,000
+//   Vyakula  mauzo 2     TSh 215,000       Vyakula  mauzo 4     TSh 580,000
 //
-//   12:03  Asha · Dawa           5,500
-//          Sindano 5 ml, vipande 3
+//   12:03  Asha · Dawa         5,500       Jumatano 23/12   mauzo 5   281,500
+//          Sindano 5 ml, vipande 3         Jumatatu 14/12   mauzo 4   418,500
 //          Sabuni ya mbwa, kipande 1
-//   11:40  Baraka · Vyakula    140,000
+//   11:40  Baraka · Vyakula  140,000
 //          Layers mash, mifuko 2
 //   [ Onyesha zaidi ]
 //
-// Baba is at home in the evening, and opens it to see the day. The day is today's, on the shop's calendar, unless the
-// address names an earlier one (?day=2026-12-22), so coming back to the page finds the day it was left on. A sale is
-// listed on the day it was made, by its laptop's clock, however late it reached the server; one still on a laptop is in
-// neither the list nor the total.
+// Baba is at home in the evening, and opens it to see the day. A tap on the day opens a sheet (choose-period.tsx) with a
+// month, a year, or the days between two dates: a month and chosen dates show a row per day that sold, and a year a row
+// per month, each opening its own. The address holds the period (period.ts), so the back arrow goes from a day to the
+// month it was opened from. ‹ › and the sheet change the address in its place: only opening a row is a step to come back
+// from.
+//
+// A sale is counted on the day it was made, by its laptop's clock, however late it reached the server; one still on a
+// laptop is in neither the list nor the total.
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
-// office area says while it is gone. The totals and the sales are two reads, so either may fail alone, and the other
+// office area says while it is gone. The totals and a day's sales are two reads, so either may fail alone, and the other
 // still shows. The server keeps both to the sides where the person holds report.view.
 //
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
@@ -33,9 +37,9 @@ import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Button } from "@/components/design/button";
 import { Card } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
-import { useWordInAddress } from "@/components/tab-in-address";
+import { TextLink } from "@/components/design/text-link";
+import { monthOf } from "@/features/attendance/attendance-month";
 import { usePagesClock } from "@/features/attendance/month-switch";
-import { isDay } from "@/features/meals/meal-money";
 import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import {
@@ -46,17 +50,32 @@ import {
 } from "@/lib/format";
 import { shopToday } from "@/offline/rules";
 
-import { DaySwitch } from "./day-switch";
+import { ChoosePeriodSheet } from "./choose-period";
 import {
-  DAY_PARAM,
+  isMovable,
+  type Period,
+  periodAfter,
+  periodBefore,
+  periodFrom,
+  periodPage,
+  spanOf,
+} from "./period";
+import { PeriodSwitch, useDayWords, useMonthName } from "./period-switch";
+import {
   maySeeSales,
+  type RowsBy,
   type SaleRow,
   type SaleTotals,
   useDaySales,
-  useDayTotals,
+  useSaleTotals,
 } from "./sales";
 
-export function SalesScreen() {
+export function SalesScreen({
+  asked,
+}: {
+  /** What the address asks for, given again each time it changes (page.tsx). */
+  asked: URLSearchParams | null;
+}) {
   const t = useTranslations("sales");
   // The PIN login's book, for its "Subiri kidogo…", which the office says the same way.
   const loginWords = useTranslations("login");
@@ -64,7 +83,6 @@ export function SalesScreen() {
   // Someone who may see no side's sales is told so, and nothing is asked for them: only a typed address brings them here.
   const may = who.data !== undefined && maySeeSales(who.data);
   const timezone = may ? who.data.shop.timezone : null;
-  const [asked, choose] = useWordInAddress(DAY_PARAM);
   // The page's clock, as the month pages keep it: the day it opened on, kept until the person moves, and today, as it is
   // now, which › stops at.
   const { openedAt, now } = usePagesClock();
@@ -73,27 +91,57 @@ export function SalesScreen() {
   const [lastSaid, setLastSaid] = useState<string | null>(null);
   const today =
     lastSaid ?? (timezone === null ? null : shopToday(timezone, now));
-  const day =
+  // Read from the address at each draw, and kept nowhere else, so the page can never show one period under another's
+  // address.
+  const period =
     timezone === null || today === null
       ? null
-      : dayToShow(asked, shopToday(timezone, openedAt), today);
-  const totals = useDayTotals(day);
+      : periodFrom(asked, shopToday(timezone, openedAt), today);
+  const rowsBy: RowsBy = period?.kind === "year" ? "month" : "day";
+  const totals = useSaleTotals(period && spanOf(period), rowsBy);
+  // Only a day lists its sales: a month's would be hundreds of lines under a total nobody reaches.
+  const day = period?.kind === "day" ? period.day : null;
   const sales = useDaySales(day);
   const said = totals.data?.today;
   if (said !== undefined && (lastSaid === null || said > lastSaid))
     setLastSaid(said);
 
+  // In the address's own place, with no page more in the tab's history: the back arrow then leaves Mauzo, or goes to the
+  // month a day was opened from, never through every day ‹ passed. null, never window.history.state, so Next.js notes
+  // the new address (tab-in-address.ts).
+  const moveTo = (next: Period) =>
+    window.history.replaceState(null, "", periodPage(next));
+  // From the period in the address now, not the one last drawn: Next.js draws a new address a moment later, longer on a
+  // slow phone, and two quick taps on ‹ would both move from the same day, and one be lost.
+  const moveBy = (step: "before" | "after") => {
+    if (timezone === null || today === null) return;
+    const from = periodFrom(
+      new URLSearchParams(window.location.search),
+      shopToday(timezone, openedAt),
+      today,
+    );
+    if (!isMovable(from)) return;
+    if (step === "before") moveTo(periodBefore(from));
+    // › is greyed out only once the page is drawn again, so a quick tap may still come at today.
+    else if (spanOf(from).last < today) moveTo(periodAfter(from));
+  };
+  const [choosing, setChoosing] = useState(false);
+  const name = useRef<HTMLButtonElement>(null);
+  const page = period === null ? null : periodPage(period);
+  useKeyboardOnTheName(page, name);
+
   // "Subiri kidogo…", through the store's own tries too, and only once there is something to wait for.
   const waiting =
-    who.isPending || (day !== null && (totals.isPending || sales.isPending));
+    who.isPending ||
+    (period !== null &&
+      (totals.isPending || (day !== null && sales.isPending)));
   // Onyesha zaidi's own failure is said beside its button, under the sales that stay (SalesList).
   const salesError = sales.isFetchNextPageError ? null : sales.error;
-  const heading = useRef<HTMLHeadingElement>(null);
   const askAgain = () => {
     if (totals.error !== null) void totals.refetch();
     if (salesError !== null) void sales.refetch();
-    // The button goes with the reason it stood under, so the keyboard goes to the day being asked for.
-    heading.current?.focus();
+    // The button goes with the reason it stood under, so the keyboard goes to the period being asked for.
+    name.current?.focus();
   };
 
   return (
@@ -102,12 +150,25 @@ export function SalesScreen() {
       {/* Not logged in ("Ingia kwanza"), no network, or the server's own problem. */}
       <ApiErrorAlert error={who.error} />
       {who.data && !may ? <p>{t("notAllowed")}</p> : null}
-      {day !== null && today !== null ? (
-        <DaySwitch
-          day={day}
+      {period !== null && today !== null ? (
+        <PeriodSwitch
+          period={period}
           today={today}
-          onChoose={choose}
-          headingRef={heading}
+          onMove={moveBy}
+          onOpen={() => setChoosing(true)}
+          nameRef={name}
+        />
+      ) : null}
+      {period !== null && today !== null && choosing ? (
+        <ChoosePeriodSheet
+          period={period}
+          today={today}
+          onShow={(next) => {
+            moveTo(next);
+            setChoosing(false);
+          }}
+          onClose={() => setChoosing(false)}
+          finalFocus={() => name.current}
         />
       ) : null}
       {/* Under the arrows, not above them: a line that came and went there would move ‹ away from the finger at each day.
@@ -123,11 +184,19 @@ export function SalesScreen() {
       {totals.error === null ? (
         <Failed error={salesError} onAskAgain={askAgain} />
       ) : null}
-      {sales.data && timezone !== null ? (
+      {period !== null && period.kind !== "day" && totals.data && today ? (
+        totals.data.rows.length === 0 ? (
+          <p>{t(`none.${period.kind}`)}</p>
+        ) : (
+          // A new list for each period, so a row tapped never keeps the keyboard on another period's row.
+          <Rows key={page} rows={totals.data.rows} by={rowsBy} today={today} />
+        )
+      ) : null}
+      {day !== null && sales.data && timezone !== null ? (
         <SalesList
           // A new list for each day, so what one day's Onyesha zaidi was doing never moves the keyboard on another.
           key={day}
-          sales={sales.data.pages.flatMap((page) => page.results)}
+          sales={sales.data.pages.flatMap((each) => each.results)}
           timezone={timezone}
           moreError={sales.isFetchNextPageError ? sales.error : null}
           hasMore={sales.hasNextPage}
@@ -139,15 +208,70 @@ export function SalesScreen() {
   );
 }
 
-/** The day the page shows: the one the address names, if it is one and not one to come; else the day the page opened on,
- * or today, if the phone's date runs ahead of the server's. Days as text sort as days do. */
-function dayToShow(
-  asked: string | null,
-  openedOn: string,
-  today: string,
-): string {
-  if (asked !== null && isDay(asked) && asked <= today) return asked;
-  return openedOn <= today ? openedOn : today;
+/** Moves the keyboard to the period's name once another period shows and the keyboard has no place left: the row that
+ * opened it went with its list, and Tab would start again at the page's top. Never away from a place it still has, as ‹,
+ * pressed again and again. */
+function useKeyboardOnTheName(
+  page: string | null,
+  name: { current: HTMLButtonElement | null },
+) {
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const moved = shown.current !== null && shown.current !== page;
+    shown.current = page;
+    if (moved && document.activeElement === document.body)
+      // Where the page stands is the browser's to say: back on a long month, it returns to the row that was tapped.
+      name.current?.focus({ preventScroll: true });
+  }, [page, name]);
+}
+
+/** A row per day, "Jumatano 23/12  mauzo 5  281,500", or per month, "Desemba  mauzo 9  700,000", each opening its own. */
+function Rows({
+  rows,
+  by,
+  today,
+}: {
+  rows: SaleTotals["rows"];
+  by: RowsBy;
+  today: string;
+}) {
+  const t = useTranslations("sales");
+  const dayWords = useDayWords(today);
+  const monthName = useMonthName();
+  return (
+    <Card className="py-0">
+      <ul
+        role="list"
+        aria-label={t(by === "month" ? "monthsLabel" : "daysLabel")}
+        className="grid grid-cols-[1fr_auto_auto] gap-x-4 divide-y divide-border"
+      >
+        {rows.map((row) => (
+          // relative: the row's link stretches over its whole line. The list's own columns, as in Totals.
+          <li
+            key={row.date}
+            className="relative col-span-3 grid grid-cols-subgrid px-4 py-3"
+          >
+            <TextLink
+              href={periodPage(
+                by === "month"
+                  ? { kind: "month", month: monthOf(row.date) }
+                  : { kind: "day", day: row.date },
+              )}
+              className="after:absolute after:inset-0"
+            >
+              {by === "month" ? monthName(row.date) : dayWords(row.date)}
+            </TextLink>{" "}
+            <span className="text-right">
+              {t("count", { count: row.count })}
+            </span>{" "}
+            <span className="text-right tabular-nums">
+              {formatAmount(new Decimal(row.total))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 /** Why a read brought nothing, and the way to ask again; nothing while there is no error. */
@@ -196,7 +320,9 @@ function Totals({ totals }: { totals: SaleTotals }) {
             className="col-span-3 grid grid-cols-subgrid"
           >
             <span>{side.name}</span>{" "}
-            <span>{t("count", { count: side.count })}</span>{" "}
+            <span className="text-right">
+              {t("count", { count: side.count })}
+            </span>{" "}
             <span className="text-right tabular-nums">
               {formatMoney(new Decimal(side.total))}
             </span>
@@ -242,7 +368,7 @@ function SalesList({
     }
   }, [shown, moreError]);
 
-  if (shown === 0) return <p>{t("none")}</p>;
+  if (shown === 0) return <p>{t("none.day")}</p>;
   return (
     <div className="grid gap-4">
       <Card className="py-0">

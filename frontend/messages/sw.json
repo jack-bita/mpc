@@ -1698,18 +1698,48 @@
   "sales": {
     "title": "Mauzo",
     "notAllowed": "Huna ruhusa ya kuona mauzo.",
-    "days": "Chagua siku",
-    "before": "Siku iliyotangulia",
-    "after": "Siku inayofuata",
+    "choose": {
+      "title": "Onyesha mauzo ya",
+      "kind": {
+        "day": "Siku",
+        "month": "Mwezi",
+        "year": "Mwaka",
+        "dates": "Tarehe"
+      },
+      "first": "Kuanzia",
+      "last": "Hadi",
+      "notADay": "Siku hii si sahihi.",
+      "inFuture": "Siku hii bado haijafika.",
+      "show": "Onyesha"
+    },
+    "before": {
+      "day": "Siku iliyotangulia",
+      "month": "Mwezi uliopita",
+      "year": "Mwaka uliopita"
+    },
+    "after": {
+      "day": "Siku inayofuata",
+      "month": "Mwezi unaofuata",
+      "year": "Mwaka unaofuata"
+    },
     "day": "{weekday} {date}",
-    "today": "Leo, {weekday} {date}",
+    "today": "Leo, {day}",
+    "year": "Mwaka {year}",
+    "dates": "{first} hadi {last}",
     "total": "Jumla",
     "sidesLabel": "Jumla ya kila upande",
     "count": "mauzo {count, number}",
     "listLabel": "Mauzo ya siku hii",
     "who": "{by} · {side}",
     "sold": "{product}, {count}",
-    "none": "Hakuna mauzo siku hii.",
+    "daysLabel": "Siku zenye mauzo",
+    "monthsLabel": "Miezi yenye mauzo",
+    "none": {
+      "day": "Hakuna mauzo siku hii.",
+      "month": "Hakuna mauzo mwezi huu.",
+      "year": "Hakuna mauzo mwaka huu.",
+      "dates": "Hakuna mauzo siku hizi."
+    },
     "more": "Onyesha zaidi",
     "tryAgain": "Jaribu tena"
   },

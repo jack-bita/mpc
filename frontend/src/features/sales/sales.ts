@@ -1,5 +1,6 @@
 // sales.ts — the shop's sales as the office reads them (SALE-17): the key that opens them, the page's address, their
-// place in the store of server answers, and the two reads a day needs.
+// place in the store of server answers, and the two reads: a period's totals, and a day's sales. Which period, and how the
+// address writes it, is period.ts.
 //
 // GET /api/v1/sales/totals/ answers a period's total and each side's; GET /api/v1/sales/sales/ a day's sales, newest
 // first, 50 at a time. The database does the adding, and the page adds nothing up (ADR-0024): fifty lines of a long day
@@ -11,7 +12,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
-import type { components } from "@/api/schema";
+import type { components, operations } from "@/api/schema";
+import type { Span } from "@/features/meals/meal-money";
 import { sidesWhere, type WhoIsHere } from "@/features/people/who-is-here";
 
 export type SaleTotals = components["schemas"]["SaleTotalsAnswer"];
@@ -27,27 +29,31 @@ export const SALES = ["sales"] as const;
 /** Mauzo's own address, and the office home's button's. The counter's Uza is /sale/ (may-sell.ts). */
 export const SALES_PAGE = "/sales/";
 
-/** The address's name for the day on show: /sales/?day=2026-12-22. */
-export const DAY_PARAM = "day";
-
 /** Whether the person may open Mauzo: report.view on some side. Held on the whole shop, it is on every side too. */
 export function maySeeSales(me: WhoIsHere): boolean {
   return sidesWhere(me, SEES_REPORTS).length > 0;
 }
 
-/** A day's total and each side's, from the store of server answers; nothing is asked until the page knows which day,
- * and that the person may see it (`null`). */
-export function useDayTotals(day: string | null) {
+/** What a row of a period stands for: a day; or a month, for a year. */
+export type RowsBy = NonNullable<
+  operations["sales_totals_list"]["parameters"]["query"]["by"]
+>;
+
+/** The total from one day to another, both counted, each side's, and a row per day or month that sold, from the store of
+ * server answers; nothing is asked until the page knows which days, and that the person may see them (`null`). */
+export function useSaleTotals(span: Span | null, by: RowsBy) {
   return useQuery({
-    queryKey: [...SALES, "totals", day],
+    queryKey: [...SALES, "totals", span?.first, span?.last, by],
     queryFn: () =>
       answerOf(
         api.GET("/api/v1/sales/totals/", {
           // Never null here: the query runs only once `enabled`.
-          params: { query: { first: day ?? "", last: day ?? "", by: "day" } },
+          params: {
+            query: { first: span?.first ?? "", last: span?.last ?? "", by },
+          },
         }),
       ),
-    enabled: day !== null,
+    enabled: span !== null,
   });
 }
 

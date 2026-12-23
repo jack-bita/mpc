@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLanguage } from "@/i18n/language";
+import { useTestAddress } from "@/test/address";
 import { DAWA, whoIsHere } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
 import { render } from "@/test/render";
@@ -43,6 +44,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** Mauzo on its page: handed what the address asks for, and again each time it changes, as page.tsx does. */
+function OnItsPage() {
+  return <SalesScreen asked={useTestAddress()} />;
+}
 
 type Day = { totals: SaleTotals; sales: ReturnType<typeof salesPage> };
 
@@ -108,7 +114,7 @@ describe("today's sales", () => {
   it("opens on today: the total, each side's with how many sales, and the sales as the server orders them", async () => {
     theShopSold({ [TODAY]: WEDNESDAY });
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(wordsOf(await theDay())).toBe("Leo, Jumatano 23/12");
     expect(await lines("Jumla ya kila upande")).toEqual([
@@ -139,7 +145,7 @@ describe("today's sales", () => {
       },
     });
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(wordsOf(await theDay())).toBe("Leo, Alhamisi 24/12");
     // Its time too, on the shop's clock.
@@ -150,7 +156,7 @@ describe("today's sales", () => {
     vi.setSystemTime(new Date("2026-12-24T15:00:00Z"));
     theShopSold({ [TODAY]: WEDNESDAY });
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     await screen.findByRole("list", { name: "Mauzo ya siku hii" });
     expect(wordsOf(await theDay())).toBe("Leo, Jumatano 23/12");
@@ -160,7 +166,7 @@ describe("today's sales", () => {
   it("says so when nobody sold, with each side still there at 0", async () => {
     theShopSold({});
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(await screen.findByText("Hakuna mauzo siku hii.")).toBeTruthy();
     expect(await lines("Jumla ya kila upande")).toEqual([
@@ -176,7 +182,7 @@ describe("today's sales", () => {
     setLanguage("en");
     theShopSold({ [TODAY]: WEDNESDAY });
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(wordsOf(await theDay())).toBe("Today, Wednesday 23/12");
     expect((await lines("Each side's total"))[0]).toBe(
@@ -192,7 +198,7 @@ describe("today's sales", () => {
 describe("‹ ›", () => {
   it("goes back a day, asks for it, keeps it in the address, and comes back to today", async () => {
     theShopSold({ [TODAY]: WEDNESDAY });
-    render(<SalesScreen />);
+    render(<OnItsPage />);
     await screen.findByRole("list", { name: "Mauzo ya siku hii" });
 
     fireEvent.click(before());
@@ -213,7 +219,7 @@ describe("‹ ›", () => {
 
   it("stops › at today", async () => {
     theShopSold({ [TODAY]: WEDNESDAY });
-    render(<SalesScreen />);
+    render(<OnItsPage />);
     await theDay();
 
     // Greyed out, and kept in the Tab order, as on the month pages (month-switch.tsx).
@@ -226,7 +232,7 @@ describe("‹ ›", () => {
 
   it("lets › reach the new day once midnight has passed on an open page", async () => {
     theShopSold({ [TODAY]: WEDNESDAY });
-    render(<SalesScreen />);
+    render(<OnItsPage />);
     await screen.findByRole("list", { name: "Mauzo ya siku hii" });
 
     // Baba unlocks his phone at 08:00 the next morning, with the page still open on Wednesday.
@@ -255,7 +261,7 @@ describe("the day in the address", () => {
     window.history.replaceState(null, "", "/sales/?day=2026-12-21");
     theShopSold({});
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(wordsOf(await theDay())).toBe("Jumatatu 21/12");
     expect(asked(SALES_ROUTE)).toEqual(["day=2026-12-21"]);
@@ -265,7 +271,7 @@ describe("the day in the address", () => {
     window.history.replaceState(null, "", "/sales/?day=2025-12-23");
     theShopSold({});
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(wordsOf(await theDay())).toBe("Jumanne 23/12/2025");
   });
@@ -276,7 +282,7 @@ describe("the day in the address", () => {
       window.history.replaceState(null, "", `/sales/?day=${day}`);
       theShopSold({ [TODAY]: WEDNESDAY });
 
-      render(<SalesScreen />);
+      render(<OnItsPage />);
 
       expect(wordsOf(await theDay())).toBe("Leo, Jumatano 23/12");
       expect(asked(SALES_ROUTE)).toEqual(["day=2026-12-23"]);
@@ -303,7 +309,7 @@ describe("Onyesha zaidi", () => {
 
   it("brings the next sales after the first, moves to the first new one, and goes at the end", async () => {
     twoPages();
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     fireEvent.click(
       await screen.findByRole("button", { name: "Onyesha zaidi" }),
@@ -321,7 +327,7 @@ describe("Onyesha zaidi", () => {
 
   it("keeps the sales already shown when the next ones fail, and says why under them", async () => {
     twoPages({ refused: true });
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     fireEvent.click(
       await screen.findByRole("button", { name: "Onyesha zaidi" }),
@@ -344,7 +350,7 @@ describe("when a read fails", () => {
   it("shows the sales though the totals failed, and brings the totals once asked again", async () => {
     theShopSold({ [TODAY]: WEDNESDAY });
     answer("GET", TOTALS_ROUTE, FAILED);
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(await lines("Mauzo ya siku hii")).toHaveLength(2);
@@ -352,7 +358,9 @@ describe("when a read fails", () => {
     theShopSold({ [TODAY]: WEDNESDAY });
     fireEvent.click(screen.getByRole("button", { name: "Jaribu tena" }));
     // The pressed button goes with its reason, so the keyboard goes to the day, not to the top of the page.
-    expect(document.activeElement).toBe(await theDay());
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Leo, Jumatano 23/12" }),
+    );
 
     expect(await lines("Jumla ya kila upande")).toHaveLength(2);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -361,7 +369,7 @@ describe("when a read fails", () => {
   it("shows the totals though the sales failed, and never says that nobody sold", async () => {
     theShopSold({ [TODAY]: WEDNESDAY });
     answer("GET", SALES_ROUTE, FAILED);
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(await lines("Jumla ya kila upande")).toHaveLength(2);
@@ -377,7 +385,7 @@ describe("when a read fails", () => {
     theShopSold({ [TODAY]: WEDNESDAY });
     answer("GET", TOTALS_ROUTE, FAILED);
     answer("GET", SALES_ROUTE, FAILED);
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(""),
@@ -403,7 +411,7 @@ describe("someone who may not see the sales", () => {
       ]),
     });
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(await screen.findByText("Huna ruhusa ya kuona mauzo.")).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
@@ -427,7 +435,7 @@ describe("someone who may not see the sales", () => {
       body: whoIsHere([{ side: DAWA, permissions: ["report.view"] }]),
     });
 
-    render(<SalesScreen />);
+    render(<OnItsPage />);
 
     expect(await lines("Jumla ya kila upande")).toEqual([
       "Dawa mauzo 3 TSh 66,500",
