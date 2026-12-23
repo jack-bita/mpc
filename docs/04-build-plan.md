@@ -2,9 +2,13 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.309 · 23 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.311 · 23 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.311** (23 Dec 2026, FOLIO-4 built and reviewed): the FOLIO-4 card says what it built and what the review found, with notes for STK-8, SALE-8, SALE-11 and the cards that change what the write-ups say. Marked **(v1.311)**.
+
+**Changes in v1.310** (23 Dec 2026, FOLIO-4's card): the FOLIO-4 row became a full card, approved by Jack: the sale's GIF in five pictures, the write-up *Documents in, ledgers out*, and, new to the row, the README's *Status*, which still said selling and pay were not built. Marked **(v1.310)**.
 
 **Changes in v1.309** (23 Dec 2026, SALE-16 ticked): merged as #459 (Hours 3), its issue #458 under the SALE epic #440, closed by the merge; the SALE-16 card's boxes ticked, and what was checked written on it. Marked **(v1.309)**.
 
@@ -3273,9 +3277,29 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **For later cards** **(v1.307)**: SALE-8 and DEBT-3: a pending effect that gains a field (a lot, a customer's balance) must be carried by the rescue file too, as `rescue.ts` writes, checks and reads each field by name. Make the field required, and null where there is none: the type check then fails at the file's export and import until they carry it (tried). An optional one is left behind without a word. The import's own check, `effectsAreWhole`, is changed by hand either way, and must still take a file saved before the field.
 **Checked** **(v1.309)**: merged as #459 on 23 Dec 2026 (`e69bce83`), Hours 3, issue #458 under the SALE epic, #440, closed by the merge; its board fields came out empty (the sync's known gap), so Claude set Done, Hours 3, Stage 5, S and Claude-led by hand. On the laptop, on the final code, in parts: the full backend run was very slow and was stopped at 63% (cause not found), with one failure in `test_product_search.py`, whose 18 tests passed alone; the branch changes no backend code. The frontend's 3,431 tests, three failing in the full run, in attendance, product and worker screens this card doesn't touch, and green alone; lint, types and `check:api` clean; the build; the image's smoke test; the browser tests 30 of 30. Every check of the PR green at the first run, with the whole backend (4,194 tests, 99% covered) and the whole frontend (3,431). The merge's deploy of the demo passed at the first try, and the demo answered `e69bce83`. Checked by Jack on the live demo, as Asha: after a sale of Cypermethrin with *Thibitisha*, it came first for "kupe". The rescue file and the receipts after a wipe were checked by their tests only, not by hand. Each box ticked by its tests: #1 `search.rank.test.ts` (`puts what this laptop sells often first, for the same words`), `often.test.ts` (`forgets a sale older than 30 days`); #2 `sale-find.test.tsx` (`counts a sale made since the screen opened, at the next search`), `sale-offline.spec.ts`, which holds the tap to 300 ms with 3,000 sales on the laptop (58 ms offline and 46 ms online, measured before the review's fixes); #3 `rescue.test.ts` (`comes off the shelf of the laptop that loads it, at once`), `sync/push.loop.test.ts` (`takes the bag off the shelf once: at the load, after the push, and after the pull`); #4 `rescue.test.ts` (`is missing from a file saved before it was carried, which loads as it did`, `refuses the whole file for a stock change …`, for each kind of broken one); #5 `rescue.test.ts` (`go on from its own file, so no customer holds the same number`); #6 the counter's budget, 294.3 KB of 300.
 
-| ID | Task | Size | After | Done when |
-|---|---|---|---|---|
-| FOLIO-4 | Show the sale | S | SALE-4 | A GIF of an offline sale syncing; a write-up draft: *Documents in, ledgers out* |
+### FOLIO-4 · Show the sale
+`S` · Claude-led · after SALE-4 · branch `docs/folio-4-show-the-sale` **(v1.310)**
+**Build:** docs only, no app code. A visitor sees a sale made with no internet reach the server, and an engineer can read how it is kept.
+- *GIF:* `docs/media/offline-sale.gif`, made from the live demo the way FOLIO-2's was; how it was made goes in `docs/media/README.md`. Five pictures of Asha selling one sprayer (*Pampu ya kunyunyizia 16 L*, made-up price):
+  1. no internet, the sprayer picked: *Jumla* 45,000;
+  2. no internet, the customer gives 50,000: *Chenji* 5,000;
+  3. no internet, *Thibitisha*: "Mauzo yamehifadhiwa" and the receipt's number;
+  4. no internet, *Mahudhurio*: "Kumbukumbu 1 inasubiri kutumwa";
+  5. the internet back, with no tap: "Kumbukumbu zote zimetumwa".
+- *Write-up:* `docs/writeups/02-documents-in-ledgers-out.md`, a first draft. It follows the GIF's sale: one document from the laptop, saved whole or not at all, becomes the sale, its line, the cash, the link between the cash and the sale, and the stock movement. Why those lines are never edited, why a sale sent twice is kept once, and why a broken rule raises a flag and is not refused.
+- *README:* the new GIF, a link to the write-up, and a true *Status*.
+- *Write-up 1:* it still says "when selling comes"; that part is brought up to date.
+**Claude's defaults:** the sale's GIF takes the clock-in's place in the README, and the clock-in's moves into write-up 1: one GIF keeps the front page short, and the old one was made before the clock-in's photo (ATT-3). The write-up is in English, for engineers. Posting it is Jack's, later (§17).
+**Watch out:** *Uza* doesn't show what waits to be sent, so pictures 4 and 5 are on *Mahudhurio*. The demo has received no goods, so every product shows *Mzigo* 0, then below 0 once sold: the pictures show one not sold that day, with the search's list open, as with it closed the line's stock warning in red takes the eye (found while making it; the card first said Amitraz, with the list closed). The write-up says stock may go below 0 on purpose (ADR-0010). Say only what is built: cash sales paid in full; credit, other payments, bargaining, returns and batches are named as not built yet. Demo names and made-up prices only (rule 10).
+**Done when:**
+- [ ] The README shows a short GIF: an offline sale → back online → sent.
+- [ ] *Documents in, ledgers out* is drafted, and each claim in it links to the code, test or ADR behind it.
+- [ ] The README's *Status* and write-up 1 match what is built today.
+- [ ] Every link in the changed pages opens.
+**Commits:** `docs(plan): folio-4's card` → `docs: offline sale gif` → `docs: documents in, ledgers out, first draft` → `docs: the readme says what works today`
+**Built** **(v1.311)**: in the plan Jack approved, three commits after the card's, each with his yes. *GIF* (`f45d7522`): five pictures from the live demo, 720 × 696, about 15 seconds a loop, 100 KB. A sprayer and not Amitraz, which the first takes had sold below 0; a drawn face for the pretend camera, as Jack chose at ATT-3. *Write-up* (`6323bb93`): the sprayer's sale from the laptop's document to the server's five rows, with links to the code, the tests and the ADRs; write-up 1 brought up to date. *Status* (`618b9319`): what works today, what isn't built yet, and how a visitor sells offline on the demo. As Asha only: *Jaribu demo* always makes a Dawa laptop, so Baraka, who sells on Vyakula, has no *Uza* there.
+**Reviewed** **(v1.311)**: the reviewer found no rule broken, four must-fix, seven should-fix and eight small ones; Jack chose to fix all, in four commits and this note. *True* (`34c52bb3`): write-up 2 said four things that weren't so: that a new required column is refused by a ledger's trigger (only an existing column made required, or old rows corrected, is); that stock below 0 raises a flag (STK-8's, not built); that a refused sale is always a bug; and that all the shop's records are on paper. *Proofs and limits* (`7ad4a73e`): the missing links; *trigger* and *ADR* explained; the owner of the tables can still switch the trigger off, until the app has a database user of its own (03 §5.4). *Write-up 1* (`d21dfb94`): the one real sale the server refuses, and the sale a laptop may count twice for up to 5 minutes (both SALE-4's notes). *README* (`33246810`): a visitor waits about a minute for the offline copy before turning the network off; a flag that can happen today.
+**For later cards** **(v1.311)**: the write-ups and the README's *Status* say what isn't built yet, so the card that builds it changes them too: STK-8 (the flag for stock below 0), SALE-5 (a price below the floor), SALE-8 (medicines by batch), SALE-11 (cancelling a sale, the first screen that voids a payment and reverses stock), MONEY-3 (mobile money and bank) and DEBT-5 (credit).
 
 ## 11. Stage 6 — Drugs side live (R1)
 

@@ -12,24 +12,28 @@
 
 An offline-first, Swahili-first system for the counter and the office: staff attendance and pay, selling, payments (cash, bank, Lipa Namba mobile money), credit (*madeni*) and stock. It is built first for **MPC — Mabatini Pumba Center**, a family agro-vet shop in Usa River, Arusha, Tanzania, and designed from day one for other shops too.
 
-![On the demo, Asha clocks in with no internet: the laptop saves it and says one record is waiting. When the internet is back, the screen says every record has been sent, with no tap.](docs/media/offline-clock-in.gif)
+![On the demo, Asha sells a sprayer with no internet: one tap saves the sale on the laptop, and the screen says one record is waiting. When the internet is back, it says every record has been sent, with no tap.](docs/media/offline-sale.gif)
 
-*A clock-in with no internet, on the live demo: saved on the laptop, then sent by itself when the internet comes back. [How it works inside](docs/writeups/01-offline-first-outbox-change-log.md).*
+*A sale with no internet, on the live demo: saved on the laptop, then sent by itself when the internet comes back. How it works inside: [how the sale gets there once](docs/writeups/01-offline-first-outbox-change-log.md), and [what the server keeps](docs/writeups/02-documents-in-ledgers-out.md).*
 
 **Status:** in development. Working today:
 
 - The app installs on a laptop or a phone, and opens with no internet. Every screen is in Swahili, or in English for a person who chooses it.
 - A manager registers a shop laptop once. Staff then log in at it with a four-digit PIN; after their first login there, that works with no internet too.
-- Staff clock in and out. A clock-in made with no internet waits on the laptop and is sent by itself once the internet is back. The server keeps it once, even if it arrives twice.
+- **Selling:** a seller finds a product, takes cash and confirms with one tap, with or without internet. A sale or a clock-in made with no internet waits on the laptop and is sent by itself once the internet is back. The server keeps it once, even if it arrives twice.
+- **Products:** the office adds products with their sizes, photos, selling prices and buying prices, and sets a new price for a day to come. The laptops keep the list, so the search works with no internet.
+- **Attendance:** staff clock in and out with a photo. The system works out each day, and a manager decides the ones it can't.
+- **Pay:** each worker's month is worked out from their days, less fines, meals and advances. The owner approves it, workers paid in cash sign on the screen, and it prints or goes to Excel. Workers read their own days and pay.
+- **Flags:** what looks wrong, such as a sale of a product the office had stopped selling, or a missing record, waits on one page for a manager.
 - Managers log in with a password. The *Device health* page shows each laptop's last sync, what it still holds, its clock and its internet cuts this week.
 - CI (automatic checks, tests in a real browser among them) runs on every pull request, and every merge updates the demo.
 
-Pay, selling, payments, debts and stock are not built yet. The [build plan](docs/04-build-plan.md) ticks each task when it merges.
+Not built yet: mobile money and bank payments, credit (*madeni*), bargaining, closing the drawer, cancelling a sale, returns, receiving and counting stock, and selling medicines by batch. The shop itself doesn't use the system yet: it runs on the demo only. The [build plan](docs/04-build-plan.md) ticks each task when it merges.
 
 **Demo:** <https://mabatinipumba-demo.onrender.com>, with fake data only. It sleeps when nobody uses it, so the first visit takes about a minute. It holds one made-up shop, *Duka la Mfano*, made fresh every night; the logins are public on purpose:
 
 - **The manager:** after *Jaribu demo*, tap Meneja's tile: the login opens with `meneja@example.com` and `jaribu-demo` already filled, so *Ingia* is one tap. Or, on a phone or a second browser, `/login/` with the same.
-- **A seller at a laptop:** tap *Jaribu demo* on the Karibu screen, then a seller's tile, which shows the PIN: Asha (PIN `2580`, Dawa) or Baraka (PIN `1470`, Vyakula). Turn the network off and clock in: it works offline. Or the long way, as a real shop: *Sajili kifaa hiki*, and the manager confirms its code.
+- **A seller at a laptop:** tap *Jaribu demo* on the Karibu screen, then a seller's tile, which shows the PIN: Asha (PIN `2580`, Dawa) or Baraka (PIN `1470`, Vyakula). Give the laptop about a minute to save its offline copy, then turn the network off and clock in: it works offline. As Asha you can sell offline too: *Uza*, then search "pampu", a sprayer. (Baraka can't here: *Jaribu demo* always makes a Dawa laptop, and he sells on Vyakula.) The demo has received no goods, so its stock starts at 0 and goes below it. Or the long way, as a real shop: *Sajili kifaa hiki*, and the manager confirms its code.
 
 ## Start here
 
@@ -41,6 +45,7 @@ Pay, selling, payments, debts and stock are not built yet. The [build plan](docs
 | [Build plan](docs/04-build-plan.md) | Every task, in order |
 | [Decisions](docs/adr/README.md) | One short record for each big decision |
 | [Offline-first write-up](docs/writeups/01-offline-first-outbox-change-log.md) | How a record made with no internet reaches the server once: the outbox and the change log |
+| [Documents in, ledgers out](docs/writeups/02-documents-in-ledgers-out.md) | How one sale becomes lines in the stock and money books that nobody can quietly change |
 | [Spike reports](docs/spikes/) | Experiments run before building, with their results |
 | [Runbooks](docs/runbooks/) | Step-by-step jobs, such as setting up the demo |
 | [Changelog](CHANGELOG.md) | What changed in each release |
