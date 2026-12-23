@@ -6882,7 +6882,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SaleTotalsAnswer"][];
+                    "application/json": components["schemas"]["SaleTotalsAnswer"];
                 };
             };
             default: {

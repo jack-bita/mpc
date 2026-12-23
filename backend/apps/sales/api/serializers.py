@@ -10,6 +10,7 @@ a row of the list (SaleRowSerializer). And one sale, whole, for its own page (Sa
 import datetime as dt
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from apps.money.models import PaymentMethod
@@ -64,6 +65,9 @@ class RowSoldSerializer(_SoldSerializer):
     date = serializers.DateField(help_text="The day, or the month's first day.")
 
 
+# many=False, as for the settings' answer (apps/shops/api/serializers.py): the answer is one object, not a list,
+# though the route's action is `list`. Without it the schema, and so the page's types, would promise a list of totals.
+@extend_schema_serializer(many=False)
 class SaleTotalsAnswer(serializers.Serializer[Any]):
     # What the shop sold in the period, on the sides the person may see. Its two days again, as asked, and the shop's
     # today, by which the page stops › and knows whether a sale may still be on its way.

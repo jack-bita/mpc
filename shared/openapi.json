@@ -3533,10 +3533,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/SaleTotalsAnswer"
-                                    }
+                                    "$ref": "#/components/schemas/SaleTotalsAnswer"
                                 }
                             }
                         },
