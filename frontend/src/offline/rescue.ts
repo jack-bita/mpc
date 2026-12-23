@@ -32,11 +32,12 @@
 // the difference, as each side has a stock of its own (ADR-0003). From there they are as the laptop's own: the push
 // stamps them, and the pull drops them once the server has counted the sale (SALE-4). Should the dying laptop come
 // back and send the sale first, it is counted twice here until this laptop's own next push hears `duplicate`: too low
-// for some minutes, as after any lost answer (stock.ts).
+// for some minutes, as after any lost answer (stock.ts). An old file does the same, its sales long in the server's count:
+// loaded with no internet, it keeps the shelf too low until this laptop is online and has synced, however long that is.
 //
 // A laptop whose browser data was wiped may load the file it saved itself. Its sales in there gave out receipt numbers the
 // server never heard of, so the bootstrap couldn't bring them back: the import does (SALE-16), or the next customer would
-// get a number another one holds.
+// get a number another one holds. Only from the load on: a sale made before it may repeat one, so the file goes first.
 import { newId } from "@/lib/ids";
 
 import type { CarriedFrom, DocumentRow, ShopDatabase } from "./db";
