@@ -35,10 +35,16 @@ import {
 import { waitingInOrder } from "./waiting";
 
 const SHOP = DAWA_LAPTOP.shop.id;
-/** The Vyakula laptop's id, for a file it saves itself. */
-const VYAKULA_LAPTOP = "019a5e00-0000-7000-8000-0000000000e2";
-/** Dawa's second laptop's id: the same side, so the same shelf. */
-const SECOND_LAPTOP = "019a5e00-0000-7000-8000-0000000000e3";
+/** The Vyakula laptop, the shop's second: its id, and its code, which its receipts carry (F2-0040). */
+const VYAKULA_LAPTOP = {
+  id: "019a5e00-0000-7000-8000-0000000000e2",
+  code: 2,
+};
+/** Dawa's second laptop: the same side, so the same shelf. */
+const SECOND_LAPTOP = {
+  id: "019a5e00-0000-7000-8000-0000000000e3",
+  code: 3,
+};
 /** The manager who loads the file on the other laptop. */
 const NEEMA = "019a5e00-0000-7000-8000-0000000000c4";
 const OTHER_SHOP = "019a5e00-0000-7000-8000-00000000ffff";
@@ -143,7 +149,7 @@ describe("the export", () => {
     const vyakula = await laptop("vyakula-test", 140);
     await importWaiting(vyakula, SHOP, VYAKULA_LAPTOP, text, NEEMA);
 
-    const again = await exportWaiting(vyakula, SHOP, VYAKULA_LAPTOP);
+    const again = await exportWaiting(vyakula, SHOP, VYAKULA_LAPTOP.id);
     expect(again.documents[0]).toMatchObject({
       id: saved[0]!.id,
       device_seq: 141,
@@ -210,7 +216,7 @@ describe("the stock its sales took (SALE-16)", () => {
     const second = await secondDawaLaptop();
     await importWaiting(second, SHOP, SECOND_LAPTOP, text, NEEMA);
 
-    const again = await exportWaiting(second, SHOP, SECOND_LAPTOP);
+    const again = await exportWaiting(second, SHOP, SECOND_LAPTOP.id);
 
     expect(again.documents[1]!.effects).toEqual([BAG_SOLD]);
   });
@@ -310,7 +316,7 @@ describe("a wiped laptop's receipts (SALE-16)", () => {
     const text = await twoSalesUnsent();
     const wiped = await filledAgain("dawa-wiped-test", 12);
 
-    await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA);
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA);
 
     const next = await saveWithReceipt(wiped, BAG, D1);
     expect(next.number).toBe("D1-0015");
@@ -320,7 +326,7 @@ describe("a wiped laptop's receipts (SALE-16)", () => {
     const text = await twoSalesUnsent();
     const wiped = await filledAgain("dawa-wiped-test", 20);
 
-    await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA);
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA);
 
     expect(await readLastReceiptNumber(wiped)).toBe(20);
   });
@@ -334,11 +340,22 @@ describe("a wiped laptop's receipts (SALE-16)", () => {
     expect(await readLastReceiptNumber(second)).toBe(3);
   });
 
+  it("take nothing from a sale it made under an older code", async () => {
+    // Registered again as laptop 4 with two sales of laptop 1's still waiting: it saves them as its own. Counted, its
+    // next receipt would jump from D4-0003 to D4-0015, as if eleven sales were missing.
+    const text = await twoSalesUnsent();
+    const now = await filledAgain("dawa-four-test", 3);
+
+    await importWaiting(now, SHOP, { ...DAWA_LAPTOP, code: 4 }, text, NEEMA);
+
+    expect(await readLastReceiptNumber(now)).toBe(3);
+  });
+
   it("pass over a sale whose number can't be read", async () => {
     const text = (await twoSalesUnsent()).replace("D1-0014", "D1-14b");
     const wiped = await filledAgain("dawa-wiped-test", 12);
 
-    await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA);
+    await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA);
 
     expect(await readLastReceiptNumber(wiped)).toBe(13);
   });
@@ -384,9 +401,10 @@ describe("the import", () => {
     const { saved, text } = await dyingLaptop();
     const wiped = await laptop("dawa-wiped-test", 60);
 
-    expect(
-      await importWaiting(wiped, SHOP, DAWA_LAPTOP.id, text, NEEMA),
-    ).toEqual({ added: 3, alreadyHere: 0 });
+    expect(await importWaiting(wiped, SHOP, DAWA_LAPTOP, text, NEEMA)).toEqual({
+      added: 3,
+      alreadyHere: 0,
+    });
     const document = await wiped.documents.get(saved[0]!.id);
     expect(document).toEqual(withoutNumber(saved[0]!));
     expect(document).not.toHaveProperty("carried_from");

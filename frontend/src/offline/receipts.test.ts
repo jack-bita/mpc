@@ -58,20 +58,24 @@ describe("a receipt's number", () => {
 
 describe("the count read back from a receipt's number", () => {
   it.each([
-    ["V1-0012", 12],
-    ["V1-10000", 10000],
-    // Laptop 12's fortieth: the count is what follows the dash.
-    ["D12-0040", 40],
-    ["D1-999999999", 999999999],
-  ])("%s was sale %i", (number, count) => {
-    expect(receiptCount(number)).toBe(count);
+    ["V1-0012", 1, 12],
+    ["V1-10000", 1, 10000],
+    ["D12-0040", 12, 40],
+    ["D1-999999999", 1, 999999999],
+  ])("%s was laptop %i's sale %i", (number, laptop, count) => {
+    expect(receiptCount(number, laptop)).toBe(count);
+  });
+
+  // Laptop 1's twelfth sale says nothing of laptop 2's or 12's, whose own counts start by themselves.
+  it.each([2, 12, 11])("D1-0012 says nothing of laptop %i", (laptop) => {
+    expect(receiptCount("D1-0012", laptop)).toBeUndefined();
   });
 
   // Longer than the server reads too (last_receipt_number): taken as the count, every later receipt would be that long.
   it.each(["D1-1000000000", "D1-", "D1-00x2", "0012", "", undefined, 12])(
     "%s says nothing",
     (number) => {
-      expect(receiptCount(number)).toBeUndefined();
+      expect(receiptCount(number, 1)).toBeUndefined();
     },
   );
 });

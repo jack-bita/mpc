@@ -22,16 +22,21 @@ export interface ReceiptMaker {
 /** The fewest digits of the count: 0012, so a day's slips line up. Past 9999 it grows, never starting again. */
 const FEWEST_DIGITS = 4;
 
-/** A receipt's number, its count caught. At most nine digits of it, as the server reads them (_MOST_DIGITS, beside
+/** A receipt's number, its laptop's code and its count caught. At most nine digits of it, as the server reads them (_MOST_DIGITS, beside
  * last_receipt_number): a longer one is damaged, and taken as the count it would make every later receipt that long. */
-const COUNT = /^[A-Z]\d+-(\d{1,9})$/;
+const PARTS = /^[A-Z](\d+)-(\d{1,9})$/;
 
-/** Which of its laptop's sales a receipt's number was: 12 for "V1-0012"; undefined for anything else, as a number read
- * out of a file may be. Whose laptop it was is the caller's to know. */
-export function receiptCount(number: unknown): number | undefined {
-  const count =
-    typeof number === "string" ? COUNT.exec(number)?.[1] : undefined;
-  return count === undefined ? undefined : Number(count);
+/** Which of `laptop`'s sales a receipt's number was: 12 for "V1-0012" and laptop 1; undefined for another laptop's
+ * number, and for anything else, as a number read out of a file may be. By the code alone, whatever side's letter stands
+ * before it, as the server reads it: a code is never given twice in a shop (D7). */
+export function receiptCount(
+  number: unknown,
+  laptop: number,
+): number | undefined {
+  const parts = typeof number === "string" ? PARTS.exec(number) : null;
+  return parts !== null && parts[1] === String(laptop)
+    ? Number(parts[2])
+    : undefined;
 }
 
 /** The number of the laptop's `count`-th receipt: "V1-0012". */

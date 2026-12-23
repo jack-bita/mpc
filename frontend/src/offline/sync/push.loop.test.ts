@@ -581,7 +581,7 @@ describe("a sale a rescue file brought, all the way (SALE-16)", () => {
     await importWaiting(
       db,
       DAWA_LAPTOP.shop.id,
-      DAWA_LAPTOP.id,
+      DAWA_LAPTOP,
       JSON.stringify(file),
       ASHA.id,
     );

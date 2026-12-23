@@ -305,12 +305,12 @@ export interface ImportResult {
 /**
  * Loads a rescue file's records into this laptop's outbox, each with its own id, this laptop's next number,
  * where it was made, with `loadedBy`, the staff member loading it, and the stock it took; in one transaction, then
- * tells the sync, as a save does. `deviceId` is this laptop's: a record made here goes as this laptop's own.
+ * tells the sync, as a save does. `laptop` is this one: a record made here goes as its own.
  */
 export async function importWaiting(
   db: ShopDatabase,
   shopId: string,
-  deviceId: string,
+  laptop: { id: string; code: number },
   text: string,
   loadedBy: string,
 ): Promise<ImportResult> {
@@ -346,7 +346,7 @@ export async function importWaiting(
         // Made on this very laptop: a laptop whose browser data was wiped keeps its key, so it is the same
         // laptop, loading the file it saved itself. Its records go as its own, as they would have: the server
         // refuses a record "carried" from the laptop that sends it (SYNC-12's second review).
-        if (rescued.made_on.device !== deviceId) {
+        if (rescued.made_on.device !== laptop.id) {
           const carried_from: CarriedFrom = {
             device: rescued.made_on.device,
             device_seq: rescued.made_on.device_seq,
@@ -354,10 +354,14 @@ export async function importWaiting(
           };
           document.carried_from = carried_from;
         } else if (rescued.type === SALE) {
-          // Its receipt is this laptop's own, and a customer has it: the next sale takes a higher one. Another laptop's
-          // numbers carry that laptop's code, so they never meet this one's (D7).
+          // Its receipt is this laptop's own, and a customer has it: the next sale takes a higher one. Only a number with
+          // this laptop's code, as the server counts them: another code's never meet this one's (D7), be it another
+          // laptop's, or this one's own from before it was registered again.
           const { number } = rescued.payload as { number?: unknown };
-          lastReceipt = Math.max(lastReceipt, receiptCount(number) ?? 0);
+          lastReceipt = Math.max(
+            lastReceipt,
+            receiptCount(number, laptop.code) ?? 0,
+          );
         }
         // Here already: in documents (made here, or loaded before), or sent from here and archived. Added
         // again it would break the outbox's one row per id, and a second number would be a gap the
