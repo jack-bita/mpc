@@ -116,6 +116,7 @@ from apps.core.permissions import Permission, RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, LATE_FINE, SECOND_FINE, SettingKey
 from apps.core.tenancy import shop_context
 from apps.demo.goods import holds_its_goods, put_goods_on_the_shelves
+from apps.demo.past_sales import Shift
 from apps.demo.products import holds_its_products, picture_the_products, stock_the_shop
 from apps.people.models import Device, PermissionGrant, Role, StaffMember, User
 from apps.people.services import (
@@ -745,6 +746,26 @@ def _demo_taps(today: date, zone: ZoneInfo) -> list[_DemoTap]:
     # The laptop numbers its records in the order they were made, so a later one never has an earlier time: that would
     # say its clock moved (ATT-1's sign 1). sorted() keeps two taps of one minute in the order above.
     return sorted(taps, key=lambda tap: tap.at)
+
+
+def _shifts(taps: list[_DemoTap]) -> list[Shift]:
+    # Who was at the shop, and from when to when, by their taps (DATA-9): a past sale is only ever made by someone in. A
+    # day with an Ingia and no Toka, as Asha's latest, ends at closing: she worked, and forgot to tap. An absent day has
+    # no taps, so no shift.
+    left = {(tap.person.display_name, tap.at.date()): tap.at for tap in taps if tap.kind == ClockKind.OUT}
+    return [
+        Shift(
+            person=tap.person.display_name,
+            side=tap.person.side,
+            came=tap.at,
+            left=left.get(
+                (tap.person.display_name, tap.at.date()),
+                datetime.combine(tap.at.date(), CLOSING_FROM, tzinfo=tap.at.tzinfo),
+            ),
+        )
+        for tap in taps
+        if tap.kind == ClockKind.IN
+    ]
 
 
 def _odd_day(person: DemoPerson, back: int, day: date, last_month: list[date]) -> OddDay | LastMonthDay | None:

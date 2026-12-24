@@ -639,7 +639,7 @@ def test_seed_demo_makes_todays_shop_again_without_its_photos(monkeypatch: pytes
 def test_seed_demo_puts_goods_on_every_shelf(three_weeks: None) -> None:
     # Every product with a kipimo is on the shelf of each side that sells it, in its base unit (S2): the first day's
     # goods and a week's more each Monday since. 21 days back hold three Mondays; only when the first of them is the
-    # first day itself, whose goods are its opening, do two bring more. Pumba: 60 bags of 50 kg, then 30.
+    # first day itself, whose goods are its opening, do two bring more. Pumba: 30 bags of 50 kg, then 12.
     seed_demo(fresh=True)
 
     shop = the_demo_shop()
@@ -658,10 +658,10 @@ def test_seed_demo_puts_goods_on_every_shelf(three_weeks: None) -> None:
         book = list(StockMovement.objects.select_related("location").order_by("occurred_at"))
     assert on_a_shelf == with_a_kipimo
     assert all(quantity > 0 for quantity in held.values())
-    assert held["Pumba ya mahindi", "F"] == (60 + 30 * weeks) * 50
-    assert held["Amitraz 12.5% 100 ml", "D"] == (24 + 8 * weeks) * Decimal("0.1")
+    assert held["Pumba ya mahindi", "F"] == (30 + 12 * weeks) * 50
+    assert held["Amitraz 12.5% 100 ml", "D"] == (35 + 14 * weeks) * Decimal("0.1")
     # The mineral lick on both shelves, as many on each, in kilos: a kipande is 2 kg.
-    assert held["Chumvi ya madini", "D"] == held["Chumvi ya madini", "F"] == (20 + 8 * weeks) * 2
+    assert held["Chumvi ya madini", "D"] == held["Chumvi ya madini", "F"] == (25 + 8 * weeks) * 2
     # The first day's lines are its opening, every later one a Monday's goods; none on the day the demo is made, and
     # each by the system, on its own shelf, as no delivery or count is built yet.
     zone = ZoneInfo(shop.timezone)
