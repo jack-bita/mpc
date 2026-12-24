@@ -16,6 +16,7 @@ import { answer, refusal, sent } from "@/test/fake-server";
 import { render } from "@/test/render";
 import {
   dayTotals,
+  LAPTOPS_ROUTE,
   nothingSold,
   saleRow,
   SALES_ROUTE,
@@ -63,6 +64,8 @@ function theShopSold(days: Record<string, Day>) {
     const day = new URL(request.url).searchParams.get("day") ?? "";
     return Response.json(days[day]?.sales ?? salesPage([]));
   });
+  // No laptop to tell of: last-sent.test.tsx is about them.
+  answer("GET", LAPTOPS_ROUTE, { status: 200, body: [] });
 }
 
 /** What the page asked of one route, in order, each as its query. */
@@ -435,6 +438,7 @@ describe("someone who may not see the sales", () => {
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
     expect(asked(TOTALS_ROUTE)).toEqual([]);
     expect(asked(SALES_ROUTE)).toEqual([]);
+    expect(asked(LAPTOPS_ROUTE)).toEqual([]);
   });
 
   it("opens to a manager of one side alone", async () => {

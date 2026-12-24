@@ -7,6 +7,8 @@
 //   Dawa     mauzo 3      TSh 66,500       Dawa     mauzo 5     TSh 120,000
 //   Vyakula  mauzo 2     TSh 215,000       Vyakula  mauzo 4     TSh 580,000
 //
+//   Laptop ya Dawa: imetuma 12:05          Laptop ya Dawa: imetuma 12:05
+//
 //   12:03  Asha · Dawa         5,500       Jumatano 23/12   mauzo 5   281,500
 //          Sindano 5 ml, vipande 3         Jumatatu 14/12   mauzo 4   418,500
 //          Sabuni ya mbwa, kipande 1
@@ -21,7 +23,8 @@
 // opened from. ‹ › and the sheet change the address in its place: only opening a row is a step to come back from.
 //
 // A sale is counted on the day it was made, by its laptop's clock, however late it reached the server; one still on a
-// laptop is in neither the list nor the total.
+// laptop is in neither the list nor the total. So a period that holds today says when each laptop last sent
+// (last-sent.tsx), and the page asks for all three again every minute, so they always tell one story.
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The totals and a day's sales are two reads, so either may fail alone, and the other
@@ -40,7 +43,8 @@ import { PageHeader } from "@/components/design/page-header";
 import { TextLink } from "@/components/design/text-link";
 import { monthOf } from "@/features/attendance/attendance-month";
 import { usePagesClock } from "@/features/attendance/month-switch";
-import { useWhoIsHere } from "@/features/people/who-is-here";
+import { useDeviceHealth } from "@/features/devices/device-health";
+import { sidesWhere, useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import {
   formatAmount,
@@ -51,6 +55,7 @@ import {
 import { shopToday } from "@/offline/rules";
 
 import { ChoosePeriodSheet } from "./choose-period";
+import { LastSent } from "./last-sent";
 import {
   isMovable,
   type Period,
@@ -67,6 +72,7 @@ import {
   salePage,
   type SaleRow,
   type SaleTotals,
+  SEES_REPORTS,
   useDaySales,
   useSaleTotals,
 } from "./sales";
@@ -99,10 +105,14 @@ export function SalesScreen({
       ? null
       : periodFrom(asked, shopToday(timezone, openedAt), today);
   const rowsBy: RowsBy = period?.kind === "year" ? "month" : "day";
-  const totals = useSaleTotals(period && spanOf(period), rowsBy);
+  const span = period && spanOf(period);
+  // Whether the period holds today, so more may still come into it: none starts after today (periodFrom).
+  const live = span !== null && today !== null && today <= span.last;
+  const totals = useSaleTotals(span, rowsBy, live);
   // Only a day lists its sales: a month's would be hundreds of lines under a total nobody reaches.
   const day = period?.kind === "day" ? period.day : null;
-  const sales = useDaySales(day);
+  const sales = useDaySales(day, live);
+  const laptops = useDeviceHealth(live);
   const said = totals.data?.today;
   if (said !== undefined && (lastSaid === null || said > lastSaid))
     setLastSaid(said);
@@ -182,6 +192,15 @@ export function SalesScreen({
           both. */}
       <Failed error={totals.error} onAskAgain={askAgain} />
       {totals.data ? <Totals totals={totals.data} /> : null}
+      {/* Under the total it explains, and never without it. */}
+      {live && who.data && today && totals.data && !laptops.isPending ? (
+        <LastSent
+          laptops={laptops.data ?? null}
+          sides={sidesWhere(who.data, SEES_REPORTS)}
+          today={today}
+          timezone={who.data.shop.timezone}
+        />
+      ) : null}
       {totals.error === null ? (
         <Failed error={salesError} onAskAgain={askAgain} />
       ) : null}

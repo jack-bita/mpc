@@ -1,5 +1,5 @@
-// sales.ts — a made-up shop's sales, for tests: a period's totals and a day's sales as the server answers them (SALE-17),
-// and who may see them. Tests only. Fake data: every name, product, price and id is made up.
+// sales.ts — a made-up shop's sales, for tests: a period's totals, a day's sales and one sale as the server answers them
+// (SALE-17), its laptops with when each last sent, and who may see them. Tests only. Fake data: every name, product, price and id is made up.
 import type { components } from "@/api/schema";
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 
@@ -7,11 +7,13 @@ export type SaleTotals = components["schemas"]["SaleTotalsAnswer"];
 export type SaleRow = components["schemas"]["SaleRow"];
 export type Sale = components["schemas"]["Sale"];
 type SalesPage = components["schemas"]["PaginatedSaleRowList"];
+export type Laptop = components["schemas"]["DeviceHealth"];
 
 /** The reads' addresses, as the tests answer them. */
 export const TOTALS_ROUTE = "/api/v1/sales/totals/";
 export const SALES_ROUTE = "/api/v1/sales/sales/";
 export const saleRoute = (id: string) => `${SALES_ROUTE}${id}/`;
+export const LAPTOPS_ROUTE = "/api/v1/people/devices/health/";
 
 /** The shop's today in these tests: Wednesday 23 December 2026. */
 export const TODAY = "2026-12-23";
@@ -165,4 +167,23 @@ export function yearTotals(): SaleTotals {
       { date: "2026-11-01", count: 1281, total: "4950000.00" },
     ],
   });
+}
+
+/** One of the shop's laptops, as Hali ya vifaa's route answers it: Dawa's, which sent at 12:05 in Arusha, unless told
+ * otherwise. */
+export function laptop(fields: Partial<Laptop> = {}): Laptop {
+  made += 1;
+  return {
+    id: `019a5e00-0000-7000-8000-${String(made).padStart(12, "0")}`,
+    name: "Laptop ya Dawa",
+    code: 1,
+    home_side: DAWA.id,
+    status: "active",
+    last_synced_at: "2026-12-23T09:05:00Z",
+    unsent_count: 0,
+    app_version: "995a337",
+    clock_error_seconds: 0,
+    outages: [],
+    ...fields,
+  };
 }

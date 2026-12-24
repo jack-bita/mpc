@@ -14,6 +14,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
 import type { components, operations } from "@/api/schema";
+import { ASK_AGAIN_EVERY } from "@/features/devices/device-health";
 import type { Span } from "@/features/meals/meal-money";
 import { sidesWhere, type WhoIsHere } from "@/features/people/who-is-here";
 
@@ -46,9 +47,14 @@ export type RowsBy = NonNullable<
   operations["sales_totals_list"]["parameters"]["query"]["by"]
 >;
 
+/** How often the total and the day's sales are asked again: every minute, with the laptops' times, while the period holds
+ * today (`live`), and not by the clock once it is over. The page says "imetuma 12:06" under the total: over a total read
+ * at 12:00, that would tell Baba that a sale of 12:03 is lost. */
+const askAgain = (live: boolean) => (live ? ASK_AGAIN_EVERY : false);
+
 /** The total from one day to another, both counted, each side's, and a row per day or month that sold, from the store of
  * server answers; nothing is asked until the page knows which days, and that the person may see them (`null`). */
-export function useSaleTotals(span: Span | null, by: RowsBy) {
+export function useSaleTotals(span: Span | null, by: RowsBy, live: boolean) {
   return useQuery({
     queryKey: [...SALES, "totals", span?.first, span?.last, by],
     queryFn: () =>
@@ -61,11 +67,12 @@ export function useSaleTotals(span: Span | null, by: RowsBy) {
         }),
       ),
     enabled: span !== null,
+    refetchInterval: askAgain(live),
   });
 }
 
 /** A day's sales, a page after another, from the store of server answers; nothing is asked for `null`, as above. */
-export function useDaySales(day: string | null) {
+export function useDaySales(day: string | null, live: boolean) {
   return useInfiniteQuery({
     queryKey: [...SALES, "day", day],
     queryFn: ({ pageParam }): Promise<SalesAnswer> =>
@@ -84,6 +91,7 @@ export function useDaySales(day: string | null) {
     getNextPageParam: (last) =>
       last.next ? new URL(last.next).searchParams.get("cursor") : null,
     enabled: day !== null,
+    refetchInterval: askAgain(live),
   });
 }
 

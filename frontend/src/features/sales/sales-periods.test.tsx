@@ -16,6 +16,7 @@ import { render } from "@/test/render";
 import {
   dayTotals,
   decemberTotals,
+  LAPTOPS_ROUTE,
   nothingSold,
   saleRow,
   SALES_ROUTE,
@@ -51,6 +52,8 @@ beforeEach(() => {
     status: 200,
     body: salesPage([saleRow()]),
   });
+  // No laptop to tell of: last-sent.test.tsx is about them.
+  answer("GET", LAPTOPS_ROUTE, { status: 200, body: [] });
   theTotalsAre({
     [DECEMBER]: decemberTotals(),
     [YEAR]: yearTotals(),

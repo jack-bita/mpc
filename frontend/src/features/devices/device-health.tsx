@@ -48,7 +48,7 @@ import {
   type Duration,
 } from "./health";
 
-type DeviceHealth = components["schemas"]["DeviceHealth"];
+export type DeviceHealth = components["schemas"]["DeviceHealth"];
 type Outage = components["schemas"]["DeviceOutage"];
 
 /** The page's place in the store of server answers. */
@@ -58,6 +58,22 @@ export const DEVICE_HEALTH = ["devices", "health"] as const;
  * every 30 s (SYNC_EVERY), so a laptop that comes back shows within a minute or so; and the page left
  * open past midnight reads the new day with the syncs made since, not yesterday's answer alone. */
 export const ASK_AGAIN_EVERY = 60_000;
+
+/** Every device of the sides the person works on, with what it last reported, from the store of server answers; nothing
+ * is asked while `on` is false. Mauzo reads it too, to say when each laptop last sent (last-sent.tsx, SALE-17): one place
+ * in the store, so the two pages never say two things.
+ *
+ * Asked again every minute while the page is open, not only when the window comes back to the front
+ * (TanStack's own moments): a manager watching for a laptop to come back sees it, and at midnight the
+ * page doesn't mark a laptop that synced a moment later (SYNC-14's review). */
+export function useDeviceHealth(on = true) {
+  return useQuery({
+    queryKey: DEVICE_HEALTH,
+    queryFn: () => answerOf(api.GET("/api/v1/people/devices/health/")),
+    refetchInterval: ASK_AGAIN_EVERY,
+    enabled: on,
+  });
+}
 
 export function DeviceHealthScreen() {
   const t = useTranslations("device.health");
@@ -74,14 +90,7 @@ export function DeviceHealthScreen() {
 
 function HealthList({ me }: { me: WhoIsHere }) {
   const t = useTranslations("device.list");
-  // Asked again every minute while the page is open, not only when the window comes back to the front
-  // (TanStack's own moments): a manager watching for a laptop to come back sees it, and at midnight the
-  // page doesn't mark a laptop that synced a moment later (SYNC-14's review).
-  const health = useQuery({
-    queryKey: DEVICE_HEALTH,
-    queryFn: () => answerOf(api.GET("/api/v1/people/devices/health/")),
-    refetchInterval: ASK_AGAIN_EVERY,
-  });
+  const health = useDeviceHealth();
   // The clock "today" is read by, moved on as often as the page asks again: at midnight every laptop's
   // last sync is yesterday's for a moment, until the next answer brings the syncs made since.
   const now = useNow({ updateInterval: ASK_AGAIN_EVERY }).getTime();
