@@ -394,14 +394,18 @@ describe("when a read fails", () => {
     expect(await lines("Mauzo ya siku hii")).toHaveLength(2);
 
     theShopSold({ [TODAY]: WEDNESDAY });
-    fireEvent.click(screen.getByRole("button", { name: "Jaribu tena" }));
-    // The pressed button goes with its reason, so the keyboard goes to the day, not to the top of the page.
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Leo, Jumatano 23/12" }),
-    );
+    const again = screen.getByRole("button", { name: "Jaribu tena" });
+    again.focus();
+    fireEvent.click(again);
+    // It stays until the answer comes: refused once more, it is there to press again.
+    expect(document.activeElement).toBe(again);
 
     expect(await lines("Jumla ya kila upande")).toHaveLength(2);
     expect(screen.queryByRole("alert")).toBeNull();
+    // It went with its reason, so the keyboard goes to the day, not to the top of the page.
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Leo, Jumatano 23/12" }),
+    );
   });
 
   it("shows the totals though the sales failed, and never says that nobody sold", async () => {

@@ -149,21 +149,38 @@ export function SalesScreen({
   const [choosing, setChoosing] = useState(false);
   const name = useRef<HTMLButtonElement>(null);
   const page = period === null ? null : periodPage(period);
-  useKeyboardOnTheName(page, name);
 
-  // "Subiri kidogo…", through the store's own tries too, and only once there is something to wait for.
+  // Onyesha zaidi's own failure is said beside its button, under the sales that stay (SalesList). While the day is asked
+  // again, the store still holds that failure and no longer says whose it was, so the page keeps it until the answer:
+  // each minute's asking would move the reason up over the sales, as if they had failed (the review).
+  const [moreFailed, setMoreFailed] = useState(false);
+  if (!sales.isFetching && moreFailed !== sales.isFetchNextPageError)
+    setMoreFailed(sales.isFetchNextPageError);
+  const totalsError = useKeptError(totals.error, totals.isPending, page);
+  const salesError = useKeptError(
+    moreFailed ? null : sales.error,
+    sales.isPending,
+    page,
+  );
+  const failed =
+    totalsError !== null ? "totals" : salesError !== null ? "sales" : null;
+  useKeyboardOnTheName(page, failed, name);
+
+  // Whether Jaribu tena was pressed, and no answer has come yet.
+  const [pressed, setPressed] = useState(false);
+  const askAgain = () => {
+    setPressed(true);
+    // For all of it, whichever failed: the total and the sales on one screen are then of one moment.
+    void askForAll().finally(() => setPressed(false));
+  };
+  // "Subiri kidogo…", through the store's own tries too, and only once there is something to wait for. Not while a reason
+  // stands there and the page asks again by itself: only for a press, which would seem to do nothing.
   const waiting =
     who.isPending ||
+    pressed ||
     (period !== null &&
-      (totals.isPending || (day !== null && sales.isPending)));
-  // Onyesha zaidi's own failure is said beside its button, under the sales that stay (SalesList).
-  const salesError = sales.isFetchNextPageError ? null : sales.error;
-  const askAgain = () => {
-    // For all of it, whichever failed: the total and the sales on one screen are then of one moment.
-    void askForAll();
-    // The button goes with the reason it stood under, so the keyboard goes to the period being asked for.
-    name.current?.focus();
-  };
+      ((totals.isPending && totalsError === null) ||
+        (day !== null && sales.isPending && salesError === null)));
 
   return (
     <div className="grid max-w-2xl gap-6">
@@ -200,7 +217,7 @@ export function SalesScreen({
       {/* A failed read says why where its answer would be. A refresh that fails keeps what was last read, with the reason
           above it. When both fail, it is nearly always for the one reason, no network: said once, and asked again for
           both. */}
-      <Failed error={totals.error} onAskAgain={askAgain} />
+      <Failed error={totalsError} onAskAgain={askAgain} />
       {totals.data ? <Totals totals={totals.data} /> : null}
       {/* Under the total it explains, and never without it. */}
       {live && who.data && today && totals.data?.laptops !== undefined ? (
@@ -211,7 +228,7 @@ export function SalesScreen({
           timezone={who.data.shop.timezone}
         />
       ) : null}
-      {totals.error === null ? (
+      {totalsError === null ? (
         <Failed error={salesError} onAskAgain={askAgain} />
       ) : null}
       {period !== null && period.kind !== "day" && totals.data && today ? (
@@ -228,7 +245,7 @@ export function SalesScreen({
           key={day}
           sales={sales.data.pages.flatMap((each) => each.results)}
           timezone={timezone}
-          moreError={sales.isFetchNextPageError ? sales.error : null}
+          moreError={moreFailed ? sales.error : null}
           hasMore={sales.hasNextPage}
           loadingMore={sales.isFetchingNextPage}
           showMore={() => void sales.fetchNextPage()}
@@ -238,21 +255,41 @@ export function SalesScreen({
   );
 }
 
-/** Moves the keyboard to the period's name once another period shows and the keyboard has no place left: the row that
- * opened it went with its list, and Tab would start again at the page's top. Never away from a place it still has, as ‹,
- * pressed again and again. */
+/** Why a read failed, kept on show while it is asked again. The store forgets it at once when that read had never
+ * brought anything, so each minute the reason and its Jaribu tena would go and come back, and take the keyboard's place
+ * with them (the review). Only for the period it failed on (`page`). */
+function useKeptError(
+  error: Error | null,
+  waiting: boolean,
+  page: string | null,
+): Error | null {
+  const [last, setLast] = useState({ error, page });
+  const shown = error ?? (waiting && last.page === page ? last.error : null);
+  if (last.error !== shown || last.page !== page)
+    setLast({ error: shown, page });
+  return shown;
+}
+
+/** Moves the keyboard to the period's name once what it stood on has gone: another period shows, and the row that opened
+ * it went with its list; or a read came at last, and its Jaribu tena went with its reason. Tab would start again at the
+ * page's top. Never away from a place it still has, as ‹, pressed again and again. */
 function useKeyboardOnTheName(
   page: string | null,
+  /** Whose Jaribu tena is on show. */
+  failed: "totals" | "sales" | null,
   name: { current: HTMLButtonElement | null },
 ) {
-  const shown = useRef<string | null>(null);
+  const before = useRef({ page, failed });
   useEffect(() => {
-    const moved = shown.current !== null && shown.current !== page;
-    shown.current = page;
-    if (moved && document.activeElement === document.body)
+    const was = before.current;
+    before.current = { page, failed };
+    const gone =
+      (was.page !== null && was.page !== page) ||
+      (was.failed !== null && was.failed !== failed);
+    if (gone && document.activeElement === document.body)
       // Where the page stands is the browser's to say: back on a long month, it returns to the row that was tapped.
       name.current?.focus({ preventScroll: true });
-  }, [page, name]);
+  }, [page, failed, name]);
 }
 
 /** A row per day, "Jumatano 23/12  mauzo 5  281,500", or per month, "Desemba  mauzo 9  700,000", each opening its own. */
