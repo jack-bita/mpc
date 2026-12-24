@@ -16,9 +16,9 @@
 //
 // Baba is at home in the evening, and opens it to see the day. A tap on the day opens a sheet (choose-period.tsx) with a
 // month, a year, or the days between two dates: a month and chosen dates show a row per day that sold, and a year a row
-// per month, each opening its own. The address holds the period (period.ts), so the back arrow goes from a day to the
-// month it was opened from. ‹ › and the sheet change the address in its place: only opening a row is a step to come back
-// from.
+// per month, each opening its own. A sale opens its own page, with its prices and how it was paid (sale-page.tsx). The
+// address holds the period (period.ts), so the back arrow goes from a sale to its day, and from a day to the month it was
+// opened from. ‹ › and the sheet change the address in its place: only opening a row is a step to come back from.
 //
 // A sale is counted on the day it was made, by its laptop's clock, however late it reached the server; one still on a
 // laptop is in neither the list nor the total.
@@ -30,7 +30,7 @@
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiErrorAlert } from "@/components/api-error-alert";
@@ -64,6 +64,7 @@ import { PeriodSwitch, useDayWords, useMonthName } from "./period-switch";
 import {
   maySeeSales,
   type RowsBy,
+  salePage,
   type SaleRow,
   type SaleTotals,
   useDaySales,
@@ -257,7 +258,8 @@ function Rows({
                   ? { kind: "month", month: monthOf(row.date) }
                   : { kind: "day", day: row.date },
               )}
-              className="after:absolute after:inset-0"
+              // justify-self-start: the keyboard's ring goes around the words, not the whole column.
+              className="justify-self-start after:absolute after:inset-0"
             >
               {by === "month" ? monthName(row.date) : dayWords(row.date)}
             </TextLink>{" "}
@@ -359,8 +361,7 @@ function SalesList({
   useEffect(() => {
     if (firstNew.current === null) return;
     if (shown > firstNew.current) {
-      const sale = list.current?.children[firstNew.current];
-      if (sale instanceof HTMLElement) sale.focus();
+      list.current?.querySelectorAll("a")[firstNew.current]?.focus();
       firstNew.current = null;
     } else if (moreError !== null) {
       // Refused: no sale of that press will come. Kept, the keyboard would jump the next time the list grew by itself.
@@ -381,9 +382,8 @@ function SalesList({
           {sales.map((sale) => (
             <li
               key={sale.id}
-              // Not a stop of the Tab key: only the place Onyesha zaidi moves the keyboard to.
-              tabIndex={-1}
-              className="grid grid-cols-[auto_1fr_auto] gap-x-4 gap-y-1 px-4 py-3 outline-none"
+              // relative: the sale's link stretches over its whole line, as in Rows.
+              className="relative grid grid-cols-[auto_1fr_auto] gap-x-4 gap-y-1 px-4 py-3"
             >
               <Sale sale={sale} timezone={timezone} />
             </li>
@@ -410,18 +410,30 @@ function SalesList({
   );
 }
 
-/** "12:03  Asha · Dawa  5,500", then what was sold, a line each: "Sindano 5 ml, vipande 3". */
+/** "12:03  Asha · Dawa  5,500", then what was sold, a line each: "Sindano 5 ml, vipande 3"; the whole of it opens the
+ * sale's own page. */
 function Sale({ sale, timezone }: { sale: SaleRow; timezone: string }) {
   const t = useTranslations("sales");
   const stock = useTranslations("stock");
+  const id = useId();
   return (
     <>
-      <span className="tabular-nums">{formatTime(sale.made_at, timezone)}</span>{" "}
-      <span className="font-semibold">
-        {t("who", { by: sale.by, side: sale.side })}
+      <span id={`${id}time`} className="tabular-nums">
+        {formatTime(sale.made_at, timezone)}
       </span>{" "}
+      {/* Named by its time and its sum too: one person sells many times a day, and a screen reader's list of links would
+          say the same words again and again (flags-screen.tsx). */}
+      <TextLink
+        id={`${id}who`}
+        href={salePage(sale.id)}
+        aria-labelledby={`${id}time ${id}who ${id}total`}
+        // The keyboard's ring around the words, as in Rows.
+        className="justify-self-start after:absolute after:inset-0"
+      >
+        {t("who", { by: sale.by, side: sale.side })}
+      </TextLink>{" "}
       {/* No "TSh" on each: the total above says it (formatAmount). */}
-      <span className="text-right font-semibold tabular-nums">
+      <span id={`${id}total`} className="text-right font-semibold tabular-nums">
         {formatAmount(new Decimal(sale.total))}
       </span>
       {sale.lines.map((line, at) => (

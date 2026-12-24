@@ -1,11 +1,12 @@
 // sales.ts — the shop's sales as the office reads them (SALE-17): the key that opens them, the page's address, their
-// place in the store of server answers, and the two reads: a period's totals, and a day's sales. Which period, and how the
-// address writes it, is period.ts.
+// place in the store of server answers, and the three reads: a period's totals, a day's sales, and one sale whole. Which
+// period, and how the address writes it, is period.ts.
 //
 // GET /api/v1/sales/totals/ answers a period's total and each side's; GET /api/v1/sales/sales/ a day's sales, newest
 // first, 50 at a time. The database does the adding, and the page adds nothing up (ADR-0024): fifty lines of a long day
-// would give a smaller total than the day's. Both keep to the sides where the person holds report.view, so a manager of
-// Dawa alone reads Dawa's sales and Dawa's total.
+// would give a smaller total than the day's. GET /api/v1/sales/sales/{id}/ answers one sale, with its prices and how it
+// was paid. All three keep to the sides where the person holds report.view, so a manager of Dawa alone reads Dawa's sales
+// and Dawa's total.
 //
 // Not may-sell.ts, beside it, which the counter reads: this file calls the server, which no counter screen may (rule 5).
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import { sidesWhere, type WhoIsHere } from "@/features/people/who-is-here";
 
 export type SaleTotals = components["schemas"]["SaleTotalsAnswer"];
 export type SaleRow = components["schemas"]["SaleRow"];
+export type Sale = components["schemas"]["Sale"];
 type SalesAnswer = components["schemas"]["PaginatedSaleRowList"];
 
 /** The key that shows a side's sales: the Owner's and the Manager's, not the seller's (03 §5.8). */
@@ -28,6 +30,11 @@ export const SALES = ["sales"] as const;
 
 /** Mauzo's own address, and the office home's button's. The counter's Uza is /sale/ (may-sell.ts). */
 export const SALES_PAGE = "/sales/";
+
+/** One sale's own page. The id in the query, as the app has no [id] pages (sales/view/page.tsx). */
+export function salePage(id: string): string {
+  return `/sales/view/?id=${id}`;
+}
 
 /** Whether the person may open Mauzo: report.view on some side. Held on the whole shop, it is on every side too. */
 export function maySeeSales(me: WhoIsHere): boolean {
@@ -77,5 +84,21 @@ export function useDaySales(day: string | null) {
     getNextPageParam: (last) =>
       last.next ? new URL(last.next).searchParams.get("cursor") : null,
     enabled: day !== null,
+  });
+}
+
+/** One sale whole, for its own page, from the store of server answers; nothing is asked until the page knows which, and
+ * that the person may see sales. */
+export function useSale(id: string | null, on: boolean) {
+  return useQuery({
+    queryKey: [...SALES, "one", id],
+    queryFn: () =>
+      answerOf(
+        api.GET("/api/v1/sales/sales/{id}/", {
+          // Never null here: the query runs only once `enabled`.
+          params: { path: { id: id ?? "" } },
+        }),
+      ),
+    enabled: id !== null && on,
   });
 }

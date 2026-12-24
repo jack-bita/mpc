@@ -135,6 +135,22 @@ describe("today's sales", () => {
     expect(asked(SALES_ROUTE)).toEqual(["day=2026-12-23"]);
   });
 
+  it("opens a sale's own page from its line, named by its time, its seller and its sum", async () => {
+    const [ashas] = WEDNESDAY.sales.results;
+    theShopSold({ [TODAY]: WEDNESDAY });
+
+    render(<OnItsPage />);
+
+    // Asha may sell twenty times a day: by her name alone, a screen reader's list of links would say one thing twenty
+    // times.
+    const link = await screen.findByRole("link", {
+      name: "12:03 Asha · Dawa 5,500",
+    });
+    expect(link.getAttribute("href")).toMatch(
+      new RegExp(`^/sales/view/?\\?id=${ashas!.id}$`),
+    );
+  });
+
   it("takes today from the shop's calendar, not from the world's", async () => {
     // 00:30 on Thursday in Arusha, Wednesday still in UTC.
     vi.setSystemTime(new Date("2026-12-23T21:30:00Z"));
@@ -319,8 +335,10 @@ describe("Onyesha zaidi", () => {
     const list = screen.getByRole("list", { name: "Mauzo ya siku hii" });
     const [asha, baraka] = within(list).getAllByRole("listitem");
     expect(wordsOf(asha!)).toContain("Asha");
-    // The button that asked is gone, so the keyboard goes on from the first new sale.
-    await waitFor(() => expect(document.activeElement).toBe(baraka));
+    // The button that asked is gone, so the keyboard goes on from the first new sale, whose link Enter opens.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(baraka!).getByRole("link")),
+    );
     expect(screen.queryByRole("button", { name: "Onyesha zaidi" })).toBeNull();
     expect(asked(SALES_ROUTE).at(-1)).toBe("day=2026-12-23&cursor=cD0x");
   });

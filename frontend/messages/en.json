@@ -1741,7 +1741,19 @@
       "dates": "No sales on these days."
     },
     "more": "Show more",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "page": {
+      "title": "Sale {number}",
+      "noSale": "No sale was chosen.",
+      "madeAt": "{day}, {time}",
+      "soldBy": "Sold by: {by}",
+      "linesLabel": "What was sold",
+      "product": "{product} · {unit}",
+      "countAndPrice": "{count} × {price}",
+      "paid": {
+        "cash": "Cash"
+      }
+    }
   },
   "slip": {
     "saleNumber": "Sale number: {number}",

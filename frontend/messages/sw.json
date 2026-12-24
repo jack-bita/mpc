@@ -1741,7 +1741,19 @@
       "dates": "Hakuna mauzo siku hizi."
     },
     "more": "Onyesha zaidi",
-    "tryAgain": "Jaribu tena"
+    "tryAgain": "Jaribu tena",
+    "page": {
+      "title": "Mauzo {number}",
+      "noSale": "Hakuna mauzo yaliyochaguliwa.",
+      "madeAt": "{day}, saa {time}",
+      "soldBy": "Ameuza: {by}",
+      "linesLabel": "Vilivyouzwa",
+      "product": "{product} · {unit}",
+      "countAndPrice": "{count} × {price}",
+      "paid": {
+        "cash": "Taslimu"
+      }
+    }
   },
   "slip": {
     "saleNumber": "Namba ya mauzo: {number}",

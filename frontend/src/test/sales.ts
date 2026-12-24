@@ -5,11 +5,13 @@ import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 
 export type SaleTotals = components["schemas"]["SaleTotalsAnswer"];
 export type SaleRow = components["schemas"]["SaleRow"];
+export type Sale = components["schemas"]["Sale"];
 type SalesPage = components["schemas"]["PaginatedSaleRowList"];
 
-/** The two reads' addresses, as the tests answer them. */
+/** The reads' addresses, as the tests answer them. */
 export const TOTALS_ROUTE = "/api/v1/sales/totals/";
 export const SALES_ROUTE = "/api/v1/sales/sales/";
+export const saleRoute = (id: string) => `${SALES_ROUTE}${id}/`;
 
 /** The shop's today in these tests: Wednesday 23 December 2026. */
 export const TODAY = "2026-12-23";
@@ -85,6 +87,37 @@ export function saleRow(fields: Partial<SaleRow> = {}): SaleRow {
         word_many: "vipande",
       },
     ],
+    ...fields,
+  };
+}
+
+/** One sale, whole, as its own page asks for it: Asha's at 12:03, three syringes at 500 and a dog soap at 4,000, paid in
+ * cash, unless told otherwise. */
+export function wholeSale(fields: Partial<Sale> = {}): Sale {
+  return {
+    id: "019a9100-0000-7000-8000-00000000d114",
+    number: "D1-0014",
+    made_at: "2026-12-23T09:03:00Z",
+    by: "Asha",
+    side: "Dawa",
+    total: "5500.00",
+    lines: [
+      {
+        product: "Sindano 5 ml",
+        unit: "Kipande",
+        quantity: "3.000",
+        unit_price: "500.00",
+        total: "1500.00",
+      },
+      {
+        product: "Sabuni ya mbwa",
+        unit: "Kipande",
+        quantity: "1.000",
+        unit_price: "4000.00",
+        total: "4000.00",
+      },
+    ],
+    payments: [{ method: "cash", amount: "5500.00" }],
     ...fields,
   };
 }
