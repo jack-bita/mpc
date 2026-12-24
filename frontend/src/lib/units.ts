@@ -3,7 +3,7 @@
 // shared/test-vectors/units.json, so a device and the server show the same stock.
 //
 // format.ts writes the result as words: "mifuko 26 + kilo 35.5". And the four units' codes, which the office's
-// product screens and the counter's stock (src/offline/stock.ts) both name.
+// product screens and the stock's words (stock-words.ts) both name.
 import type Big from "big.js";
 
 import { Decimal, fit, QUANTITY_PLACES } from "./decimal";

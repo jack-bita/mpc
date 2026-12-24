@@ -1,0 +1,94 @@
+// stock-words.test.ts — the words a stock is written in, the same on *Uza* and on *Mzigo* (STK-2, STK-10): the shop's
+// own word for what it sells, and the base unit's from the open book for the rest. Fake data.
+import { createTranslator } from "use-intl/core";
+import { describe, expect, it } from "vitest";
+
+import { MESSAGES } from "@/i18n/language";
+
+import { Decimal } from "./decimal";
+import { type CountedUnit, stockText } from "./stock-words";
+
+const sw = createTranslator({ locale: "sw", messages: MESSAGES.sw });
+const en = createTranslator({ locale: "en", messages: MESSAGES.en });
+
+/** A kipimo: its size in the base unit, and its two words. Counted whole unless a test says it is weighed. */
+const kipimo = (
+  factor: string,
+  word_one: string,
+  word_many: string,
+  more: Partial<CountedUnit> = {},
+): CountedUnit => ({
+  factor,
+  word_one,
+  word_many,
+  is_weighed: false,
+  is_default: false,
+  ...more,
+});
+
+const BAG = kipimo("50.000", "mfuko", "mifuko");
+const KILO = kipimo("1.000", "kilo", "kilo", { is_weighed: true });
+
+const written = (
+  stock: string,
+  base_unit: string,
+  units: readonly CountedUnit[],
+  words = sw,
+) => stockText(new Decimal(stock), { base_unit }, units, words);
+
+describe("stockText", () => {
+  it("writes E1's stock in the product's vipimo, biggest first, the kilo itself left to the base unit", () => {
+    // Pumba's kilo is the base unit sold as it is: counted as a kipimo, 35.5 kg would read "kilo 35 + kilo 0.5".
+    expect(written("1335.5", "kg", [KILO, BAG])).toBe("mifuko 26 + kilo 35.5");
+    expect(written("50", "kg", [KILO, BAG])).toBe("mfuko 1");
+    // In English the kilo's word is the book's, as it is weighed, never the shop's.
+    expect(written("35.5", "kg", [KILO, BAG], en)).toBe("35.5 kg");
+  });
+
+  it("counts bottles where the shop sells the base unit by the bottle", () => {
+    // The vaccine is counted in pieces and sold by the bottle, one piece each: nobody at the shelf says "vipande 20".
+    const VACCINE = [kipimo("1.000", "chupa", "chupa")];
+    expect(written("20", "pcs", VACCINE)).toBe("chupa 20");
+    expect(written("0", "pcs", VACCINE)).toBe("chupa 0");
+    expect(written("-2", "pcs", VACCINE)).toBe("-(chupa 2)");
+    // The shop's word stays the shop's in English, as a bag's does.
+    expect(written("20", "pcs", VACCINE, en)).toBe("20 chupa");
+    // A litre bottle: ten of them, not ten litres.
+    expect(written("10", "L", [kipimo("1.000", "chupa", "chupa")])).toBe(
+      "chupa 10",
+    );
+  });
+
+  it("counts what is left of a packet in the word it is sold by", () => {
+    const TABLETS = [
+      kipimo("10.000", "pakiti", "pakiti"),
+      kipimo("1.000", "kidonge", "vidonge"),
+    ];
+    expect(written("314", "pcs", TABLETS)).toBe("pakiti 31 + vidonge 4");
+    expect(written("11", "pcs", TABLETS)).toBe("pakiti 1 + kidonge 1");
+  });
+
+  it("takes the counter's first pick when two vipimo are of size 1", () => {
+    expect(
+      written("3", "pcs", [
+        kipimo("1.000", "kipande", "vipande"),
+        kipimo("1.000", "chupa", "chupa", { is_default: true }),
+      ]),
+    ).toBe("chupa 3");
+  });
+
+  it("gives each base unit one word for one and one for many, in both books, with no kipimo of size 1", () => {
+    expect(written("1", "pcs", [])).toBe("kipande 1");
+    expect(written("3", "pcs", [])).toBe("vipande 3");
+    expect(written("3", "kg", [])).toBe("kilo 3");
+    expect(written("3", "L", [])).toBe("lita 3");
+    expect(written("3", "m", [])).toBe("mita 3");
+    expect(written("1", "pcs", [], en)).toBe("1 piece");
+    expect(written("3", "pcs", [], en)).toBe("3 pieces");
+    expect(written("3", "kg", [], en)).toBe("3 kg");
+    expect(written("1", "L", [], en)).toBe("1 litre");
+    expect(written("3", "L", [], en)).toBe("3 litres");
+    expect(written("1", "m", [], en)).toBe("1 metre");
+    expect(written("3", "m", [], en)).toBe("3 metres");
+  });
+});
