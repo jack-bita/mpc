@@ -16,6 +16,10 @@ the tests that take `three_weeks` or `from_last_month` get them; the others make
 the taps cost the seed some seconds (conftest.py). A test about one day of the month stops the clock there, so it means
 the same on any day it runs.
 
+And what the shop sold on those days (DATA-9): only the tests that take `with_past_sales`, beside a span of days, get
+the sales, which cost the seed more than the taps do. Their rules are proven with no database, for years of mornings
+(test_past_sales.py); here, that the shop holds those very sales, on Mauzo and on its shelves.
+
 The logins are written here as the visitors read them (README, docs/runbooks/demo.md, 04's notes, the browser test),
 never imported from the seed: a changed PIN must turn a test red, not pass quietly while the README says another.
 
@@ -24,7 +28,7 @@ with new ids, and the test's rollback takes those back, so the next test must no
 """
 
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -40,6 +44,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import OperationalError, connection
+from django.db.models import Sum
 from django.test import Client
 from django.utils import timezone
 from pytest_django import Settings
@@ -54,6 +59,7 @@ from apps.core.sequences import next_numbers
 from apps.core.settings_registry import ATTENDANCE_ON, CLOSING, LATE_FINE, SECOND_FINE
 from apps.core.tenancy import shop_context
 from apps.demo import goods, products, services
+from apps.demo.past_sales import PastSale, SoldLine
 from apps.demo.products import DemoProduct
 from apps.demo.services import (
     SHOP_CODE,
@@ -64,11 +70,14 @@ from apps.demo.services import (
     seed_demo,
 )
 from apps.inventory.models import Batch, MovementType, StockBalance, StockMovement
+from apps.money.models import Payment, PaymentMethod
 from apps.people.models import Device, PermissionGrant, RoleAssignment, StaffMember, User
 from apps.people.permissions import effective_permissions
 from apps.people.pins import pin_matches
 from apps.people.services import add_worker, end_permission, mark_left, suspend
-from apps.shops.models import Closure, ClosureStatus, Setting, Shop, ShopKind, Side
+from apps.sales.models import Sale, SaleLine
+from apps.sales.selectors import RowsBy, last_receipt_number, sales_totals
+from apps.shops.models import Closure, ClosureStatus, PaymentAccountKind, Setting, Shop, ShopKind, Side
 from apps.shops.selectors import get_setting, shop_today
 from apps.shops.services import NewSide, create_shop
 from apps.staffpay.calculations import PaidAs
@@ -738,6 +747,151 @@ def test_seed_demo_makes_todays_shop_again_without_its_goods(monkeypatch: pytest
         assert StockBalance.objects.exists()
     # Then kept, as it holds them now.
     assert seed_demo() == Seeded.KEPT
+
+
+def the_past_sales(shop: Shop) -> list[PastSale]:
+    # The shop's sales of the days before today, oldest first, in the shape the seed works them out in
+    # (apps/demo/past_sales.py), so a test may ask that the two are the same. The caller opens the shop.
+    lines = defaultdict(list)
+    for line in SaleLine.objects.select_related("product", "selling_unit").order_by("created_at", "id"):
+        lines[line.sale_id].append(SoldLine(line.product.name, line.selling_unit.name, line.quantity, line.unit_price))
+    return [
+        PastSale(
+            sale.occurred_at,
+            sale.side.code,
+            sale.created_by.display_name if sale.created_by else "nobody",
+            tuple(lines[sale.pk]),
+        )
+        for sale in Sale.objects.filter(business_date__lt=shop_today(shop))
+        .select_related("side", "created_by")
+        .order_by("occurred_at")
+    ]
+
+
+def test_seed_demo_sells_on_every_day_before_today(three_weeks: None, with_past_sales: None) -> None:
+    # What Mauzo shows on the demo (SALE-17, DATA-9): sales on every working day before today, on both sides, and none
+    # today, which waits for the visitor's own. The very ones the seed works out from the dates alone, so the rules
+    # proven of those with no database (test_past_sales.py) hold of the shop's too: who was at work, what the shelf
+    # held, no medicine sold. And two resets on one day sell the same, as working them out twice gives the same.
+    seed_demo(fresh=True)
+
+    shop = the_demo_shop()
+    today = shop_today(shop)
+    first = services._history_starts(today)
+    worked_out = services._past_sales(today, ZoneInfo(shop.timezone))
+    assert worked_out == services._past_sales(today, ZoneInfo(shop.timezone))
+    with shop_context(shop):
+        assert the_past_sales(shop) == sorted(worked_out, key=lambda sale: sale.at)
+        assert not Sale.objects.filter(business_date__gte=today).exists()
+
+        # The page's own sums, as Meneja reads them: a row for each working day, and the sides and the rows both adding
+        # up to the whole, worked out here from the lines, not from the sales' stored totals.
+        totals = sales_totals(Sale.objects.all(), seen=None, first=first, last=today, by=RowsBy.DAY)
+        money = {code: Decimal(0) for code in ("D", "F")}
+        for sale in worked_out:
+            money[sale.side] += sum((line.quantity * line.price for line in sale.lines), Decimal(0))
+        assert [row.date for row in reversed(totals.rows)] == [
+            day for day in (first + timedelta(days=n) for n in range((today - first).days)) if day.weekday() != 6
+        ]
+        assert {side.side.code: side.sold.total for side in totals.sides} == money
+        assert all(side.sold.count for side in totals.sides)
+        assert totals.whole.total == sum(row.sold.total for row in totals.rows) == sum(money.values())
+
+        # Paid in cash, all of it, into the drawer of the sale's own side, on the day it was sold.
+        paid = Payment.objects.values_list("side__code", "account__kind", "method").annotate(money=Sum("amount"))
+        assert {tuple(row) for row in paid} == {
+            (code, PaymentAccountKind.CASH_DRAWER, PaymentMethod.CASH, amount) for code, amount in money.items()
+        }
+        assert set(Payment.objects.values_list("received_at", flat=True)) == {sale.at for sale in worked_out}
+
+        # Each sale took its goods off the shelf: what is left is what came less what was sold, and never below 0.
+        left: defaultdict[str, Decimal] = defaultdict(Decimal)
+        for movement in StockMovement.objects.select_related("product"):
+            left[movement.product.name] += movement.quantity
+        assert StockMovement.objects.filter(type=MovementType.SALE).count() == sum(len(s.lines) for s in worked_out)
+        held: defaultdict[str, Decimal] = defaultdict(Decimal)
+        for balance in StockBalance.objects.select_related("product"):
+            held[balance.product.name] += balance.quantity
+            assert balance.quantity >= 0, balance.product.name
+        assert held == left
+
+
+def test_seed_demo_sales_come_from_a_laptop_on_each_side(three_weeks: None, with_past_sales: None) -> None:
+    # A sale is of the side of the laptop that made it (SALE-15), so Dawa's come from one laptop and Vyakula's from
+    # another, each with its receipts numbered from 1 with none missing, in the order they were sold, as a shop's are
+    # (SALE-4). And the sales raise no flag of their own: Tofauti keeps the three it was given to try (CTRL-4).
+    seed_demo(fresh=True)
+
+    shop = the_demo_shop()
+    with shop_context(shop):
+        laptops = {device.home_side.code: device for device in Device.objects.select_related("home_side")}
+        assert {code: device.name for code, device in laptops.items()} == {
+            "D": "Laptop ya Dawa",
+            "F": "Laptop ya Vyakula",
+        }
+        for code, laptop in laptops.items():
+            sales = Sale.objects.filter(device=laptop).order_by("occurred_at")
+            numbers = [f"{code}{laptop.code}-{count:04}" for count in range(1, len(sales) + 1)]
+            assert [sale.number for sale in sales] == numbers
+            assert {sale.side.code for sale in sales} == {code}
+            # So the next sale on that laptop would carry on from there (a laptop filled again asks for this).
+            assert last_receipt_number(laptop) == len(sales) > 0
+
+            # Its records are numbered from 1 too, taps and sales in one row, in the order of the clock on the wall: a
+            # later number with an earlier time would say its clock moved (ATT-1). Dawa's also holds the taps.
+            accepted = PushedDocument.objects.filter(device=laptop, status=PushedStatus.ACCEPTED).order_by("device_seq")
+            times = [line.client_time for line in accepted]
+            taps = AttendanceEvent.objects.filter(device=laptop).count()
+            assert [line.device_seq for line in accepted] == list(range(1, len(sales) + taps + 1))
+            assert times == sorted(times)
+            assert (taps > 0) == (code == "D")
+
+        assert sorted(Flag.objects.values_list("kind", "status", "side__code")) == [
+            (FlagKind.DEVICE_GAP, FlagStatus.OPEN, "D"),
+            (FlagKind.DEVICE_GAP, FlagStatus.RESOLVED, "D"),
+            (FlagKind.INVALID_DOCUMENT, FlagStatus.OPEN, None),
+        ]
+        # The record that came late is a tap, never a sale: the last one the server took from Dawa's laptop.
+        late = PushedDocument.objects.filter(device=laptops["D"], status=PushedStatus.ACCEPTED).latest("received_at")
+        assert late.type == "clock"
+
+
+def test_seed_demo_makes_todays_shop_again_without_its_sales(
+    monkeypatch: pytest.MonkeyPatch, with_past_sales: None
+) -> None:
+    # As for its goods: DATA-9's deploy finds the demo an older seed made that morning, with days and goods but nothing
+    # sold, and makes the shop again at once, so Mauzo has its months the same day. A week of days is enough to ask.
+    monkeypatch.setattr(services, "_history_starts", lambda today: today - timedelta(days=7))
+    with monkeypatch.context() as older_seed:
+        older_seed.setattr(services, "_past_sales", lambda today, zone: [])
+        seed_demo(fresh=True)
+    made = the_demo_shop()
+
+    assert seed_demo() == Seeded.MADE
+    shop = the_demo_shop()
+    assert shop != made
+    with shop_context(shop):
+        assert Sale.objects.exists()
+    # Then kept, as it holds them now.
+    assert seed_demo() == Seeded.KEPT
+
+
+def test_seed_demo_stops_when_a_sale_is_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A sale nobody at the shop could have made is accepted, then flagged, as any laptop's is (SYNC-5): Baraka sells
+    # Vyakula, and holds no key on Dawa's laptop. On the demo it says the seed is wrong, so the reset stops, and the
+    # demo made before stays.
+    seed_demo(fresh=True)
+    made = the_demo_shop()
+    amitraz = next(item for item in products.DEMO_PRODUCTS if item.name.startswith("Amitraz"))
+    retail = amitraz.units[0].retail
+    assert retail is not None
+    line = SoldLine(amitraz.name, amitraz.units[0].name, Decimal(1), Decimal(retail))
+    his = PastSale(timezone.now(), "D", "Baraka", (line,))
+    monkeypatch.setattr(services, "_past_sales", lambda today, zone: [his])
+
+    with pytest.raises(RuntimeError, match=r"flagged the demo's records.*permission_break"):
+        seed_demo(fresh=True)
+    assert the_demo_shop() == made
 
 
 def test_seed_demo_makes_todays_shop_again_without_its_taps(three_weeks: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1581,9 +1735,8 @@ def test_seed_demo_taps_are_the_laptops_time(three_weeks: None) -> None:
 
     shop = the_demo_shop()
     with shop_context(shop):
-        laptop = Device.objects.select_related("home_side").get()
+        laptop = Device.objects.get(name="Laptop ya Dawa", home_side__code="D")
         taps = list(AttendanceEvent.objects.order_by("device_seq"))
-        assert (laptop.name, laptop.home_side.code) == ("Laptop ya Dawa", "D")
         assert {(tap.device_id, tap.time_check, tap.no_photo) for tap in taps} == {
             (laptop.pk, TimeCheck.DEVICE_OK, NoPhoto.DEMO)
         }
