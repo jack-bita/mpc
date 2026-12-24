@@ -24,35 +24,21 @@ import { Field } from "@/components/design/field";
 import { Sheet } from "@/components/design/sheet";
 import { codeMessage, useCodeWords } from "@/i18n/codes";
 
-import { isDay, isTooLong, type Span } from "./meal-money";
+import {
+  type DayProblem,
+  type DayProblems,
+  problemsOf,
+  type Span,
+} from "./meal-money";
 
-/** A day no shop has, as a year typed "26", which the box keeps as 0026: the sheet's own word, as it asks nothing. */
-const NOT_A_DAY = "not_a_day";
-
-/** The form's own checks, by box, as the codes the server would send, or the sheet's own one. */
-type Checks = { first?: string; last?: string };
-
-/** What is wrong with one box's day by itself, if anything. Days as text sort as days do. */
-function problemOf(day: string, today: string): string | undefined {
-  if (day === "") return "required";
-  if (!isDay(day)) return NOT_A_DAY;
-  return day > today ? "meal_money.in_future" : undefined;
-}
-
-/** What is wrong with the two days, if anything: each box's first problem, then the two together, beside Hadi, only once
- * each holds a day. */
-function checksOf({ first, last }: Span, today: string): Checks {
-  const checks: Checks = {
-    first: problemOf(first, today),
-    last: problemOf(last, today),
-  };
-  if (checks.first === undefined && checks.last === undefined) {
-    if (last < first) checks.last = "meal_money.days_backwards";
-    else if (isTooLong({ first, last }))
-      checks.last = "meal_money.too_many_days";
-  }
-  return checks;
-}
+/** The problems the server has a sentence for too, by its codes: said in the same words. A day that is none has no code,
+ * as the server is never asked for one: the sheet's own word. */
+const CODES = {
+  required: "required",
+  in_future: "meal_money.in_future",
+  backwards: "meal_money.days_backwards",
+  too_many: "meal_money.too_many_days",
+} as const satisfies Record<Exclude<DayProblem, "not_a_day">, string>;
 
 export function ChooseDaysSheet({
   span,
@@ -76,13 +62,13 @@ export function ChooseDaysSheet({
   const [first, setFirst] = useState(span.first);
   // A month that isn't over ends today, not on its last day, which hasn't come.
   const [last, setLast] = useState(span.last > today ? today : span.last);
-  const [own, setOwn] = useState<Checks>({});
-  const said = (code?: string) =>
-    code === undefined
+  const [own, setOwn] = useState<DayProblems>({});
+  const said = (problem?: DayProblem) =>
+    problem === undefined
       ? undefined
-      : code === NOT_A_DAY
+      : problem === "not_a_day"
         ? t("notADay")
-        : codeMessage(codes, code);
+        : codeMessage(codes, CODES[problem]);
 
   return (
     <Sheet
@@ -92,7 +78,7 @@ export function ChooseDaysSheet({
       actionLabel={t("show")}
       finalFocus={finalFocus}
       onAction={() => {
-        const checks = checksOf({ first, last }, today);
+        const checks = problemsOf({ first, last }, today);
         setOwn(checks);
         if (checks.first === undefined && checks.last === undefined)
           onShow({ first, last });

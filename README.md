@@ -21,6 +21,7 @@ An offline-first, Swahili-first system for the counter and the office: staff att
 - The app installs on a laptop or a phone, and opens with no internet. Every screen is in Swahili, or in English for a person who chooses it.
 - A manager registers a shop laptop once. Staff then log in at it with a four-digit PIN; after their first login there, that works with no internet too.
 - **Selling:** a seller finds a product, takes cash and confirms with one tap, with or without internet. A sale or a clock-in made with no internet waits on the laptop and is sent by itself once the internet is back. The server keeps it once, even if it arrives twice.
+- **Sales so far:** on a phone, the owner sees what the shop sold in a day, a month, a year or between two dates, for each side of the shop, and opens any sale to see its prices, its seller and how it was paid. The page says when each laptop last sent, as a sale still on a laptop is not in the total yet.
 - **Products:** the office adds products with their sizes, photos, selling prices and buying prices, and sets a new price for a day to come. The laptops keep the list, so the search works with no internet.
 - **Attendance:** staff clock in and out with a photo. The system works out each day, and a manager decides the ones it can't.
 - **Pay:** each worker's month is worked out from their days, less fines, meals and advances. The owner approves it, workers paid in cash sign on the screen, and it prints or goes to Excel. Workers read their own days and pay.

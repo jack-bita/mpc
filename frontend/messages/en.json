@@ -1695,6 +1695,74 @@
       "overBlocked": "This laptop shows only {stock} in stock, and the shop blocks selling more than there is."
     }
   },
+  "sales": {
+    "title": "Sales",
+    "notAllowed": "You are not allowed to see the sales.",
+    "choose": {
+      "title": "Show sales for",
+      "kind": {
+        "day": "A day",
+        "month": "A month",
+        "year": "A year",
+        "dates": "Dates"
+      },
+      "first": "From",
+      "last": "To",
+      "notADay": "This date is not right.",
+      "inFuture": "This day has not come yet.",
+      "show": "Show"
+    },
+    "before": {
+      "day": "Previous day",
+      "month": "Previous month",
+      "year": "Previous year"
+    },
+    "after": {
+      "day": "Next day",
+      "month": "Next month",
+      "year": "Next year"
+    },
+    "day": "{weekday} {date}",
+    "today": "Today, {day}",
+    "year": "Year {year}",
+    "dates": "{first} to {last}",
+    "total": "Total",
+    "sidesLabel": "Each side's total",
+    "count": "{count, plural, one {# sale} other {# sales}}",
+    "listLabel": "This day's sales",
+    "who": "{by} · {side}",
+    "sold": "{product}, {count}",
+    "sent": {
+      "label": "When each laptop last sent",
+      "today": "{laptop}: sent {time}",
+      "yesterday": "{laptop}: sent yesterday {time}",
+      "onDay": "{laptop}: sent {day}",
+      "never": "{laptop}: has not sent yet",
+      "unknown": "It isn't known when the laptops last sent."
+    },
+    "daysLabel": "Days with sales",
+    "monthsLabel": "Months with sales",
+    "none": {
+      "day": "No sales on this day.",
+      "month": "No sales in this month.",
+      "year": "No sales in this year.",
+      "dates": "No sales on these days."
+    },
+    "more": "Show more",
+    "tryAgain": "Try again",
+    "page": {
+      "title": "Sale {number}",
+      "noSale": "No sale was chosen.",
+      "madeAt": "{day}, {time}",
+      "soldBy": "Sold by: {by}",
+      "linesLabel": "What was sold",
+      "product": "{product} · {unit}",
+      "countAndPrice": "{count} × {price}",
+      "paid": {
+        "cash": "Cash"
+      }
+    }
+  },
   "slip": {
     "saleNumber": "Sale number: {number}",
     "date": "Date: {date}",
@@ -2005,6 +2073,10 @@
       "in_future": "This day hasn't come yet.",
       "not_working_day": "This isn't a working day, so it has no meal money.",
       "reason_missing": "Write why.",
+      "days_backwards": "To is before From.",
+      "too_many_days": "Choose at most a year of days."
+    },
+    "sale": {
       "days_backwards": "To is before From.",
       "too_many_days": "Choose at most a year of days."
     },

@@ -1,6 +1,7 @@
 // the-shop.ts — what the browser tests share (UI-6, SYNC-11): the demo shop's people and logins, the story's
-// two browsers as fixtures, a new laptop joining the shop, a seller logging in by PIN, and days as the date boxes and
-// the page write them (ATT-9's review). Not a test itself: Playwright runs only *.spec.ts files.
+// two browsers as fixtures, a new laptop joining the shop, a seller logging in by PIN and looking a product up on *Uza*
+// (SALE-17), and days as the date boxes and the page write them (ATT-9's review). Not a test itself: Playwright runs
+// only *.spec.ts files.
 //
 // The shop is the demo's, made by the demo seed (`manage.py seed_demo`, backend/apps/demo/services.py) on an
 // empty database as the test container starts, as the demo does (backend/start-demo.sh, compose.e2e.yml),
@@ -14,6 +15,7 @@ import {
   test as base,
   devices,
   expect,
+  type Locator,
   type Page,
 } from "@playwright/test";
 
@@ -210,3 +212,30 @@ export async function logsIn(counter: Page, seller: Seller): Promise<void> {
     }),
   ).toBeVisible();
 }
+
+/** From the welcome to *Uza*. */
+export async function opensUza(counter: Page): Promise<void> {
+  await counter.getByRole("link", { name: sw.sale.title, exact: true }).click();
+  await expect(
+    counter.getByRole("heading", { level: 1, name: sw.sale.title }),
+  ).toBeVisible();
+}
+
+/** Looks a product up on *Uza* by what she types: its box in the list, with its stock and its sizes. The stories share
+ * one shelf, so each sells a product no other counts: sale-offline.spec.ts starts from an Amitraz nobody sold. */
+export async function findsOnUza(
+  counter: Page,
+  typed: string,
+  product: string,
+): Promise<Locator> {
+  const search = counter.getByRole("searchbox", { name: sw.sale.find.search });
+  await search.fill(typed);
+  const found = counter.getByRole("listitem", { name: product, exact: true });
+  await expect(found).toBeVisible();
+  return found;
+}
+
+/** The green line a kept sale shows, its receipt's number caught: "Mauzo yamehifadhiwa · Risiti D3-0001". */
+export const KEPT = new RegExp(
+  exactly(sw.sale.confirm.kept).replace("\\{number\\}", "(D\\d+-\\d{4})"),
+);

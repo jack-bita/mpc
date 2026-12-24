@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   clockPart,
+  dayAfter,
   dayBefore,
   dayPart,
   formatDate,
@@ -77,7 +78,7 @@ describe("a day with no time (SHOP-5)", () => {
   });
 });
 
-describe("the day before a day (ATT-9)", () => {
+describe("the day before a day, and the day after it (ATT-9)", () => {
   it.each([
     ["2026-11-15", "2026-11-14"],
     ["2026-12-01", "2026-11-30"],
@@ -86,6 +87,16 @@ describe("the day before a day (ATT-9)", () => {
     ["2027-03-01", "2027-02-28"],
   ])("the day before %s is %s", (day, before) => {
     expect(dayBefore(day)).toBe(before);
+  });
+
+  // The same days read the other way, for › on Mauzo (SALE-17).
+  it.each([
+    ["2026-12-22", "2026-12-23"],
+    ["2026-12-31", "2027-01-01"],
+    ["2028-02-28", "2028-02-29"],
+    ["2027-02-28", "2027-03-01"],
+  ])("the day after %s is %s", (day, after) => {
+    expect(dayAfter(day)).toBe(after);
   });
 });
 

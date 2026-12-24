@@ -48,7 +48,7 @@ import {
   type Duration,
 } from "./health";
 
-type DeviceHealth = components["schemas"]["DeviceHealth"];
+export type DeviceHealth = components["schemas"]["DeviceHealth"];
 type Outage = components["schemas"]["DeviceOutage"];
 
 /** The page's place in the store of server answers. */
@@ -58,6 +58,11 @@ export const DEVICE_HEALTH = ["devices", "health"] as const;
  * every 30 s (SYNC_EVERY), so a laptop that comes back shows within a minute or so; and the page left
  * open past midnight reads the new day with the syncs made since, not yesterday's answer alone. */
 export const ASK_AGAIN_EVERY = 60_000;
+
+/** Asks for every device of the sides the person works on, with what it last reported. Mauzo asks it too, to say when
+ * each laptop last sent (features/sales/sales.ts, SALE-17), and keeps the answer in the same place, DEVICE_HEALTH. */
+export const askDeviceHealth = () =>
+  answerOf(api.GET("/api/v1/people/devices/health/"));
 
 export function DeviceHealthScreen() {
   const t = useTranslations("device.health");
@@ -79,7 +84,7 @@ function HealthList({ me }: { me: WhoIsHere }) {
   // page doesn't mark a laptop that synced a moment later (SYNC-14's review).
   const health = useQuery({
     queryKey: DEVICE_HEALTH,
-    queryFn: () => answerOf(api.GET("/api/v1/people/devices/health/")),
+    queryFn: askDeviceHealth,
     refetchInterval: ASK_AGAIN_EVERY,
   });
   // The clock "today" is read by, moved on as often as the page asks again: at midnight every laptop's

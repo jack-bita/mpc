@@ -225,6 +225,13 @@
       ]
     },
     {
+      "note": "The dates chosen on Mauzo (SALE-17, apps/sales/api/serializers.py): Hadi before Kuanzia; more than a year.",
+      "codes": [
+        "sale.days_backwards",
+        "sale.too_many_days"
+      ]
+    },
+    {
       "note": "Money given to a worker before payday (WAGE-8, record_advance and void_advance): an amount of 0 or less, or with cents; one of zeros too many; a day to come; a day outside the job's; a worker with no daily pay; one's own, typed or crossed out; crossing out with no reason. On the demo, a note is demo.no_note and a reason demo.ready_reasons.",
       "codes": [
         "advance.amount_invalid",

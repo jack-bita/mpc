@@ -1114,6 +1114,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/sales/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_sales_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/sales/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_sales_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/totals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_totals_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/closures/": {
         parameters: {
             query?: never;
@@ -3135,6 +3183,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Role"][];
         };
+        PaginatedSaleRowList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["SaleRow"][];
+        };
         PaginatedSideList: {
             /**
              * Format: uri
@@ -3828,6 +3889,16 @@ export interface components {
             readonly name: string;
             readonly permissions: string[];
         };
+        RowSold: {
+            count: number;
+            /** Format: decimal */
+            total: string;
+            /**
+             * Format: date
+             * @description The day, or the month's first day.
+             */
+            date: string;
+        };
         RuleAnswer: {
             key: components["schemas"]["SettingKeyEnum"];
             kind: components["schemas"]["SettingKindEnum"];
@@ -3842,12 +3913,85 @@ export interface components {
             value: string;
             rows: components["schemas"]["Setting"][];
         };
+        Sale: {
+            /** Format: uuid */
+            id: string;
+            /** @description The receipt's number, as the laptop printed it. */
+            number: string;
+            /**
+             * Format: date-time
+             * @description When it was made, by the laptop's clock.
+             */
+            made_at: string;
+            /** @description The seller's nickname. */
+            by: string;
+            side: string;
+            /** Format: decimal */
+            total: string;
+            lines: components["schemas"]["SaleLine"][];
+            payments: components["schemas"]["SalePayment"][];
+        };
         /**
          * @description * `one_screen` - One screen
          *     * `writer_cashier_loader` - Writer, cashier, loader
          * @enum {string}
          */
         SaleFlowEnum: "one_screen" | "writer_cashier_loader";
+        SaleLine: {
+            product: string;
+            /** @description The unit's name: "Mfuko 50 kg". */
+            unit: string;
+            /** Format: decimal */
+            quantity: string;
+            /**
+             * Format: decimal
+             * @description What one was sold for.
+             */
+            unit_price: string;
+            /** Format: decimal */
+            total: string;
+        };
+        SalePayment: {
+            method: components["schemas"]["SalePaymentMethodEnum"];
+            /** Format: decimal */
+            amount: string;
+        };
+        /**
+         * @description * `cash` - Cash
+         * @enum {string}
+         */
+        SalePaymentMethodEnum: "cash";
+        SaleRow: {
+            /** Format: uuid */
+            id: string;
+            /** @description The receipt's number, as the laptop printed it. */
+            number: string;
+            /**
+             * Format: date-time
+             * @description When it was made, by the laptop's clock.
+             */
+            made_at: string;
+            /** @description The seller's nickname. */
+            by: string;
+            side: string;
+            /** Format: decimal */
+            total: string;
+            lines: components["schemas"]["SoldProduct"][];
+        };
+        SaleTotalsAnswer: {
+            /** Format: date */
+            first: string;
+            /** Format: date */
+            last: string;
+            /** Format: date */
+            today: string;
+            count: number;
+            /** Format: decimal */
+            total: string;
+            sides: components["schemas"]["SideSold"][];
+            /** @description Newest first; only those that had a sale. */
+            rows: components["schemas"]["RowSold"][];
+        };
         SeenTotalRequest: {
             /** Format: uuid */
             staff: string;
@@ -4087,6 +4231,21 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        SideSold: {
+            count: number;
+            /** Format: decimal */
+            total: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        SoldProduct: {
+            product: string;
+            /** Format: decimal */
+            quantity: string;
+            word_one: string;
+            word_many: string;
         };
         Staff: {
             /** Format: uuid */
@@ -6623,6 +6782,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Staff"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_sales_list: {
+        parameters: {
+            query: {
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /** @description The day, on the shop's calendar, as 2026-12-23. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedSaleRowList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_sales_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this sale. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sales_totals_list: {
+        parameters: {
+            query: {
+                /**
+                 * @description A row per day, or per month for a year.
+                 *
+                 *     * `day` - A row per day
+                 *     * `month` - A row per month
+                 */
+                by?: "day" | "month";
+                /** @description The first day, as 2026-12-01. */
+                first: string;
+                /** @description The last day, counted, as 2026-12-31. */
+                last: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleTotalsAnswer"];
                 };
             };
             default: {

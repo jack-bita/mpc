@@ -7,7 +7,7 @@
 // device's check of who it is, the sync's moments, the ask to keep the data, and the note of the app's own
 // moves, for the back arrow; later the session (03 §7.2).
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
 // The tab's title is read once, at build time, where no language has been chosen yet. It is the
 // shop's short name, the same in both books.
@@ -59,7 +59,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <SyncTriggers />
             <UpdatePrompt />
             <KeepDataAtStart />
-            <InAppMoves />
+            {/* Alone in its Suspense: the build makes each page without its address, so what reads the address is left
+                to the browser, and only that (sales/page.tsx). */}
+            <Suspense>
+              <InAppMoves />
+            </Suspense>
           </QueryProvider>
         </LanguageProvider>
       </body>

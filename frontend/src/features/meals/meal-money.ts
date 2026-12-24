@@ -102,6 +102,34 @@ export function isTooLong({ first, last }: Span): boolean {
   );
 }
 
+/** What can be wrong with one of the two dates of a sheet: Chagua siku's, and Onyesha mauzo ya's (SALE-17). Each sheet
+ * has its own words for them. */
+export type DayProblem =
+  "required" | "not_a_day" | "in_future" | "backwards" | "too_many";
+export type DayProblems = { first?: DayProblem; last?: DayProblem };
+
+/** What is wrong with one box's day by itself, if anything. Days as text sort as days do. */
+function problemOf(day: string, today: string): DayProblem | undefined {
+  if (day === "") return "required";
+  // A day no shop has, as a year typed "26", which the box keeps as 0026.
+  if (!isDay(day)) return "not_a_day";
+  return day > today ? "in_future" : undefined;
+}
+
+/** What is wrong with the two days, if anything: each box's first problem, then the two together, beside Hadi, only once
+ * each holds a day. What the sheet can see for itself, so nothing is asked of the server for it. */
+export function problemsOf({ first, last }: Span, today: string): DayProblems {
+  const problems: DayProblems = {
+    first: problemOf(first, today),
+    last: problemOf(last, today),
+  };
+  if (problems.first === undefined && problems.last === undefined) {
+    if (last < first) problems.last = "backwards";
+    else if (isTooLong({ first, last })) problems.last = "too_many";
+  }
+  return problems;
+}
+
 /** The days the address names, or null for none, or for any it can't mean: a typo shows the month, never the server's
  * refusal. Days as text sort as days do. */
 export function spanFrom(

@@ -1695,6 +1695,74 @@
       "overBlocked": "Kompyuta hii inaonyesha mzigo wa {stock} tu, na duka limezuia kuuza zaidi ya mzigo uliopo."
     }
   },
+  "sales": {
+    "title": "Mauzo",
+    "notAllowed": "Huna ruhusa ya kuona mauzo.",
+    "choose": {
+      "title": "Onyesha mauzo ya",
+      "kind": {
+        "day": "Siku",
+        "month": "Mwezi",
+        "year": "Mwaka",
+        "dates": "Tarehe"
+      },
+      "first": "Kuanzia",
+      "last": "Hadi",
+      "notADay": "Siku hii si sahihi.",
+      "inFuture": "Siku hii bado haijafika.",
+      "show": "Onyesha"
+    },
+    "before": {
+      "day": "Siku iliyotangulia",
+      "month": "Mwezi uliopita",
+      "year": "Mwaka uliopita"
+    },
+    "after": {
+      "day": "Siku inayofuata",
+      "month": "Mwezi unaofuata",
+      "year": "Mwaka unaofuata"
+    },
+    "day": "{weekday} {date}",
+    "today": "Leo, {day}",
+    "year": "Mwaka {year}",
+    "dates": "{first} hadi {last}",
+    "total": "Jumla",
+    "sidesLabel": "Jumla ya kila upande",
+    "count": "mauzo {count, number}",
+    "listLabel": "Mauzo ya siku hii",
+    "who": "{by} · {side}",
+    "sold": "{product}, {count}",
+    "sent": {
+      "label": "Kompyuta zimetuma lini",
+      "today": "{laptop}: imetuma {time}",
+      "yesterday": "{laptop}: imetuma jana {time}",
+      "onDay": "{laptop}: imetuma {day}",
+      "never": "{laptop}: bado haijatuma",
+      "unknown": "Haijulikani kompyuta zimetuma lini."
+    },
+    "daysLabel": "Siku zenye mauzo",
+    "monthsLabel": "Miezi yenye mauzo",
+    "none": {
+      "day": "Hakuna mauzo siku hii.",
+      "month": "Hakuna mauzo mwezi huu.",
+      "year": "Hakuna mauzo mwaka huu.",
+      "dates": "Hakuna mauzo siku hizi."
+    },
+    "more": "Onyesha zaidi",
+    "tryAgain": "Jaribu tena",
+    "page": {
+      "title": "Mauzo {number}",
+      "noSale": "Hakuna mauzo yaliyochaguliwa.",
+      "madeAt": "{day}, saa {time}",
+      "soldBy": "Ameuza: {by}",
+      "linesLabel": "Vilivyouzwa",
+      "product": "{product} · {unit}",
+      "countAndPrice": "{count} × {price}",
+      "paid": {
+        "cash": "Taslimu"
+      }
+    }
+  },
   "slip": {
     "saleNumber": "Namba ya mauzo: {number}",
     "date": "Tarehe: {date}",
@@ -2005,6 +2073,10 @@
       "in_future": "Siku hii bado haijafika.",
       "not_working_day": "Siku hii si siku ya kazi, kwa hiyo haina hela ya chakula.",
       "reason_missing": "Andika sababu.",
+      "days_backwards": "Hadi iko kabla ya Kuanzia.",
+      "too_many_days": "Chagua siku zisizozidi mwaka mmoja."
+    },
+    "sale": {
       "days_backwards": "Hadi iko kabla ya Kuanzia.",
       "too_many_days": "Chagua siku zisizozidi mwaka mmoja."
     },

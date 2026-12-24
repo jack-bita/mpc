@@ -14,7 +14,8 @@
 // Honest limit: as the clock-in's story, the test can't look inside the server's database. It reads the server's word:
 // its answer to each push, and the stock it hands a laptop that asks for everything (the bootstrap).
 //
-// The shop, the people, the two browsers and the joining steps are shared (the-shop.ts).
+// The shop, the people, the two browsers, and the steps that join a laptop and look a product up are shared
+// (the-shop.ts).
 import type { Page } from "@playwright/test";
 
 import sw from "../messages/sw.json";
@@ -25,7 +26,10 @@ import {
   ASHA,
   exactly,
   expect,
+  findsOnUza,
+  KEPT,
   logsIn,
+  opensUza,
   test,
   words,
 } from "./the-shop";
@@ -142,21 +146,7 @@ function rowsIn(
 }
 
 /** Looks Amitraz up on *Uza*: its box in the list, with its stock and its sizes. */
-async function findsAmitraz(counter: Page) {
-  const search = counter.getByRole("searchbox", { name: sw.sale.find.search });
-  await search.fill("amitraz");
-  const found = counter.getByRole("listitem", { name: AMITRAZ, exact: true });
-  await expect(found).toBeVisible();
-  return found;
-}
-
-/** From the welcome to *Uza*. */
-async function opensUza(counter: Page) {
-  await counter.getByRole("link", { name: sw.sale.title, exact: true }).click();
-  await expect(
-    counter.getByRole("heading", { level: 1, name: sw.sale.title }),
-  ).toBeVisible();
-}
+const findsAmitraz = (counter: Page) => findsOnUza(counter, "amitraz", AMITRAZ);
 
 /** "Mzigo: −(chupa 2)": what the list says once `count` bottles left a shelf that held none. Either minus sign, as
  * the browser's own Swahili numbers choose it (formatStock, src/lib/format.ts). */
@@ -168,11 +158,6 @@ const bottlesShort = (count: string) =>
       }),
     ).replace("MINUS", "[-\u2212]"),
   );
-
-/** The green line's first words, the receipt's number caught: "Mauzo yamehifadhiwa · Risiti D3-0001". */
-const KEPT = new RegExp(
-  exactly(sw.sale.confirm.kept).replace("\\{number\\}", "(D\\d+-\\d{4})"),
-);
 
 /** Starts a watch in the page, stopped by the green line: the milliseconds from the next tap or Enter to the line's
  * words on the page. Counted inside the page, so the robot's own time between two steps is no part of it. */

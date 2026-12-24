@@ -3,9 +3,11 @@
 //
 // Where a manager lands after logging in on their own phone (Jack, 7 Nov 2026): big buttons are easy to
 // tap, and the page grows a button as each office screen comes (products, prices, reports…). Today there
-// are ten. Bidhaa, first, is for anyone who works on a side: they see what is sold there, as the counter shows every
-// seller the same names and prices (CAT-3). Two are for whoever holds device.manage on some side: Vifaa, as its
-// Sajili kifaa is theirs (UI-3), and Hali ya vifaa, as keeping the devices working is theirs too (SYNC-14).
+// are eleven. Bidhaa, first, is for anyone who works on a side: they see what is sold there, as the counter shows every
+// seller the same names and prices (CAT-3). Mauzo, what was sold, is for whoever holds report.view on some side, the
+// owner and the managers, and shows them those sides alone (SALE-17). Two are for whoever holds device.manage on some
+// side: Vifaa, as its Sajili kifaa is theirs (UI-3), and Hali ya vifaa, as keeping the devices working is theirs too
+// (SYNC-14).
 // Mipangilio ya duka is for anyone who works on a side: reading the shop's rules needs no key, and changing one is the
 // owner's, which the page itself asks for (SHOP-5). Wafanyakazi is for whoever holds staff.manage on the whole shop,
 // as even reading the workers is behind it (PPL-6). Mahudhurio ya mwezi is for whoever holds attendance.manage on
@@ -40,6 +42,7 @@ import { MEAL_MONEY_PAGE, mayRecordMeals } from "@/features/meals/meal-money";
 import { MY_DAYS_AND_PAY_PAGE } from "@/features/mine/mine";
 import { mayOpenProducts, PRODUCTS_PAGE } from "@/features/products/products";
 import { PAY_PAGE } from "@/features/pay/pay";
+import { maySeeSales, SALES_PAGE } from "@/features/sales/sales";
 import { maySeePay } from "@/features/workers/pay-rates";
 import { mayManageStaff } from "@/features/workers/workers";
 
@@ -58,6 +61,7 @@ export function OfficeHome() {
   const pay = useTranslations("pay");
   const flags = useTranslations("flags");
   const products = useTranslations("products");
+  const sales = useTranslations("sales");
   const mine = useTranslations("mine");
   const me = useWhoIsHere();
   // Focus on the welcome as each person arrives: after a login, or Chagua nenosiri lako's Hifadhi, the
@@ -76,6 +80,13 @@ export function OfficeHome() {
         href: PRODUCTS_PAGE,
         label: products("title"),
         open: mayOpenProducts(here),
+      },
+      {
+        // What the shop sold: for whoever sees some side's reports, and the server keeps its totals and its list to
+        // those sides. A seller, who writes sales, has no button (SALE-17).
+        href: SALES_PAGE,
+        label: sales("title"),
+        open: maySeeSales(here),
       },
       {
         href: "/devices/",

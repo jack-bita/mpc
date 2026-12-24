@@ -11,6 +11,7 @@ import { type Language, MESSAGES } from "@/i18n/language";
 
 import { Decimal } from "./decimal";
 import {
+  formatCount,
   formatStock,
   type UnitName,
   type UnitWords,
@@ -91,5 +92,20 @@ describe("formatStock", () => {
     const BOTTLES = units(["0.1", "chupa", "chupa"]);
     expect(swahili("0.3", BOTTLES, LITA)).toBe("chupa 3");
     expect(swahili("2.35", BOTTLES, LITA)).toBe("chupa 23 + lita 0.05");
+  });
+});
+
+describe("a count of one thing (SALE-17)", () => {
+  const BAG: UnitWords = { one: "mfuko", many: "mifuko" };
+
+  it.each([
+    ["2.000", "mifuko 2", "2 mifuko"],
+    // One takes the word for one; anything else, a half too, the word for many.
+    ["1.000", "mfuko 1", "1 mfuko"],
+    ["0.500", "mifuko 0.5", "0.5 mifuko"],
+  ])("writes %s in each book's order", (quantity, swahili, english) => {
+    const count = new Decimal(quantity);
+    expect(formatCount(count, BAG, writerFor("sw"))).toBe(swahili);
+    expect(formatCount(count, BAG, writerFor("en"))).toBe(english);
   });
 });

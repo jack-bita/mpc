@@ -133,6 +133,32 @@ describe("the office's home page", () => {
     expect(screen.queryByRole("link", { name: "Bidhaa" })).toBeNull();
   });
 
+  it("opens Mauzo for whoever sees the reports of some side (SALE-17)", async () => {
+    answer("GET", ME, {
+      status: 200,
+      body: whoIsHere([{ side: DAWA, permissions: ["report.view"] }]),
+    });
+
+    render(<OfficeHome />);
+
+    const link = await screen.findByRole("link", { name: "Mauzo" });
+    expect(link.getAttribute("href")).toMatch(/^\/sales\/?$/);
+  });
+
+  it("offers no Mauzo to a seller, who writes sales and sees no report", async () => {
+    answer("GET", ME, {
+      status: 200,
+      body: whoIsHere([
+        { side: DAWA, permissions: ["sale.write", "sale.take_payment"] },
+      ]),
+    });
+
+    render(<OfficeHome />);
+
+    await screen.findByRole("link", { name: "Bidhaa" });
+    expect(screen.queryByRole("link", { name: "Mauzo" })).toBeNull();
+  });
+
   it("opens Tofauti for whoever may close a flag on some side (CTRL-4)", async () => {
     answer("GET", ME, {
       status: 200,
