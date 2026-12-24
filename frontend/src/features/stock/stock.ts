@@ -1,11 +1,14 @@
 // stock.ts — the shop's stock as the office reads it (STK-10): who may open Mzigo, its address, its place in the store of
-// server answers, and the read of one side's shelf.
+// server answers, and its two reads: one side's shelf, and one product whole.
 //
 // GET /api/v1/inventory/stock/?side=…&q=…&order=az&size=20&page=1 answers the products of one side, a page of them by its
 // number, as "1–20 kati ya 45" needs the count, each with what is left of it in its
 // base unit, the vipimo it is sold in, which stockText (src/lib/stock-words.ts) writes "chupa 41" from, how many lots it
 // has and when the first one ends; and the shop's today, by which the page says that a date has gone by. The server
 // adds up and searches; the page adds nothing up (ADR-0024). It keeps to the sides the person works on.
+//
+// GET /api/v1/inventory/stock/{id}/ answers one product: what each side the person sees holds of it, its lots with their
+// dates, and the total of those sides.
 //
 // Not src/offline/stock.ts, which reads the laptop's own copy for the counter (rule 5).
 import { useQuery } from "@tanstack/react-query";
@@ -18,9 +21,20 @@ import type { WhoIsHere } from "@/features/people/who-is-here";
 export type StockRow = components["schemas"]["StockRow"];
 /** A page of one side's list, as the server answers it. */
 export type StockPage = components["schemas"]["StockAnswer"];
+/** One product whole: each side the person sees, with its lots, and their total. */
+export type ProductStock = components["schemas"]["ProductStock"];
+export type SideStock = components["schemas"]["SideStock"];
 
 /** Mzigo's own address, and the office home's button's. */
 export const STOCK_PAGE = "/stock/";
+
+/** The address's name for the product a page of Mzigo shows: /stock/view/?id=…. */
+export const STOCK_PRODUCT_PARAM = "id";
+
+/** One product's own page on Mzigo. A query string, as the app has no [id] pages (stock/view/page.tsx). */
+export function productStockPage(id: string): string {
+  return `${STOCK_PAGE}view/?${new URLSearchParams({ [STOCK_PRODUCT_PARAM]: id }).toString()}`;
+}
 
 /** The stock's place in the store of server answers. */
 export const STOCK = ["inventory", "stock"] as const;
@@ -101,5 +115,20 @@ export function useStock(
     placeholderData: (last, query) =>
       query?.queryKey[STOCK.length + 1] === side ? last : undefined,
     enabled: side !== null,
+  });
+}
+
+/** One product's stock. `on`: the person works on a side; nothing is asked for anyone else, nor without an id. */
+export function useProductStock(id: string | null, on: boolean) {
+  return useQuery({
+    queryKey: [...STOCK, "one", id],
+    queryFn: () =>
+      answerOf(
+        api.GET("/api/v1/inventory/stock/{id}/", {
+          // Never null here: the query runs only once `enabled`.
+          params: { path: { id: id ?? "" } },
+        }),
+      ),
+    enabled: id !== null && on,
   });
 }

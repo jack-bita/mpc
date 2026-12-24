@@ -12,9 +12,8 @@
 //   1–20 kati ya 45           [ ‹ ]  [ › ]
 //
 // Baba is at home, and reads what is on the shelves. A tab per side he sees; someone of one side has no tabs, only its
-// name. Each number is in the shop's own words, by the one function Uza writes it with (stockText), so the two screens
-// say the same of the same shelf. Nothing left says Hakuna, never "Imeisha", which beside a medicine could be read as an
-// expired one. A number below zero, more sold than the book says came in (D10), shows its minus and says what it means.
+// name. Each number is in the shop's own words, as Uza says it, and a number below zero says what it means
+// (what-is-left.tsx). A tap on a line opens the product's own page, with its lots (product-stock-page.tsx).
 //
 // The search asks the server once the typing pauses, on the open side alone, by Bidhaa's own rules (products-screen.tsx).
 // Panga opens a sheet with the order and how many to show (arrange-sheet.tsx), and ‹ › move from page to page. All of it
@@ -37,13 +36,11 @@ import { Card } from "@/components/design/card";
 import { Input } from "@/components/design/input";
 import { PageHeader } from "@/components/design/page-header";
 import { Tabs } from "@/components/design/tabs";
+import { TextLink } from "@/components/design/text-link";
 import { useSlashToSearch } from "@/components/search-key";
 import { useWordInAddress } from "@/components/tab-in-address";
 import { useSettled } from "@/components/use-settled";
 import { type SideKeys, useWhoIsHere } from "@/features/people/who-is-here";
-import { Decimal } from "@/lib/decimal";
-import { formatDay } from "@/lib/format";
-import { stockText } from "@/lib/stock-words";
 
 import { ArrangeSheet } from "./arrange-sheet";
 import {
@@ -54,6 +51,7 @@ import {
   orderFrom,
   PAGE_PARAM,
   pageFrom,
+  productStockPage,
   SEARCH_MOST,
   SEARCH_PARAM,
   SIDE_PARAM,
@@ -64,6 +62,13 @@ import {
   type StockRow,
   useStock,
 } from "./stock";
+import {
+  BelowZero,
+  NUMBER,
+  Note,
+  useLeftWords,
+  useLotWords,
+} from "./what-is-left";
 
 const NO_SIDES: SideKeys[] = [];
 
@@ -284,8 +289,9 @@ function Shelf({
               key={row.id}
               // The name takes the room the number leaves; a long number, "mifuko 26 + kilo 35.5", takes half the line at
               // most, on two rows, so a phone never scrolls sideways.
+              // relative: the name's link stretches over its whole line.
               // scroll-mt: brought into sight, it stops under the row of tabs, which stays at the screen's top.
-              className="grid scroll-mt-20 grid-cols-[minmax(0,1fr)_fit-content(50%)] gap-x-4 gap-y-1 px-4 py-3"
+              className="relative grid scroll-mt-20 grid-cols-[minmax(0,1fr)_fit-content(50%)] gap-x-4 gap-y-1 px-4 py-3"
             >
               <Line row={row} today={today} />
             </li>
@@ -345,66 +351,30 @@ function Pages({
   );
 }
 
-/** "Ivermectin 1% 50 ml  chupa 28", then what else there is to say of it. The spaces between the parts are for a screen
- * reader, which may run two parts with none into one word. */
+/** "Ivermectin 1% 50 ml  chupa 28", then what else there is to say of it; the whole line opens the product's own page.
+ * The spaces between the parts are for a screen reader, which may run two parts with none into one word. */
 function Line({ row, today }: { row: StockRow; today: string }) {
   const t = useTranslations("stockPage");
-  const words = useTranslations();
-  const lots = useLotWords(today);
-  const left = new Decimal(row.quantity);
-  const expiry = lots(row);
+  const left = useLeftWords();
+  const expiry = useLotWords(today)(row.lots, row.first_expiry);
   return (
     <>
-      <span className="break-words">{row.name}</span>{" "}
-      <span className="text-right font-semibold tabular-nums">
-        {left.eq("0") ? t("nothing") : stockText(left, row, row.units, words)}
+      <TextLink
+        href={productStockPage(row.id)}
+        // Stretched over its whole line, so a finger on the number opens it too. justify-self-start: the keyboard's ring
+        // goes around the words, not the whole column (sales-screen.tsx).
+        className="justify-self-start break-words after:absolute after:inset-0"
+      >
+        {row.name}
+      </TextLink>{" "}
+      <span className={`${NUMBER} font-semibold`}>
+        {left(row.quantity, row)}
       </span>
       {expiry === null ? null : (
         <Note alarming={expiry.gone}>{expiry.words}</Note>
       )}
-      {left.lt("0") ? <Note alarming>{t("belowZero")}</Note> : null}
+      <BelowZero quantity={row.quantity} />
       {row.sold_here ? null : <Note>{t("notSold")}</Note>}
     </>
   );
-}
-
-/** A line under the product's name, in the pale grey; in red for what someone must look into, whose words say it too. */
-function Note({
-  alarming = false,
-  children,
-}: {
-  alarming?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      {" "}
-      <span
-        className={
-          alarming
-            ? "col-span-2 text-destructive"
-            : "col-span-2 text-muted-foreground"
-        }
-      >
-        {children}
-      </span>
-    </>
-  );
-}
-
-/** When the first of a product's lots expires, "bechi 2, ya kwanza inaisha 18/01/2027", and whether that day has gone by;
- * null for a product without lots, or with none left. A lot is good up to the day printed on its box, that day too. */
-function useLotWords(today: string) {
-  const t = useTranslations("stockPage.lots");
-  return ({ lots, first_expiry: day }: StockRow) => {
-    if (lots === 0) return null;
-    if (day === null) return { words: t("unknown", { lots }), gone: false };
-    if (day === today) return { words: t("endsToday", { lots }), gone: false };
-    // Two days as text, year first, compare as days do.
-    const gone = day < today;
-    return {
-      words: t(gone ? "ended" : "ends", { lots, day: formatDay(day) }),
-      gone,
-    };
-  };
 }

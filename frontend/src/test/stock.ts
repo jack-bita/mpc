@@ -1,12 +1,19 @@
-// stock.ts — made-up answers of GET /api/v1/inventory/stock/ for Mzigo's tests (STK-10): a line of the list, and a page of
-// it. Tests only. Fake data: the made-up MPC of devices.ts, with made-up products and lots.
+// stock.ts — made-up answers of GET /api/v1/inventory/stock/ for Mzigo's tests (STK-10): a line of the list, a page of it,
+// and one product whole, side by side with its lots. Tests only. Fake data: the made-up MPC of devices.ts, with made-up products and lots.
 import type { components } from "@/api/schema";
 
+import { DAWA } from "./devices";
+
+export type ProductStock = components["schemas"]["ProductStock"];
+type SideStock = components["schemas"]["SideStock"];
+type LotLeft = components["schemas"]["LotLeft"];
 type StockRow = components["schemas"]["StockRow"];
 type StockAnswer = components["schemas"]["StockAnswer"];
 
 /** The list's address, as the tests answer it. */
 export const STOCK_ROUTE = "/api/v1/inventory/stock/";
+/** One product's. */
+export const stockRouteOf = (id: string) => `${STOCK_ROUTE}${id}/`;
 
 /** A bottle, counted whole: Dawa's own word for most of its shelf. `factor`: how much of the base unit is in one. */
 export const bottleOf = (factor: string) => ({
@@ -18,12 +25,15 @@ export const bottleOf = (factor: string) => ({
 });
 
 let made = 0;
+const newId = () => {
+  made += 1;
+  return `019a9200-0000-7000-8000-${String(made).padStart(12, "0")}`;
+};
 
 /** A line of the list: Amitraz, 41 bottles of 100 ml, with no lots, unless told otherwise. Each its own id. */
 export function stockRow(fields: Partial<StockRow> = {}): StockRow {
-  made += 1;
   return {
-    id: `019a9200-0000-7000-8000-${String(made).padStart(12, "0")}`,
+    id: newId(),
     name: "Amitraz 12.5% 100 ml",
     sold_here: true,
     base_unit: "L",
@@ -48,6 +58,45 @@ export function stockAnswer(
     size: 20,
     close: false,
     rows,
+    ...fields,
+  };
+}
+
+/** One lot on a shelf: IVM-014, 8 bottles of 50 ml, ending on 18 Jan 2027, unless told otherwise. Each its own id. */
+export function lotLeft(fields: Partial<LotLeft> = {}): LotLeft {
+  return {
+    id: newId(),
+    lot_number: "IVM-014",
+    expiry_date: "2027-01-18",
+    quantity: "0.400",
+    ...fields,
+  };
+}
+
+/** What one side holds of a product: Dawa, 28 bottles of 50 ml, no lots, unless told otherwise. */
+export function sideStock(fields: Partial<SideStock> = {}): SideStock {
+  return {
+    id: DAWA.id,
+    name: DAWA.name,
+    sold_here: true,
+    quantity: "1.400",
+    lots: [],
+    ...fields,
+  };
+}
+
+/** One product whole, on 24 Dec 2026: Ivermectin, on Dawa alone, with a page on Bidhaa. Its total is written by hand, as
+ * the server adds it up and the page must not. */
+export function productStock(fields: Partial<ProductStock> = {}): ProductStock {
+  return {
+    id: newId(),
+    name: "Ivermectin 1% 50 ml",
+    today: "2026-12-24",
+    base_unit: "L",
+    units: [bottleOf("0.050")],
+    quantity: "1.400",
+    on_bidhaa: true,
+    sides: [sideStock()],
     ...fields,
   };
 }

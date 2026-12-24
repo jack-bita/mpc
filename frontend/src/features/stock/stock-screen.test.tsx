@@ -1,6 +1,6 @@
 // stock-screen.test.tsx — Mzigo says what is left of each product on a side, in the shop's own words (STK-10).
 //
-//     a line       Amitraz 12.5% 100 ml                     chupa 41
+//     a line       Amitraz 12.5% 100 ml                     chupa 41, its name a link to the product's own page
 //     lots         bechi 2, ya kwanza inaisha 18/01/2027 · muda umeisha tangu 01/05/2025 · no date known
 //     nothing      Hakuna, never "Imeisha"; below zero: the minus, and words that say what it means
 //     the sides    a tab each, one side's numbers never under the other's name; no tabs for someone of one side
@@ -126,6 +126,20 @@ describe("Mzigo's lines", () => {
       "Chanjo ya kideri chupa 20",
       "Pumba ya mahindi mifuko 26 + kilo 35.5",
     ]);
+  });
+
+  it("opens the product's own page from its name", async () => {
+    const row = stockRow();
+    theShelvesHold(() => stockAnswer([row]));
+
+    render(<StockScreen />);
+
+    expect(
+      within(await listOf("Dawa"))
+        .getByRole("link", { name: "Amitraz 12.5% 100 ml" })
+        .getAttribute("href"),
+      // Next.js's link adds the slash before the ? only in the built app (trailingSlash).
+    ).toBe(`/stock/view?id=${row.id}`);
   });
 
   it("says Hakuna when nothing is left, never Imeisha", async () => {

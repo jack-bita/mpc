@@ -1666,6 +1666,14 @@
       "before": "Ukurasa uliotangulia",
       "after": "Ukurasa unaofuata"
     },
+    "page": {
+      "none": "Hakuna bidhaa iliyochaguliwa.",
+      "sidesLabel": "Kilichobaki kila upande",
+      "total": "Jumla",
+      "lots": "Bechi",
+      "lotsOf": "Bechi za {side}",
+      "toProduct": "Bei na taarifa zake"
+    },
     "belowZero": "zimeuzwa zaidi ya mzigo ulioandikwa",
     "notSold": "haiuzwi tena",
     "lots": {

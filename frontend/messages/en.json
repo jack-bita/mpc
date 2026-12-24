@@ -1666,6 +1666,14 @@
       "before": "Previous page",
       "after": "Next page"
     },
+    "page": {
+      "none": "No product was chosen.",
+      "sidesLabel": "What is left on each side",
+      "total": "Total",
+      "lots": "Batches",
+      "lotsOf": "Batches of {side}",
+      "toProduct": "Its prices and details"
+    },
     "belowZero": "more was sold than was recorded as received",
     "notSold": "no longer sold",
     "lots": {
