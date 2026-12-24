@@ -1,5 +1,6 @@
 // sales-left-open.test.tsx — Mauzo left open on today (SALE-17), as it asks for all of itself again every minute: what
-// the person is reading, and where the keyboard stands, stay put. What it says of the laptops is last-sent.test.tsx's.
+// the person is reading, and where the keyboard stands, stay put; and the page notices midnight by itself. What it says
+// of the laptops is last-sent.test.tsx's.
 import {
   act,
   fireEvent,
@@ -243,5 +244,63 @@ describe("the keyboard on a sale", () => {
     await aMinutePasses();
     await screen.findByText("Neema · Dawa");
     expect(document.activeElement).toBe(ashas);
+  });
+});
+
+describe("Onyesha zaidi, still on its way as the minute passes", () => {
+  it("brings its sales all the same", async () => {
+    answer("GET", SALES_ROUTE, {
+      status: 200,
+      body: salesPage([saleRow()], {
+        next: `http://shop.test${SALES_ROUTE}?cursor=cD0x&day=${TODAY}`,
+      }),
+    });
+    render(<OnItsPage />);
+    const more = await screen.findByRole("button", { name: "Onyesha zaidi" });
+
+    const bring = answersLater(
+      SALES_ROUTE,
+      salesPage([saleRow({ by: "Baraka" })]),
+    );
+    fireEvent.click(more);
+    await waitFor(() => expect(times(SALES_ROUTE)).toBe(2));
+    await aMinutePasses();
+    await bring();
+
+    expect(await screen.findByText("Baraka · Dawa")).toBeTruthy();
+    expect(screen.getByText("Asha · Dawa")).toBeTruthy();
+  });
+});
+
+describe("midnight", () => {
+  it("is noticed by the page's own minute: the day stays, no longer called today, and › opens the new one", async () => {
+    // 23:59:30 in Arusha.
+    vi.setSystemTime(new Date("2026-12-23T20:59:30Z"));
+    render(<OnItsPage />);
+    expect(
+      await screen.findByRole("list", { name: "Kompyuta zimetuma lini" }),
+    ).toBeTruthy();
+
+    answer("GET", TOTALS_ROUTE, {
+      status: 200,
+      body: dayTotals(TODAY, { today: "2026-12-24" }),
+    });
+    await aMinutePasses();
+
+    expect(
+      await screen.findByRole("button", { name: "Jumatano 23/12" }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "Siku inayofuata" })
+        .getAttribute("aria-disabled"),
+    ).not.toBe("true");
+    // Over: nothing more is said of the laptops, and nothing asked by the clock.
+    expect(
+      screen.queryByRole("list", { name: "Kompyuta zimetuma lini" }),
+    ).toBeNull();
+    const askedSoFar = times(TOTALS_ROUTE);
+    await aMinutePasses();
+    expect(times(TOTALS_ROUTE)).toBe(askedSoFar);
   });
 });

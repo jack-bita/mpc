@@ -325,6 +325,23 @@ describe("a page left open", () => {
     await waitFor(() => expect(times(TOTALS_ROUTE)).toBe(2));
   });
 
+  it("says the times within the minute on a phone a day ahead, once the server says that the day is today", async () => {
+    // Thursday, by the phone, so Wednesday seems over until the server's first answer.
+    vi.setSystemTime(new Date("2026-12-24T15:00:00Z"));
+    open(`/sales/?day=${TODAY}`);
+    theShopHas(laptop());
+    render(<OnItsPage />);
+    await screen.findByRole("button", { name: "Leo, Jumatano 23/12" });
+    // Not asked for yet, which is no failure to speak of.
+    expect(
+      screen.queryByText("Haijulikani kompyuta zimetuma lini."),
+    ).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_EVERY));
+
+    expect(await sentLines()).toEqual(["Laptop ya Dawa: imetuma 12:05"]);
+  });
+
   it("asks nothing more for a period that is over", async () => {
     open("/sales/?day=2026-12-22");
     theShopHas(laptop());

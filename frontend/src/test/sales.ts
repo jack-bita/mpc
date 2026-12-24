@@ -1,5 +1,6 @@
 // sales.ts — a made-up shop's sales, for tests: a period's totals, a day's sales and one sale as the server answers them
-// (SALE-17), its laptops with when each last sent, and who may see them. Tests only. Fake data: every name, product, price and id is made up.
+// (SALE-17), its laptops with when each last sent, and who may see them. Tests only. Fake data: every name, product,
+// price and id is made up.
 import type { components } from "@/api/schema";
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 
