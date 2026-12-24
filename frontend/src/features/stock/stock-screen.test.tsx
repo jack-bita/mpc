@@ -5,6 +5,8 @@
 //     nothing      Hakuna, never "Imeisha"; below zero: the minus, and words that say what it means
 //     the sides    a tab each, one side's numbers never under the other's name; no tabs for someone of one side
 //     the search   asked once the typing pauses, kept in the address, on the open side alone
+//     Panga        A hadi Z or Z hadi A, and 10, 20, 50 or 100 at a time, in a sheet, kept in the address
+//     the pages    "11–20 kati ya 23" between ‹ and ›; anything that changes the list goes back to the first
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,7 +30,13 @@ const BABA = whoIsHere([
 ]);
 const ASHA = whoIsHere([{ side: DAWA, permissions: ["sale.write"] }]);
 
-type Asked = { side: string | null; q: string };
+type Asked = {
+  side: string | null;
+  q: string;
+  order: string | null;
+  size: number;
+  page: number;
+};
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/stock/");
@@ -47,7 +55,13 @@ function theShelvesHold(
 
 function whatWasAsked(request: Request): Asked {
   const query = new URL(request.url).searchParams;
-  return { side: query.get("side"), q: query.get("q") ?? "" };
+  return {
+    side: query.get("side"),
+    q: query.get("q") ?? "",
+    order: query.get("order"),
+    size: Number(query.get("size")),
+    page: Number(query.get("page")),
+  };
 }
 
 /** What the page asked of the stock, in order. */
@@ -264,9 +278,9 @@ describe("Mzigo's search", () => {
       fireEvent.change(searchBox(), { target: { value: typed } });
 
     await waitFor(async () => expect(await lines()).toHaveLength(1));
-    expect(asks()).toEqual([
-      { side: DAWA.id, q: "" },
-      { side: DAWA.id, q: "kupe" },
+    expect(asks().map(({ side, q }) => [side, q])).toEqual([
+      [DAWA.id, ""],
+      [DAWA.id, "kupe"],
     ]);
     expect(new URLSearchParams(window.location.search).get("q")).toBe("kupe");
   });
@@ -329,5 +343,263 @@ describe("Mzigo's search", () => {
     render(<StockScreen />);
 
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+/** A shelf of 23 products, Bidhaa 01 to Bidhaa 23, paged and ordered as the server does it. */
+function twentyThree({ order, size, page }: Asked) {
+  const names = Array.from(
+    { length: 23 },
+    (_, at) => `Bidhaa ${String(at + 1).padStart(2, "0")}`,
+  );
+  if (order === "za") names.reverse();
+  const pages = Math.ceil(names.length / size);
+  const shown = Math.min(page, pages);
+  return stockAnswer(
+    names
+      .slice((shown - 1) * size, shown * size)
+      .map((name) => stockRow({ name })),
+    { count: names.length, size, pages, page: shown },
+  );
+}
+
+const button = (name: string) => screen.getByRole("button", { name });
+const firstLine = async () => (await lines())[0]?.slice(0, "Bidhaa 01".length);
+const inTheAddress = () =>
+  Object.fromEntries(new URLSearchParams(window.location.search));
+const greyedOut = (name: string) =>
+  button(name).getAttribute("aria-disabled") === "true";
+
+/** Panga: picks each of `rows`, then Onyesha. */
+async function arrange(...rows: string[]): Promise<void> {
+  fireEvent.click(button("Panga"));
+  const sheet = within(await screen.findByRole("dialog", { name: "Panga" }));
+  for (const row of rows)
+    fireEvent.click(sheet.getByRole("radio", { name: row }));
+  fireEvent.click(sheet.getByRole("button", { name: "Onyesha" }));
+}
+
+describe("Panga", () => {
+  it("asks for A to Z, 20 at a time, until told otherwise", async () => {
+    theShelvesHold(twentyThree);
+
+    render(<StockScreen />);
+
+    expect(await lines()).toHaveLength(20);
+    expect(asks()).toEqual([
+      { side: DAWA.id, q: "", order: "az", size: 20, page: 1 },
+    ]);
+    fireEvent.click(button("Panga"));
+    const sheet = within(await screen.findByRole("dialog", { name: "Panga" }));
+    expect(
+      sheet
+        .getAllByRole("radio")
+        .map((row) => [
+          row.closest("label")?.textContent,
+          row.getAttribute("aria-checked"),
+        ]),
+    ).toEqual([
+      ["A hadi Z", "true"],
+      ["Z hadi A", "false"],
+      ["10", "false"],
+      ["20", "true"],
+      ["50", "false"],
+      ["100", "false"],
+    ]);
+  });
+
+  it("shows the list in the order and size picked, and keeps them in the address", async () => {
+    theShelvesHold(twentyThree);
+    render(<StockScreen />);
+    await lines();
+
+    await arrange("Z hadi A", "10");
+
+    await waitFor(async () => expect(await lines()).toHaveLength(10));
+    expect(await firstLine()).toBe("Bidhaa 23");
+    expect(inTheAddress()).toEqual({ order: "za", size: "10" });
+    // One question for the two choices, not one each.
+    expect(asks().slice(1)).toEqual([
+      { side: DAWA.id, q: "", order: "za", size: 10, page: 1 },
+    ]);
+  });
+
+  it("says nothing in the address of the order and size the page opens with", async () => {
+    window.history.replaceState(null, "", "/stock/?order=za&size=10");
+    theShelvesHold(twentyThree);
+    render(<StockScreen />);
+    expect(await firstLine()).toBe("Bidhaa 23");
+
+    await arrange("A hadi Z", "20");
+
+    await waitFor(async () => expect(await firstLine()).toBe("Bidhaa 01"));
+    expect(inTheAddress()).toEqual({});
+  });
+
+  it("leaves the list as it was on Ghairi", async () => {
+    theShelvesHold(twentyThree);
+    render(<StockScreen />);
+    await lines();
+
+    fireEvent.click(button("Panga"));
+    const sheet = within(await screen.findByRole("dialog", { name: "Panga" }));
+    fireEvent.click(sheet.getByRole("radio", { name: "Z hadi A" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Ghairi" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await firstLine()).toBe("Bidhaa 01");
+    expect(asks()).toHaveLength(1);
+  });
+
+  it("opens as its address says, and as usual for what the address gets wrong", async () => {
+    window.history.replaceState(null, "", "/stock/?order=za&size=10&page=3");
+    theShelvesHold(twentyThree);
+    const { unmount } = render(<StockScreen />);
+    expect(await firstLine()).toBe("Bidhaa 03");
+    expect(await lines()).toHaveLength(3);
+    unmount();
+
+    // Typed by hand: the server would refuse each, and a page that opens on a refusal helps nobody.
+    window.history.replaceState(null, "", "/stock/?order=bei&size=7&page=-2");
+    render(<StockScreen />);
+    expect(await firstLine()).toBe("Bidhaa 01");
+    expect(asks().at(-1)).toMatchObject({ order: "az", size: 20, page: 1 });
+  });
+});
+
+describe("Mzigo's pages", () => {
+  const range = () =>
+    screen.getByRole("navigation", { name: "Kurasa" }).textContent;
+
+  it("moves by ‹ and ›, says which products these are, and stops at each end", async () => {
+    window.history.replaceState(null, "", "/stock/?size=10");
+    theShelvesHold(twentyThree);
+
+    render(<StockScreen />);
+    await lines();
+    expect(range()).toBe("1–10 kati ya 23");
+    // Greyed out, and still there: a button that went would take the keyboard's place with it.
+    expect([
+      greyedOut("Ukurasa uliotangulia"),
+      greyedOut("Ukurasa unaofuata"),
+    ]).toEqual([true, false]);
+
+    fireEvent.click(button("Ukurasa unaofuata"));
+    await waitFor(() => expect(range()).toBe("11–20 kati ya 23"));
+    expect(inTheAddress()).toEqual({ size: "10", page: "2" });
+    fireEvent.click(button("Ukurasa unaofuata"));
+    await waitFor(() => expect(range()).toBe("21–23 kati ya 23"));
+    expect(greyedOut("Ukurasa unaofuata")).toBe(true);
+
+    fireEvent.click(button("Ukurasa uliotangulia"));
+    fireEvent.click(button("Ukurasa uliotangulia"));
+    await waitFor(() => expect(range()).toBe("1–10 kati ya 23"));
+    expect(inTheAddress()).toEqual({ size: "10" });
+  });
+
+  it("counts the products of a list that fits, with no arrows", async () => {
+    theShelvesHold(() => stockAnswer([stockRow(), stockRow()]));
+
+    render(<StockScreen />);
+
+    expect(await screen.findByText("1–2 kati ya 2")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Ukurasa unaofuata" }),
+    ).toBeNull();
+  });
+
+  it("goes back to the first page when the search, the side or Panga changes the list", async () => {
+    // Page 3 of Dawa says nothing of page 3 of Vyakula, nor of what "kupe" finds.
+    const onPageThree = async () => {
+      window.history.replaceState(null, "", "/stock/?size=10&page=3");
+      const page = render(<StockScreen />);
+      await waitFor(() => expect(range()).toBe("21–23 kati ya 23"));
+      return page;
+    };
+    theShelvesHold(twentyThree);
+
+    const first = await onPageThree();
+    fireEvent.change(searchBox(), { target: { value: "bidhaa" } });
+    await waitFor(() =>
+      expect(inTheAddress()).toEqual({ size: "10", q: "bidhaa" }),
+    );
+    await waitFor(() => expect(range()).toBe("1–10 kati ya 23"));
+    first.unmount();
+
+    const second = await onPageThree();
+    fireEvent.click(screen.getByRole("tab", { name: "Vyakula" }));
+    await lines("Vyakula");
+    expect(inTheAddress()).toEqual({ size: "10", side: VYAKULA.id });
+    second.unmount();
+
+    await onPageThree();
+    await arrange("50");
+    await waitFor(() => expect(inTheAddress()).toEqual({ size: "50" }));
+
+    // Never page 3 of the new list on the way there.
+    expect(
+      asks().filter(
+        ({ page, q, side, size }) =>
+          page === 3 && (q !== "" || side !== DAWA.id || size !== 10),
+      ),
+    ).toEqual([]);
+  });
+
+  it("shows the last page for an address past the end, and moves from there", async () => {
+    // Products were stopped since the address was kept.
+    window.history.replaceState(null, "", "/stock/?size=10&page=9");
+    theShelvesHold(twentyThree);
+
+    render(<StockScreen />);
+    await lines();
+
+    expect(range()).toBe("21–23 kati ya 23");
+    fireEvent.click(button("Ukurasa uliotangulia"));
+    await waitFor(() => expect(range()).toBe("11–20 kati ya 23"));
+  });
+
+  it("brings the top of the new page into sight, with the keyboard still on the arrow", async () => {
+    // › stands under the last line of a long page: without this, the new page would open at its end.
+    const intoSight = vi.spyOn(Element.prototype, "scrollIntoView");
+    window.history.replaceState(null, "", "/stock/?size=10");
+    theShelvesHold(twentyThree);
+    render(<StockScreen />);
+    await lines();
+    expect(intoSight).not.toHaveBeenCalled();
+    button("Ukurasa unaofuata").focus();
+
+    fireEvent.click(button("Ukurasa unaofuata"));
+    await waitFor(() => expect(range()).toBe("11–20 kati ya 23"));
+
+    expect(intoSight).toHaveBeenCalledTimes(1);
+    expect((intoSight.mock.contexts[0] as Element).textContent).toContain(
+      "Bidhaa 11",
+    );
+    expect(document.activeElement).toBe(button("Ukurasa unaofuata"));
+    intoSight.mockRestore();
+  });
+
+  it("says a page is on its way under the list, and takes a second tap on › as one more page", async () => {
+    window.history.replaceState(null, "", "/stock/?size=10");
+    answer("GET", ME, { status: 200, body: BABA });
+    let slowly = false;
+    answer("GET", STOCK_ROUTE, (request) =>
+      slowly
+        ? new Promise<Response>(() => undefined)
+        : Response.json(twentyThree(whatWasAsked(request))),
+    );
+    render(<StockScreen />);
+    await lines();
+    slowly = true;
+
+    fireEvent.click(button("Ukurasa unaofuata"));
+    await waitFor(() => expect(range()).toBe("Subiri kidogo…"));
+    fireEvent.click(button("Ukurasa unaofuata"));
+
+    await waitFor(() => expect(asks().at(-1)?.page).toBe(3));
+    // Not a search: nothing is said by the box.
+    expect(screen.queryByText("Inatafuta…")).toBeNull();
+    // Page 1's lines are still there to read meanwhile.
+    expect(await firstLine()).toBe("Bidhaa 01");
   });
 });

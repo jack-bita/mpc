@@ -1653,6 +1653,19 @@
     },
     "close": "Nothing matches “{typed}”. These come close:",
     "nothing": "None left",
+    "arrange": {
+      "title": "Arrange",
+      "order": "Order",
+      "orders": { "az": "A to Z", "za": "Z to A" },
+      "size": "How many to show",
+      "show": "Show"
+    },
+    "pages": {
+      "label": "Pages",
+      "range": "{first, number}–{last, number} of {count, number}",
+      "before": "Previous page",
+      "after": "Next page"
+    },
     "belowZero": "more was sold than was recorded as received",
     "notSold": "no longer sold",
     "lots": {

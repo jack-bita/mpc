@@ -1653,6 +1653,19 @@
     },
     "close": "Hakuna inayolingana na “{typed}”. Zinazokaribia:",
     "nothing": "Hakuna",
+    "arrange": {
+      "title": "Panga",
+      "order": "Mpangilio",
+      "orders": { "az": "A hadi Z", "za": "Z hadi A" },
+      "size": "Onyesha",
+      "show": "Onyesha"
+    },
+    "pages": {
+      "label": "Kurasa",
+      "range": "{first, number}–{last, number} kati ya {count, number}",
+      "before": "Ukurasa uliotangulia",
+      "after": "Ukurasa unaofuata"
+    },
     "belowZero": "zimeuzwa zaidi ya mzigo ulioandikwa",
     "notSold": "haiuzwi tena",
     "lots": {

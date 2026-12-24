@@ -8,10 +8,11 @@
 // "use client": it asks use-intl for words (use-client.test.ts).
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { ChevronDown } from "lucide-react";
+import type { Ref } from "react";
 import { useTranslations } from "use-intl";
 
+import { ArrowButton } from "@/components/arrow-button";
 import { Button } from "@/components/design/button";
 import type {
   MonthNumber,
@@ -99,12 +100,11 @@ export function PeriodSwitch({
       }
     >
       {movable ? (
-        <Arrow
+        <ArrowButton
+          to="before"
           name={t(`before.${movable.kind}`)}
           onPress={() => onMove("before")}
-        >
-          <ChevronLeft aria-hidden className="size-6" />
-        </Arrow>
+        />
       ) : null}
       {/* Said as the period changes, and a heading, so a screen reader can jump to it. */}
       <h2 aria-live="polite" className="min-w-0">
@@ -123,42 +123,14 @@ export function PeriodSwitch({
         </Button>
       </h2>
       {movable ? (
-        <Arrow
+        <ArrowButton
+          to="after"
           name={t(`after.${movable.kind}`)}
           // Nothing after the period that holds today has been sold yet.
           disabled={spanOf(movable).last >= today}
           onPress={() => onMove("after")}
-        >
-          <ChevronRight aria-hidden className="size-6" />
-        </Arrow>
+        />
       ) : null}
     </nav>
-  );
-}
-
-/** ‹ or ›: a square button as tall as a normal one, named by a word, as a screen reader can't read an arrow. */
-function Arrow({
-  name,
-  disabled = false,
-  onPress,
-  children,
-}: {
-  name: string;
-  disabled?: boolean;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Button
-      kind="second"
-      size="normal"
-      aria-label={name}
-      className="w-(--control-normal) px-0"
-      disabled={disabled}
-      focusableWhenDisabled
-      onClick={onPress}
-    >
-      {children}
-    </Button>
   );
 }
