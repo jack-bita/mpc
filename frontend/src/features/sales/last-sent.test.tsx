@@ -101,6 +101,29 @@ describe("when each laptop last sent", () => {
     ]);
   });
 
+  it("says how many records still wait on a laptop that sent only a part of them", async () => {
+    // Dawa's laptop was offline all day, and sends what it holds a part at a time.
+    theShopHas(
+      laptop({ unsent_count: 3 }),
+      laptop({ name: "Laptop ya pili", unsent_count: 1 }),
+      laptop({ name: "Laptop ya tatu", unsent_count: 0 }),
+      laptop({
+        name: "Laptop ya ghala",
+        last_synced_at: null,
+        unsent_count: null,
+      }),
+    );
+
+    render(<OnItsPage />);
+
+    expect(await sentLines()).toEqual([
+      "Laptop ya Dawa: imetuma 12:05 Kumbukumbu 3 zinasubiri kutumwa.",
+      "Laptop ya pili: imetuma 12:05 Kumbukumbu 1 inasubiri kutumwa.",
+      "Laptop ya tatu: imetuma 12:05",
+      "Laptop ya ghala: bado haijatuma",
+    ]);
+  });
+
   it("takes its days from the shop's clock, not from the world's", async () => {
     // 00:10 on Wednesday in Arusha, Tuesday still in UTC; and 23:50 on Tuesday.
     theShopHas(
