@@ -434,6 +434,14 @@ function SalesList({
       firstNew.current = null;
     }
   }, [shown, moreError]);
+  // The sale the keyboard stands on. The server answers so many at a time, so a new sale pushes the oldest on show off
+  // the list, to come again with Onyesha zaidi; with the keyboard on it, Tab would start again at the page's top.
+  const standing = useRef<Element | null>(null);
+  useEffect(() => {
+    if (standing.current === null || standing.current.isConnected) return;
+    standing.current = null;
+    [...(list.current?.querySelectorAll("a") ?? [])].at(-1)?.focus();
+  }, [sales]);
 
   if (shown === 0) return <p>{t("none.day")}</p>;
   return (
@@ -441,6 +449,9 @@ function SalesList({
       <Card className="py-0">
         <ul
           ref={list}
+          onFocus={(event) => (standing.current = event.target)}
+          // React keeps quiet while it takes a line away, so this hears the person leave, never the line.
+          onBlur={() => (standing.current = null)}
           role="list"
           aria-label={t("listLabel")}
           className="divide-y divide-border"

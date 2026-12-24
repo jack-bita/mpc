@@ -1,6 +1,12 @@
 // sales-left-open.test.tsx — Mauzo left open on today (SALE-17), as it asks for all of itself again every minute: what
 // the person is reading, and where the keyboard stands, stay put. What it says of the laptops is last-sent.test.tsx's.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ASK_AGAIN_EVERY } from "@/features/devices/device-health";
@@ -11,6 +17,7 @@ import {
   dayTotals,
   laptop,
   LAPTOPS_ROUTE,
+  type SaleRow,
   saleRow,
   SALES_ROUTE,
   salesPage,
@@ -161,5 +168,80 @@ describe("a reason on show", () => {
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(""),
     );
+  });
+});
+
+describe("the keyboard on a sale", () => {
+  it("goes to the last sale on show when a new one pushes its own off the list", async () => {
+    const [asha, baraka, neema] = [
+      saleRow(),
+      saleRow({ by: "Baraka" }),
+      saleRow({ by: "Neema" }),
+    ];
+    const showing = (...rows: SaleRow[]) =>
+      answer("GET", SALES_ROUTE, {
+        status: 200,
+        body: salesPage(rows, {
+          next: `http://shop.test${SALES_ROUTE}?cursor=cD0x&day=${TODAY}`,
+        }),
+      });
+    showing(baraka!, asha!);
+    render(<OnItsPage />);
+    const list = await screen.findByRole("list", { name: LIST });
+    within(list).getAllByRole("link").at(-1)!.focus();
+
+    // The server answers so many at a time: Neema's new sale leaves Asha's, the oldest, for Onyesha zaidi.
+    showing(neema!, baraka!);
+    await aMinutePasses();
+
+    await screen.findByText("Neema · Dawa");
+    expect(screen.queryByText("Asha · Dawa")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(list).getAllByRole("link").at(-1),
+      ),
+    );
+  });
+
+  it("stays where the person took it, though the sale it stood on before goes", async () => {
+    const asha = saleRow();
+    answer("GET", SALES_ROUTE, { status: 200, body: salesPage([asha]) });
+    render(<OnItsPage />);
+    (await screen.findByRole("link", { name: /Asha/ })).focus();
+    const day = screen.getByRole("button", { name: "Leo, Jumatano 23/12" });
+    day.focus();
+
+    answer("GET", SALES_ROUTE, {
+      status: 200,
+      body: salesPage([saleRow({ by: "Neema" })]),
+    });
+    await aMinutePasses();
+
+    await screen.findByText("Neema · Dawa");
+    expect(document.activeElement).toBe(day);
+  });
+
+  it("stays on its sale when a new one only moves it down, and nowhere when it stood nowhere", async () => {
+    const asha = saleRow();
+    answer("GET", SALES_ROUTE, { status: 200, body: salesPage([asha]) });
+    render(<OnItsPage />);
+    const ashas = await screen.findByRole("link", { name: /Asha/ });
+
+    answer("GET", SALES_ROUTE, {
+      status: 200,
+      body: salesPage([saleRow({ by: "Baraka" }), asha]),
+    });
+    await aMinutePasses();
+    await screen.findByText("Baraka · Dawa");
+    expect(document.activeElement).toBe(document.body);
+
+    ashas.focus();
+    answer("GET", SALES_ROUTE, {
+      status: 200,
+      body: salesPage([saleRow({ by: "Neema" }), asha]),
+    });
+    await aMinutePasses();
+    await screen.findByText("Neema · Dawa");
+    expect(document.activeElement).toBe(ashas);
   });
 });
