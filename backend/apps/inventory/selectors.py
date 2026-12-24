@@ -1,0 +1,152 @@
+"""apps/inventory/selectors.py — what other code reads of the shop's stock (03 §5).
+
+What is left of each product on one side's shelf (side_stock), for *Mzigo*, the office page (STK-10): the products a
+page at a time, in the order of their names, each with its total and, for one that tracks lots, how many it holds and
+when the first one ends.
+
+    Dawa      Amitraz 12.5% 100 ml    4.1 L
+              Ivermectin 1% 50 ml     1.4 L    2 lots, the first ends 18 Jan 2027
+
+products_on_shelves(rows, sides): which products have a shelf there at all: those sold there now, and those no longer
+sold whose goods are still on it.
+
+Every number is a StockBalance's, the running total beside the stock book, which always equals the book's sum (S1); the
+book itself is never added up here. In the product's base unit, with its vipimo beside it: the app writes "chupa 28",
+by the one function *Uza* writes it with (stockText), so the two screens never part. No buying price, the product's or
+a lot's: those are behind cost.view (02 §17).
+"""
+
+import datetime as dt
+import uuid
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+from django.core.paginator import Paginator
+from django.db.models import Q, QuerySet, TextChoices
+
+from apps.catalog.models import Product, ProductSide, ProductStatus, SellingUnit, SellingUnitStatus
+from apps.catalog.selectors import by_name, on_the_list, products_found, products_sold_on
+from apps.inventory.models import StockBalance
+
+
+class NameOrder(TextChoices):
+    # Panga's two orders (Jack, STK-10).
+    A_TO_Z = "az", "A to Z"
+    Z_TO_A = "za", "Z to A"
+
+
+@dataclass(frozen=True)
+class StockRow:
+    # One line of Mzigo: a product, and what is left of it on the side asked about.
+    id: uuid.UUID
+    name: str
+    # False for a product no longer sold there, or stopped altogether, whose goods are still on the shelf.
+    sold_here: bool
+    base_unit: str
+    # The vipimo it is sold in now, which the app counts the stock in; the stopped ones are nobody's word for it.
+    units: list[SellingUnit]
+    quantity: Decimal
+    # For a product that tracks lots: how many the shelf holds some of, and the nearest date among them; None when it
+    # holds none, or when nobody could read the date of any.
+    lots: int
+    first_expiry: dt.date | None
+
+
+@dataclass(frozen=True)
+class StockPage:
+    # One page of Mzigo's list, with what "1–10 kati ya 13" and ‹ › need.
+    rows: list[StockRow]
+    count: int
+    page: int
+    pages: int
+    # Nothing held the typed text, and these only come close to it (products_found).
+    close: bool
+
+
+def products_on_shelves(rows: QuerySet[Product], sides: Collection[uuid.UUID] | None) -> QuerySet[Product]:
+    """The products among `rows` with a shelf on one of `sides` at least; None: any side. Those sold there now, whatever
+    is left of them; and those no longer sold, by the side or by the whole shop, while some is still there: eighteen
+    bottles of a stopped product are still the shop's, and off the list nobody would know of them."""
+    held = StockBalance.objects.exclude(quantity=0)
+    if sides is not None:
+        held = held.filter(location__side_id__in=sides)
+    sold = products_sold_on(on_the_list(rows), sides)
+    return rows.filter(Q(pk__in=sold.values("pk")) | Q(pk__in=held.values("product_id")))
+
+
+def side_stock(
+    rows: QuerySet[Product], *, side: uuid.UUID, typed: str, order: NameOrder, size: int, page: int
+) -> StockPage:
+    """What is left on `side`'s shelf of each product among `rows`, `size` of them, the `page`th so many. `typed`: only
+    those the search finds, by *Bidhaa*'s own rules; "" for all. `rows` is what the person may see. A page past the end
+    is the last one: the list may have got shorter since the page before it was read. A few questions to the database,
+    the same number for ten products or a hundred. Read inside the shop."""
+    found = products_found(products_on_shelves(rows, [side]), typed)
+    pages = Paginator(by_name(found.products, backwards=order is NameOrder.Z_TO_A), size)
+    # get_page, never page(): it answers the last page for one past the end, where page() would raise.
+    shown = pages.get_page(page)
+    return StockPage(
+        rows=_stock_rows(list(shown.object_list), side),
+        count=pages.count,
+        page=shown.number,
+        pages=pages.num_pages,
+        close=found.close,
+    )
+
+
+def _stock_rows(products: Sequence[Product], side: uuid.UUID) -> list[StockRow]:
+    # Each of `products` as a line, in their order: three queries for the page, never one per product.
+    ids = [product.pk for product in products]
+    sold = set(
+        ProductSide.objects.filter(product_id__in=ids, side_id=side, sold_here=True).values_list(
+            "product_id", flat=True
+        )
+    )
+    units = _units_in_use(ids)
+    # A lot sold out keeps its total at 0 for ever (STK-1), so those are left in the database: a drug would otherwise
+    # bring every lot it ever had.
+    held: dict[uuid.UUID, list[StockBalance]] = defaultdict(list)
+    for total in (
+        StockBalance.objects.filter(product_id__in=ids, location__side_id=side)
+        .exclude(quantity=0)
+        .select_related("batch")
+    ):
+        held[total.product_id].append(total)
+
+    lines = []
+    for product in products:
+        totals = held[product.pk]
+        # Only lots with something in them: one below 0 has no bottle whose date anyone could read.
+        lots = [total.batch for total in totals if total.batch is not None and total.quantity > 0]
+        lines.append(
+            StockRow(
+                id=product.pk,
+                name=product.name,
+                sold_here=product.status == ProductStatus.ACTIVE and product.pk in sold,
+                # The code, already on the product's own row: `.base_unit` would fetch the unit once per product.
+                base_unit=product.base_unit_id,
+                units=units[product.pk],
+                quantity=_sum(totals),
+                lots=len(lots),
+                first_expiry=min((lot.expiry_date for lot in lots if lot.expiry_date is not None), default=None),
+            )
+        )
+    return lines
+
+
+def _units_in_use(products: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[SellingUnit]]:
+    # Each product's vipimo not stopped, the counter's first pick first, then as they were added (the id is
+    # time-ordered), so an answer reads the same each time.
+    units: dict[uuid.UUID, list[SellingUnit]] = defaultdict(list)
+    for unit in SellingUnit.objects.filter(product_id__in=products, status=SellingUnitStatus.ACTIVE).order_by(
+        "-is_default", "id"
+    ):
+        units[unit.product_id].append(unit)
+    return units
+
+
+def _sum(totals: Iterable[StockBalance]) -> Decimal:
+    # Exact, as Decimals are (rule 3); 0 for a shelf the product never reached.
+    return sum((total.quantity for total in totals), Decimal(0))

@@ -2153,6 +2153,102 @@
                 }
             }
         },
+        "/api/v1/inventory/stock/": {
+            "get": {
+                "operationId": "inventory_stock_list",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "order",
+                        "schema": {
+                            "enum": [
+                                "az",
+                                "za"
+                            ],
+                            "type": "string",
+                            "default": "az",
+                            "minLength": 1
+                        },
+                        "description": "By name.\n\n* `az` - A to Z\n* `za` - Z to A"
+                    },
+                    {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        },
+                        "description": "Which page, from 1; past the end, the last one is answered."
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string",
+                            "default": "",
+                            "maxLength": 100
+                        },
+                        "description": "A product's name, other name, or a name or synonym of a tag it carries; case and accents ignored."
+                    },
+                    {
+                        "in": "query",
+                        "name": "side",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Whose shelf: one of the sides the person sees.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "size",
+                        "schema": {
+                            "enum": [
+                                10,
+                                20,
+                                50,
+                                100
+                            ],
+                            "type": "integer",
+                            "default": 20
+                        },
+                        "description": "How many products a page.\n\n* `10` - 10\n* `20` - 20\n* `50` - 50\n* `100` - 100"
+                    }
+                ],
+                "tags": [
+                    "inventory"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockAnswer"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/people/devices/": {
             "get": {
                 "operationId": "people_devices_list",
@@ -6694,6 +6790,40 @@
                     "effective_from",
                     "id",
                     "set_by"
+                ]
+            },
+            "CountedUnit": {
+                "type": "object",
+                "properties": {
+                    "factor": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "description": "Base units in one: 50 kg in a bag."
+                    },
+                    "word_one": {
+                        "type": "string",
+                        "description": "Its word for one: \"mfuko\"."
+                    },
+                    "word_many": {
+                        "type": "string",
+                        "description": "Its word for many: \"mifuko\"."
+                    },
+                    "is_weighed": {
+                        "type": "boolean",
+                        "description": "Sold by the scale, with decimals: a kilo."
+                    },
+                    "is_default": {
+                        "type": "boolean",
+                        "description": "The counter's first pick."
+                    }
+                },
+                "required": [
+                    "factor",
+                    "is_default",
+                    "is_weighed",
+                    "word_many",
+                    "word_one"
                 ]
             },
             "DayDecision": {
@@ -12273,6 +12403,47 @@
                 "type": "string",
                 "description": "* `active` - Active\n* `suspended` - Suspended\n* `left` - Left"
             },
+            "StockAnswer": {
+                "type": "object",
+                "properties": {
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "How many products in all, on every page."
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "pages": {
+                        "type": "integer"
+                    },
+                    "size": {
+                        "type": "integer"
+                    },
+                    "close": {
+                        "type": "boolean",
+                        "description": "True when nothing held the typed text, and these products only come close to it."
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StockRow"
+                        }
+                    }
+                },
+                "required": [
+                    "close",
+                    "count",
+                    "page",
+                    "pages",
+                    "rows",
+                    "size",
+                    "today"
+                ]
+            },
             "StockBalanceChange": {
                 "type": "object",
                 "properties": {
@@ -12351,6 +12522,59 @@
                     "product",
                     "quantity",
                     "side"
+                ]
+            },
+            "StockRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sold_here": {
+                        "type": "boolean",
+                        "description": "False when the side sells it no more, or the shop has stopped it, and some is still on the shelf."
+                    },
+                    "base_unit": {
+                        "type": "string",
+                        "description": "The unit the quantity is in: kg, L, pcs or m."
+                    },
+                    "units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CountedUnit"
+                        },
+                        "description": "The vipimo it is sold in now, the first pick first."
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,17}(?:\\.\\d{0,3})?$",
+                        "description": "What is left, in the base unit; below 0 when more was sold."
+                    },
+                    "lots": {
+                        "type": "integer",
+                        "description": "How many lots the shelf holds some of; 0 for a product without lots."
+                    },
+                    "first_expiry": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "The nearest date among those lots; none when no lot's date is known."
+                    }
+                },
+                "required": [
+                    "base_unit",
+                    "first_expiry",
+                    "id",
+                    "lots",
+                    "name",
+                    "quantity",
+                    "sold_here",
+                    "units"
                 ]
             },
             "StoppedLine": {

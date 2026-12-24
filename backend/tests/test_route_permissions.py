@@ -52,6 +52,7 @@ from apps.core.api import base
 from apps.core.api.base import CreateOnceMixin, ShopViewSet
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.tenancy import shop_context
+from apps.inventory.api.views import StockViewSet
 from apps.people.models import Device, StaffMember, User
 from apps.people.services import add_staff, end_permission, grant_permission, mark_left, suspend
 from apps.shops.api.views import ClosureViewSet, SettingViewSet, SideViewSet
@@ -565,6 +566,14 @@ def test_product_routes_name_their_permissions() -> None:
         "cost_history": Permission.COST_VIEW,
     }
     assert ProductViewSet.side_field is None
+
+
+def test_stock_routes_name_their_permissions() -> None:
+    # What is left on a side asks no key of its own: whoever works there sees it, a seller too, as *Uza* tells them the
+    # same (Jack, STK-10: A). Its rows are the products of the whole shop, which the route keeps to the sides whose
+    # shelves they stand on itself (base_rows). Written out in full, as above.
+    assert StockViewSet.action_permissions == {"list": base.SEES_THE_SIDE}
+    assert StockViewSet.side_field is None
 
 
 def test_unit_routes_name_their_permissions() -> None:
