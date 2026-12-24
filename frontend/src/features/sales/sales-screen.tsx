@@ -95,17 +95,24 @@ export function SalesScreen({
   // The page's clock, as the month pages keep it: the day it opened on, kept until the person moves, and today, as it is
   // now, which › stops at.
   const { openedAt, now } = usePagesClock();
-  // Today as the server last said it, as a phone's date can be wrong; the phone's own count, on the shop's clock, only
-  // until it first answers. The latest one said: an answer kept from before midnight must not bring yesterday back.
-  const [lastSaid, setLastSaid] = useState<string | null>(null);
+  // Both days as the server says them, as a phone's date can be wrong: the one it said first, and the latest, as an
+  // answer kept from before midnight must not bring yesterday back. The phone's own count, on the shop's clock, only until
+  // the server answers: by it alone, a phone a day behind opened on yesterday, with no "Leo" to say so (the review).
+  const [serverSaid, setServerSaid] = useState<{
+    first: string;
+    latest: string;
+  } | null>(null);
+  const openedOn =
+    serverSaid?.first ??
+    (timezone === null ? null : shopToday(timezone, openedAt));
   const today =
-    lastSaid ?? (timezone === null ? null : shopToday(timezone, now));
+    serverSaid?.latest ?? (timezone === null ? null : shopToday(timezone, now));
   // Read from the address at each draw, and kept nowhere else, so the page can never show one period under another's
   // address.
   const period =
-    timezone === null || today === null
+    openedOn === null || today === null
       ? null
-      : periodFrom(asked, shopToday(timezone, openedAt), today);
+      : periodFrom(asked, openedOn, today);
   const rowsBy: RowsBy = period?.kind === "year" ? "month" : "day";
   const span = period && spanOf(period);
   // Whether the period holds today, so more may still come into it: none starts after today (periodFrom).
@@ -117,8 +124,8 @@ export function SalesScreen({
   useAskedEveryMinute(live);
   const askForAll = useAskAgain();
   const said = totals.data?.today;
-  if (said !== undefined && (lastSaid === null || said > lastSaid))
-    setLastSaid(said);
+  if (said !== undefined && (serverSaid === null || said > serverSaid.latest))
+    setServerSaid({ first: serverSaid?.first ?? said, latest: said });
 
   // In the address's own place, with no page more in the tab's history: the back arrow then leaves Mauzo, or goes to the
   // month a day was opened from, never through every day ‹ passed. null, never window.history.state, so Next.js notes
@@ -128,10 +135,10 @@ export function SalesScreen({
   // From the period in the address now, not the one last drawn: Next.js draws a new address a moment later, longer on a
   // slow phone, and two quick taps on ‹ would both move from the same day, and one be lost.
   const moveBy = (step: "before" | "after") => {
-    if (timezone === null || today === null) return;
+    if (openedOn === null || today === null) return;
     const from = periodFrom(
       new URLSearchParams(window.location.search),
-      shopToday(timezone, openedAt),
+      openedOn,
       today,
     );
     if (!isMovable(from)) return;

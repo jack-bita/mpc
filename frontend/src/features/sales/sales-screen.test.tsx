@@ -182,6 +182,23 @@ describe("today's sales", () => {
     expect(after().getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("opens on the server's today on a phone whose date is a day behind", async () => {
+    vi.setSystemTime(new Date("2026-12-22T15:00:00Z"));
+    theShopSold({ [TODAY]: WEDNESDAY });
+
+    render(<OnItsPage />);
+
+    // Tuesday, by the phone, until the server says it is Wednesday.
+    await waitFor(async () =>
+      expect(wordsOf(await theDay())).toBe("Leo, Jumatano 23/12"),
+    );
+    expect(await lines("Mauzo ya siku hii")).toHaveLength(2);
+
+    fireEvent.click(before());
+
+    expect(wordsOf(await theDay())).toBe("Jumanne 22/12");
+  });
+
   it("says so when nobody sold, with each side still there at 0", async () => {
     theShopSold({});
 

@@ -44,8 +44,8 @@ function yearOf(text: string): string {
 }
 
 /** The period the address asks for, if it is one and not one to come: this month and this year are, though their last
- * days haven't come. Else the day the page opened on, or today, if the phone's date runs ahead of the server's: a typo
- * opens a page that works, never the server's refusal. */
+ * days haven't come. Else the day the page opened on, and never one after today: a typo opens a page that works, never the
+ * server's refusal. */
 export function periodFrom(
   asked: URLSearchParams | null,
   openedOn: string,
