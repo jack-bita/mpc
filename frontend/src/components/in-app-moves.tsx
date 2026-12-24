@@ -4,10 +4,12 @@
 // Why not the browser's history alone: it can't say whose pages it holds. In Chrome, a bookmark opened from
 // a new tab leaves the new-tab page in the history, so history.length is 2 and back() would take the
 // person out of the app (the branch's review, 17 Nov 2026). This note is set only by the app's own moves:
-//   - a move inside the app, as Next.js changes the address with no new page (the path changes), that
-//     added a page to the tab's history (a link, a push), so the page before it is ours. Not a redirect
-//     (router.replace), which changes the address in place: a bookmark to /office/ opened from Chrome's
-//     new tab while logged out lands on /login/ with Chrome's page still before it (OPS-13's review);
+//   - a move inside the app, as Next.js changes the address with no new page, that added a page to the
+//     tab's history (a link, a push), so the page before it is ours. Another path, or the same one asked
+//     something else: a day opened from Mauzo's month is /sales/ too (SALE-17's review). Not a redirect
+//     (router.replace), nor what a page writes in its own address, which both change it in place: a
+//     bookmark to /office/ opened from Chrome's new tab while logged out lands on /login/ with Chrome's
+//     page still before it (OPS-13's review);
 //   - a whole page loaded from one of the app's own, as a login's redirect does (the referrer is ours).
 // A bookmark, a typed address or a link from another site sets none of them, so the arrow then goes to
 // the page's fallback instead.
@@ -21,7 +23,7 @@
 // "use client": it reads the address and the tab's memory, which only the browser holds.
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 /** The tab-memory key: "1" once the person has moved between the app's own pages in this tab. */
@@ -62,24 +64,28 @@ function loadedFromTheApp(): boolean {
   }
 }
 
-/** Notes the app's own moves; draws nothing. In the root layout, so every page counts. */
+/** Notes the app's own moves; draws nothing. In the root layout, so every page counts; there inside a
+ * Suspense, which Next.js asks around whatever reads what the address asks for. */
 export function InAppMoves() {
   const path = usePathname();
-  // The page this tab opened on, and how many pages its history held then: a move is another path after
-  // it, with more pages than that, as a redirect adds none.
+  // Null outside a running Next.js app, though its type says otherwise (sales/page.tsx).
+  const asks: URLSearchParams | null = useSearchParams();
+  const address = `${path}?${asks?.toString() ?? ""}`;
+  // The address this tab opened on, and how many pages its history held then: a move is another address
+  // after it, with more pages than that, as a redirect adds none.
   const first = useRef<string | null>(null);
   const pagesAtFirst = useRef(0);
   useEffect(() => {
     if (first.current === null) {
-      first.current = path;
+      first.current = address;
       pagesAtFirst.current = window.history.length;
       if (loadedFromTheApp()) noteMove();
     } else if (
-      path !== first.current &&
+      address !== first.current &&
       window.history.length > pagesAtFirst.current
     ) {
       noteMove();
     }
-  }, [path]);
+  }, [address]);
   return null;
 }

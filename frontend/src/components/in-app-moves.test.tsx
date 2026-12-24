@@ -13,10 +13,11 @@ import {
 } from "./in-app-moves";
 
 // The address, as Next.js's router would give it; each test sets it.
-const where = vi.hoisted(() => ({ path: "/office/" }));
+const where = vi.hoisted(() => ({ path: "/office/", asks: "" }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => where.path,
+  useSearchParams: () => new URLSearchParams(where.asks),
 }));
 
 /** Pretends the tab's history holds `pages` pages. */
@@ -33,6 +34,7 @@ afterEach(() => {
   window.sessionStorage.clear();
   vi.restoreAllMocks();
   where.path = "/office/";
+  where.asks = "";
 });
 
 describe("the app's own moves", () => {
@@ -57,6 +59,29 @@ describe("the app's own moves", () => {
     historyOf(2);
     rerender(<InAppMoves />);
     expect(movedInApp()).toBe(true);
+  });
+
+  it("count a move within one page, as from Mauzo's month to one of its days", () => {
+    // A bookmark on the month: the day's arrow must go back to it, not to the office home (SALE-17's review).
+    referrer("");
+    historyOf(2);
+    where.path = "/sales/";
+    where.asks = "month=2026-12";
+    const { rerender } = render(<InAppMoves />);
+    where.asks = "day=2026-12-14";
+    historyOf(3);
+    rerender(<InAppMoves />);
+    expect(movedInApp()).toBe(true);
+  });
+
+  it("count no change in the address's own place, as Mauzo's ‹ makes", () => {
+    referrer("");
+    historyOf(2);
+    where.path = "/sales/";
+    const { rerender } = render(<InAppMoves />);
+    where.asks = "day=2026-12-22";
+    rerender(<InAppMoves />);
+    expect(movedInApp()).toBe(false);
   });
 
   it("count no redirect, which changes the address and adds no page", () => {
