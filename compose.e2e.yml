@@ -80,5 +80,6 @@ services:
         - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/', timeout=2)"
       interval: 2s
       timeout: 5s
-      # Up to 3 minutes: every migration runs on the empty database first.
-      retries: 90
+      # At least 5 minutes: every migration runs on the empty database first, and then the demo seed, most of the wait
+      # since it sends the demo's past sales (DATA-9): some two minutes in all on a quiet laptop.
+      retries: 150

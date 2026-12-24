@@ -52,9 +52,9 @@ PINS = {"Asha": "2580", "Baraka": "1470"}
 # The manager's public login, as visitors read it there too.
 MANAGER_LOGIN = "meneja@example.com"
 MANAGER_PASSWORD = "jaribu-demo"
-# The demo's own laptop, which the seed pairs as any laptop is (DATA-8), by its name as visitors read it on the devices
-# page: never a tap's, so the counts below leave it out.
-SEEDS_LAPTOP = "Laptop ya Dawa"
+# The demo's own laptops, which the seed pairs as any laptop is (DATA-8, DATA-9), by their names as visitors read them
+# on the devices page: never a tap's, so the counts below leave them out.
+SEEDS_LAPTOPS = ("Laptop ya Dawa", "Laptop ya Vyakula")
 # The start of a pairing's limit, an hour, which the tap shares (config/settings/base.py).
 LIMIT = 10
 
@@ -90,18 +90,19 @@ def is_open() -> bool:
 
 
 def devices_made() -> int:
-    # Every shop's devices but the demo's own laptop, which the seed pairs (DATA-8), read straight from PostgreSQL,
-    # past the tenancy guard: a refusal must make none anywhere.
+    # Every shop's devices but the demo's own laptops, which the seed pairs (DATA-8, DATA-9), read straight from
+    # PostgreSQL, past the tenancy guard: a refusal must make none anywhere.
     with connection.cursor() as cursor:
         cursor.execute(
-            f"SELECT count(*) FROM {connection.ops.quote_name(Device._meta.db_table)} WHERE name <> %s", [SEEDS_LAPTOP]
+            f"SELECT count(*) FROM {connection.ops.quote_name(Device._meta.db_table)} WHERE name <> ALL(%s)",
+            [list(SEEDS_LAPTOPS)],
         )
         return int(cursor.fetchone()[0])
 
 
 def pairing_requests() -> QuerySet[PairingRequest]:
-    # Every pairing request but the one the seed's laptop was paired by (DATA-8): the taps' own, or none.
-    return PairingRequest.objects.exclude(device__name=SEEDS_LAPTOP)
+    # Every pairing request but those the seed's laptops were paired by (DATA-8, DATA-9): the taps' own, or none.
+    return PairingRequest.objects.exclude(device__name__in=SEEDS_LAPTOPS)
 
 
 def assert_refused_as_closed(answer: Any) -> None:
@@ -186,7 +187,7 @@ def test_one_tap_demo_makes_a_working_device(demo_shop: Shop) -> None:
     assert me.json()["shop"]["demo"] is True
     assert me.json()["home_side"]["code"] == "D"
     with shop_context(demo_shop):
-        device = Device.objects.exclude(name=SEEDS_LAPTOP).get()
+        device = Device.objects.exclude(name__in=SEEDS_LAPTOPS).get()
         # Through the two steps of every pairing: its waiting request was confirmed, by the demo's manager.
         assert device.key_hash == hash_device_key(key)
         assert device.created_by == StaffMember.objects.get(display_name="Meneja")

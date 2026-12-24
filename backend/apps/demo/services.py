@@ -15,7 +15,8 @@ attendance switched on and two made-up fines (DEMO_RULES, ATT-2), closed on the 
 (PUBLIC_HOLIDAYS, ATT-8), and each of its people paid a made-up daily rate from their first day (DemoPerson.daily_rate,
 WAGE-1), which a visitor sees on Meneja's Wafanyakazi and can't change, as the seed's people stay as made. And what it
 sells (CAT-3): two dozen made-up products on both sides, tagged, each with its units and today's prices, so Bidhaa has
-boxes to show and a search to try (apps/demo/products.py).
+boxes to show and a search to try (apps/demo/products.py). And the goods on its shelves (DATA-9): full on the demo's
+first day, with more each Monday since, the medicines in lots that expire (apps/demo/goods.py).
 
 And the days before today, from the 1st of last month (DATA-8, DATA-2): the demo is made again every morning, and the
 book keeps only days that are over (ATT-10), so Mahudhurio ya mwezi (ATT-5) would list nobody; and a month's pay is
@@ -32,9 +33,15 @@ Baraka absent once and late after 08:00, and an advance of Asha's (DemoPerson.la
 None waits for a decision, so last month is approved at once, but on a month's first working days, when the newest days
 to decide, counted back from yesterday, fall in it too: the visitor decides them first, as an owner would.
 
-And three flags for Meneja's Tofauti (CTRL-4), made by the same laptop's pushes: one of its taps is sent last, after the
-later ones, so its missing number is flagged and then closed by the system, as a late record's is; and after the last
-tap it sends a record the server doesn't know, one number too far, so a missing number and a refused record both wait.
+And what the shop sold on those days (DATA-9), so Mauzo has months and days to show: some nine cash sales a day on the
+two sides, each by someone at work at that moment (apps/demo/past_sales.py). They come through the push too, as a
+laptop's sales do (apps/demo/sending.py, which sends the taps as well): Dawa's from Laptop ya Dawa, among its taps, and
+Vyakula's from a second one, Laptop ya Vyakula, as a sale is of the side of the laptop that made it (SALE-15). None is
+dated the day the demo is made: that day's sales are its visitors'.
+
+And three flags for Meneja's Tofauti (CTRL-4), made by Laptop ya Dawa's pushes: one of its taps is sent last, after the
+later records, so its missing number is flagged and then closed by the system, as a late record's is; and after its last
+record it sends one the server doesn't know, one number too far, so a missing number and a refused record both wait.
 None is about a tap's time or its worker, so none sends a day to review.
 
 And the meal money of those days (WAGE-7), typed by Meneja, who holds its key, meals.record, so a visitor sees on Hela
@@ -73,9 +80,9 @@ Once a day, not on every start (DATA-1's plan, 8 Nov 2026): the free demo sleeps
 and every wake-up runs its start again. A visitor back from a break should find the PIN screen with their work still
 there (the idle lock, UI-4), so a start keeps a demo shop made today, in the shop's own time, and makes it again only
 when it was made on an earlier day, or lacks a rule, a closure, a person's extra key or rate, the taps, the meal money
-or the advances of the days before today, or the flags this seed sets, or its products, as a demo an older seed made
-that morning does on a deploy's day (ATT-2, ATT-8, #275, WAGE-1, DATA-8, WAGE-7, WAGE-8, CTRL-4, CAT-3). `fresh=True`
-makes it again whatever its day.
+or the advances or the sales of the days before today, or the flags this seed sets, or its products or their goods, as a
+demo an older seed made that morning does on a deploy's day (ATT-2, ATT-8, #275, WAGE-1, DATA-8, WAGE-7, WAGE-8, CTRL-4,
+CAT-3, DATA-9). `fresh=True` makes it again whatever its day.
 
 Made through the services, as a real shop is set up (set_up_shop, add_staff, assign_role, set_pin), never by writing
 rows: the demo can't hold anything a real shop couldn't, and a service that changes its rules changes the demo too.
@@ -114,7 +121,10 @@ from apps.core.changes import recording_changes
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, LATE_FINE, SECOND_FINE, SettingKey
 from apps.core.tenancy import shop_context
+from apps.demo.goods import goods_arrivals, holds_its_goods, put_goods_on_the_shelves
+from apps.demo.past_sales import PastSale, Shift, past_sales
 from apps.demo.products import holds_its_products, picture_the_products, stock_the_shop
+from apps.demo.sending import CLOCK_LAPTOP_SIDE, DEMO_UNKNOWN_TYPE, send_the_records, tap_record
 from apps.people.models import Device, PermissionGrant, Role, StaffMember, User
 from apps.people.services import (
     add_staff,
@@ -125,14 +135,20 @@ from apps.people.services import (
     set_up_shop,
     start_pairing,
 )
-from apps.shops.models import Closure, Setting, Shop, ShopKind, Side, SideBand
+from apps.sales.models import Sale
+from apps.shops.models import (
+    Closure,
+    Setting,
+    Shop,
+    ShopKind,
+    Side,
+    SideBand,
+)
 from apps.shops.selectors import shop_today
 from apps.shops.services import NewSide, add_closure, set_setting, switch_side
-from apps.staffpay.models import Advance, AttendanceEvent, ClockKind, MealMoney, NoPhoto, PayRate
+from apps.staffpay.models import Advance, AttendanceEvent, ClockKind, MealMoney, PayRate
 from apps.staffpay.services import SUNDAY, record_advance, record_meal_money, set_pay_rate
-from apps.sync.api.serializers import MOST_DOCUMENTS
-from apps.sync.models import PushedDocument, PushedStatus
-from apps.sync.push import Answer, Sent, push
+from apps.sync.models import PushedDocument
 
 SHOP_NAME = "Duka la Mfano"
 SHOP_CODE = "DEMO"
@@ -291,13 +307,11 @@ ADVANCES = (
 # off. Made up, as every amount here is.
 LAST_MONTH_ADVANCES = (("Asha", 5, Decimal("15000")),)
 
-# The demo's own laptop (DATA-8), which sends the taps of the days before today: on Dawa, as a shop's laptop sits on a
-# side. Anyone working at the shop may clock in on it (Jack, ATT-1), Baraka of Vyakula too.
-DEMO_LAPTOP_NAME = "Laptop ya Dawa"
-DEMO_LAPTOP_SIDE = "D"
-# The type of the record the demo's laptop sends and the server refuses (CTRL-4): a name no card's documents will take,
-# which is checked as it is sent (_send_a_refused_record).
-DEMO_UNKNOWN_TYPE = "demo_unknown"
+# The demo's own laptops, one on each side, as a shop's laptop sits on a side. Dawa's sends the taps of the days before
+# today (DATA-8): anyone working at the shop may clock in on it (Jack, ATT-1), Baraka of Vyakula too. Each sends its own
+# side's sales (DATA-9), as a sale belongs to the side of the laptop that made it. Dawa's is paired first, so its
+# receipts are D1's and Vyakula's F2's.
+DEMO_LAPTOPS = {"D": "Laptop ya Dawa", "F": "Laptop ya Vyakula"}
 
 # The seed of the random minutes of an ordinary day: a fixed one, so every reset makes the same taps (DATA-1's first
 # box, the same shop every time). Any number does; changing it changes every minute.
@@ -310,7 +324,7 @@ ON_TAPS = 24
 CLOSING_FROM = time(18, 40)
 OFF_TAPS = 25
 
-# When the demo's laptop last heard from the server (`last_server_time`, ATT-1's sign 2): 06:50 on the first of the
+# When Dawa's laptop last heard from the server (`last_server_time`, ATT-1's sign 2): 06:50 on the first of the
 # demo's days, before any tap, as a laptop offline since that morning, which sends them all as it comes back.
 LAST_HEARD = time(6, 50)
 
@@ -397,10 +411,12 @@ def seed_demo(*, fresh: bool = False) -> Seeded:
         and _holds_its_keys(shop)
         and _holds_its_rates(shop)
         and _holds_its_taps(shop)
+        and _holds_its_sales(shop)
         and _holds_its_meals(shop)
         and _holds_its_advances(shop)
         and _holds_its_flags(shop)
         and holds_its_products(shop)
+        and _holds_its_goods(shop)
     ):
         return Seeded.KEPT
     try:
@@ -537,6 +553,16 @@ def _holds_its_taps(shop: Shop) -> bool:
     return held >= len(_demo_taps(today, zone))
 
 
+def _holds_its_sales(shop: Shop) -> bool:
+    # Whether today's demo holds the sales of the days before today (DATA-9): as for its taps, a deploy whose seed sends
+    # them must not keep a demo an older seed made that morning without any, or Mauzo's months would be empty until the
+    # next morning. Counted, as the taps are: a visitor's sales are today's, and a sale is never deleted (rule 7).
+    today = shop_today(shop)
+    with shop_context(shop):
+        held = Sale.objects.filter(business_date__lt=today).count()
+    return held >= len(_past_sales(today, ZoneInfo(shop.timezone)))
+
+
 def _holds_its_meals(shop: Shop) -> bool:
     # Whether today's demo holds the meal money this seed types (WAGE-7): as for its taps, a deploy whose seed types it
     # must not keep a demo an older seed made that morning without any. Known by its days: each holds a row, as a row a
@@ -566,6 +592,13 @@ def _holds_its_flags(shop: Shop) -> bool:
         return PushedDocument.objects.filter(shop=shop, type=DEMO_UNKNOWN_TYPE).exists()
 
 
+def _holds_its_goods(shop: Shop) -> bool:
+    # Whether today's demo holds the goods of the days before today (DATA-9): the check is the goods' own
+    # (apps/demo/goods.py), from the demo's first day, which this file owns.
+    today = shop_today(shop)
+    return holds_its_goods(shop, _history_starts(today), today)
+
+
 def _holds_its_closures(shop: Shop) -> bool:
     # Whether today's demo holds every closure this seed adds, as the system added them: as for its rules, a deploy
     # whose seed adds a closure must not keep a demo made that morning without it (ATT-8). Known by its first day and
@@ -580,23 +613,23 @@ def _make_the_shop() -> Shop:
     # The new shop's id first, so the shop can be opened before it exists: the services' checks read through the
     # tenancy guard (ADR-0042). One block for the whole shop (_the_shop_and_its_people), which every service there
     # joins, so all its lines (the sides, their drawers, the people) are numbered once, at its end (SYNC-15): a
-    # visitor's new laptop starts from them. Then the products' drawn photos, and the laptop and its taps, after that
-    # block, and all of it before _wipe_and_make's transaction commits.
+    # visitor's new laptop starts from them. Then the products' drawn photos, and the two laptops with their taps and
+    # sales, after that block, and all of it before _wipe_and_make's transaction commits.
     shop_id = uuid.uuid7()
     with shop_context(shop_id):
         shop, people, today = _the_shop_and_its_people(shop_id)
         # The five drawn photos (CAT-8), each in a block of its own after the shop's, as the taps below are.
         picture_the_products(shop)
-        # The taps after the shop's block: its lines numbered first, all at once (SYNC-15), and each tap then numbered
-        # as the push numbers any document, at the end of a block of its own, inside a transaction of its own (03 §5.5).
-        # Inside the shop's block it would work too, as a block inside an atomic() part is one of its own
-        # (apps/core/changes.py); the taps would just take the first numbers. Still in _wipe_and_make's one
-        # transaction: a refused tap undoes the whole reset.
+        # The taps and the sales after the shop's block: its lines numbered first, all at once (SYNC-15), and each
+        # record then numbered as the push numbers any document, at the end of a block of its own, inside a transaction
+        # of its own (03 §5.5). Inside the shop's block it would work too, as a block inside an atomic() part is one of
+        # its own (apps/core/changes.py); the records would just take the first numbers. Still in _wipe_and_make's one
+        # transaction: a refused record undoes the whole reset.
         manager = next(people[person.display_name] for person in PEOPLE if person.email == MANAGER_EMAIL)
-        laptop = _demo_laptop(manager, Side.objects.get(code=DEMO_LAPTOP_SIDE))
-        taps = _demo_taps(today, ZoneInfo(shop.timezone))
-        _send_the_taps(laptop, people, taps, today)
-        _send_a_refused_record(laptop, people, taps)
+        laptops = {
+            code: _demo_laptop(manager, Side.objects.get(code=code), name) for code, name in DEMO_LAPTOPS.items()
+        }
+        _send_the_days_before(shop, laptops, people, today)
         _type_the_meals(shop, manager, today)
         _give_the_advances(people, manager, today)
     return shop
@@ -657,18 +690,22 @@ def _the_shop_and_its_people(shop_id: uuid.UUID) -> tuple[Shop, dict[str, StaffM
         # What the shop sells (CAT-3, apps/demo/products.py): its tags, products, units and today's prices, as the
         # system, so Bidhaa has boxes to show. In this block, so each gets its line for the laptops (CAT-6).
         stock_the_shop(shop, sides, today)
+        # And its goods (DATA-9): on the shelves since the demo's first day. In this block too, after the products
+        # they are of, so each lot and each shelf's total gets its one line for the laptops (STK-2).
+        put_goods_on_the_shelves(shop, sides, first_day, today)
     return shop, people, today
 
 
 # Django's error reports list each function's local variables when something fails: `pairing` holds the laptop's key,
 # which shows as stars there, as in start_pairing (AUTH-2).
 @sensitive_variables("pairing")
-def _demo_laptop(manager: StaffMember, side: Side) -> Device:
-    # The demo's laptop (DATA-8), paired as any laptop is (03 §5.9): it asks to join, and the manager confirms its code,
-    # as the one-tap demo pairs a visitor's browser (register_demo_device). So the devices page shows it, confirmed by
-    # Meneja, as any laptop. Its key is dropped here: no browser holds it, so nothing but this seed ever sends as it.
+def _demo_laptop(manager: StaffMember, side: Side, name: str) -> Device:
+    # One of the demo's laptops (DATA-8), paired as any laptop is (03 §5.9): it asks to join, and the manager confirms
+    # its code, as the one-tap demo pairs a visitor's browser (register_demo_device). So the devices page shows it,
+    # confirmed by Meneja, as any laptop. Its key is dropped here: no browser holds it, so nothing but this seed ever
+    # sends as it.
     pairing = start_pairing()
-    return confirm_pairing(pairing.request.code, name=DEMO_LAPTOP_NAME, home_side=side, by=manager)
+    return confirm_pairing(pairing.request.code, name=name, home_side=side, by=manager)
 
 
 def _history_starts(today: date) -> date:
@@ -734,6 +771,33 @@ def _demo_taps(today: date, zone: ZoneInfo) -> list[_DemoTap]:
     return sorted(taps, key=lambda tap: tap.at)
 
 
+def _shifts(taps: list[_DemoTap]) -> list[Shift]:
+    # Who was at the shop, and from when to when, by their taps (DATA-9): a past sale is only ever made by someone in. A
+    # day with an Ingia and no Toka, as Asha's latest, ends at closing: she worked, and forgot to tap. An absent day has
+    # no taps, so no shift.
+    left = {(tap.person.display_name, tap.at.date()): tap.at for tap in taps if tap.kind == ClockKind.OUT}
+    return [
+        Shift(
+            person=tap.person.display_name,
+            side=tap.person.side,
+            came=tap.at,
+            left=left.get(
+                (tap.person.display_name, tap.at.date()),
+                datetime.combine(tap.at.date(), CLOSING_FROM, tzinfo=tap.at.tzinfo),
+            ),
+        )
+        for tap in taps
+        if tap.kind == ClockKind.IN
+    ]
+
+
+def _past_sales(today: date, zone: ZoneInfo) -> list[PastSale]:
+    # What the shop sold on the days before `today` (DATA-9), by who was in and what the shelves held. From the date and
+    # the zone alone, as the taps are, so the seed's check counts them (_holds_its_sales) without reading the shop's
+    # rows.
+    return past_sales(_shifts(_demo_taps(today, zone)), goods_arrivals(_history_starts(today), today))
+
+
 def _odd_day(person: DemoPerson, back: int, day: date, last_month: list[date]) -> OddDay | LastMonthDay | None:
     # The person's odd day on `day`, the `back`-th working day before today, if it is one: one of the newest, counted
     # back (OddDay, DATA-8), or one of last month's own, counted forward among its working days, `last_month`
@@ -747,47 +811,20 @@ def _odd_day(person: DemoPerson, back: int, day: date, last_month: list[date]) -
     )
 
 
-def _send_the_taps(laptop: Device, people: dict[str, StaffMember], taps: list[_DemoTap], today: date) -> None:
-    # The taps, sent by the demo's laptop through the push (SYNC-4), as the laptop sends its outbox: each a clock
-    # document, version 2, made by the person's job in this shop (`people`, by nickname), numbered from 1, in pushes of
-    # at most MOST_DOCUMENTS, as the route takes (03 §6.3). Sent now, long after they were made, by a laptop whose
-    # clock is right (sent_at, the server's now): so the server keeps each at the laptop's time (device_ok, ATT-1). No
-    # photo: the demo keeps none (Jack, ATT-3: A). `today`: the shop's day the taps were made from.
-    zone = ZoneInfo(laptop.shop.timezone)
+def _send_the_days_before(shop: Shop, laptops: dict[str, Device], people: dict[str, StaffMember], today: date) -> None:
+    # The taps and the sales of the days before `today`, the shop's day it was made from, sent by the demo's two laptops
+    # (apps/demo/sending.py). `people`: everyone's job in this shop, by nickname.
+    zone = ZoneInfo(shop.timezone)
     last_heard = datetime.combine(_history_starts(today), LAST_HEARD, tzinfo=zone)
-    documents = [
-        Sent(
-            id=uuid.uuid7(),
-            type="clock",
-            schema_version=2,
-            device_seq=number,
-            client_time=tap.at,
-            created_by=people[tap.person.display_name].pk,
-            payload={"kind": tap.kind, "last_server_time": last_heard.isoformat(), "no_photo": NoPhoto.DEMO},
-        )
-        for number, tap in enumerate(taps, start=1)
+    taps = [
+        tap_record(people[tap.person.display_name], tap.kind, tap.at, last_heard=last_heard)
+        for tap in _demo_taps(today, zone)
     ]
-    # One tap waits on the laptop until the others are in, so its number is missing, then late (CTRL-4): the flag the
-    # server raises for it closes itself as it comes (SYNC-5). The middle one, whose neighbours are sure to be taps too;
-    # its time is later than the one before it, as each record's is, so no sign says the laptop's clock moved.
-    late = documents[len(documents) // 2 : len(documents) // 2 + 1]
-    in_order = [document for document in documents if document not in late]
-    batches = [in_order[start : start + MOST_DOCUMENTS] for start in range(0, len(in_order), MOST_DOCUMENTS)]
-    unsent = len(documents)
-    for batch in [*batches, *([late] if late else [])]:
-        unsent -= len(batch)
-        answers = _push_from_the_demo_laptop(laptop, batch, unsent_count=unsent)
-        # The push never raises for a tap it refuses: it answers invalid, and goes on (03 §6.3). Nor for one it flags:
-        # that one is accepted (accept, then flag). The seed's taps are its own, timed by a right clock, so either is a
-        # bug in this seed, and a flag would hand a visitor a day to decide nobody made. So it stops the reset, and its
-        # transaction takes the wipe back too: yesterday's demo stays, and the deploy's smoke test shows red.
-        wrong = [
-            (answer.status, answer.code, answer.fields, answer.flags)
-            for answer in answers
-            if answer.status != PushedStatus.ACCEPTED or answer.flags
-        ]
-        if wrong:
-            raise RuntimeError(f"The push refused or flagged the demo laptop's taps: {wrong}")
+    # Whose record the server refuses (CTRL-4): Asha's, who sells on the side of the laptop that sends it.
+    seller = next(person for person in PEOPLE if person.side == CLOCK_LAPTOP_SIDE)
+    send_the_records(
+        shop, laptops, people, taps, _past_sales(today, zone), refused_of=people[seller.display_name], today=today
+    )
 
 
 def _days_with_meals(today: date) -> list[date]:
@@ -823,47 +860,6 @@ def _give_the_advances(people: dict[str, StaffMember], manager: StaffMember, tod
     # from.
     for name, day, amount in _advances_of(today):
         record_advance(people[name], advance_id=uuid.uuid7(), date=day, amount=amount, by=manager)
-
-
-def _send_a_refused_record(laptop: Device, people: dict[str, StaffMember], taps: list[_DemoTap]) -> None:
-    # The two flags that wait on the demo's Tofauti (CTRL-4): after the last tap, five minutes later, the laptop sends a
-    # record of Asha's of a type the server doesn't know, as a laptop whose app is newer than the server's would, so it
-    # is set aside (invalid_document); and one number too far, so the number between them is missing (device_gap).
-    if not taps:
-        return
-    seller = next(person for person in PEOPLE if person.side == DEMO_LAPTOP_SIDE)
-    (answer,) = _push_from_the_demo_laptop(
-        laptop,
-        [
-            Sent(
-                id=uuid.uuid7(),
-                type=DEMO_UNKNOWN_TYPE,
-                schema_version=1,
-                device_seq=len(taps) + 2,
-                client_time=taps[-1].at + timedelta(minutes=5),
-                created_by=people[seller.display_name].pk,
-                payload={},
-            )
-        ],
-        unsent_count=0,
-    )
-    # A type a later card's documents take would be saved, or refused for its shape: not what the page is to show.
-    if (answer.status, answer.code) != (PushedStatus.INVALID, "document.type_unknown"):
-        raise RuntimeError(f"The push knows the demo laptop's unknown record: {answer.status} {answer.code}")
-
-
-def _push_from_the_demo_laptop(laptop: Device, documents: list[Sent], *, unsent_count: int) -> list[Answer]:
-    # One push of the demo's laptop, by a right clock: what it sends now, sent and received at the server's now.
-    now = timezone.now()
-    return push(
-        laptop,
-        documents,
-        received_at=now,
-        sent_at=now,
-        unsent_count=unsent_count,
-        app_version=settings.APP_VERSION,
-        outages=[],
-    )
 
 
 @dataclass(frozen=True)
