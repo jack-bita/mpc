@@ -670,7 +670,7 @@ def test_seed_demo_puts_goods_on_every_shelf(three_weeks: None) -> None:
     assert held["Pumba ya mahindi", "F"] == (30 + 12 * weeks) * 50
     assert held["Amitraz 12.5% 100 ml", "D"] == (35 + 14 * weeks) * Decimal("0.1")
     # The mineral lick on both shelves, as many on each, in kilos: a kipande is 2 kg.
-    assert held["Chumvi ya madini", "D"] == held["Chumvi ya madini", "F"] == (25 + 8 * weeks) * 2
+    assert held["Chumvi ya madini", "D"] == held["Chumvi ya madini", "F"] == (36 + 8 * weeks) * 2
     # The first day's lines are its opening, every later one a Monday's goods; none on the day the demo is made, and
     # each by the system, on its own shelf, as no delivery or count is built yet.
     zone = ZoneInfo(shop.timezone)

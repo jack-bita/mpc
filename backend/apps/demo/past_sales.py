@@ -9,12 +9,13 @@ laptop sends its sales (apps/demo/services.py).
 So *Mauzo* (SALE-17) has months and days to show a visitor. The rules a real shop's day can't break hold here by the way
 a sale is made, not by luck (test_past_sales.py proves each, over three years of dates):
   - only someone at work at that moment sells: the side's own seller, or while they are out whoever works on every side;
-  - nothing leaves a shelf that doesn't hold it, by the goods that came (apps/demo/goods.py) and the sales before;
+  - nothing leaves a shelf that doesn't hold it: the goods that came (apps/demo/goods.py) are enough for every sale;
   - no medicine that tracks lots, as the counter can't sell one before SALE-8, and nothing without a price;
   - no sale on a day with no taps: Sundays, and the day the demo is made, whose sales are its visitors' own.
 
-A day's sales are drawn from that day's own fixed seed, so every reset makes the same ones, and a day keeps its sales
-from one morning to the next: a visitor who saw 315,300 on 23 December sees it again tomorrow. Who sold them may change,
+A day's sales are drawn from that day's own fixed seed and nothing else, so every reset makes the same ones, and a day
+keeps its sales from one morning to the next, a month's end included, when the demo's first day moves on and its shelves
+start full again: a visitor who saw 315,300 on 23 December sees it on every later morning. Who sold them may change,
 as the days somebody is late or absent are counted back from yesterday (DemoPerson.odd_days).
 
 Made up, as everything on the demo is (rule 10): no real shop's sales, and the prices are the demo's own list
@@ -136,11 +137,16 @@ def past_sales(shifts: Sequence[Shift], arrivals: Iterable[Arrival]) -> list[Pas
         while coming and coming[0].day <= day:
             arrival = coming.pop(0)
             shelf[arrival.side, arrival.product] += arrival.quantity
-        # A seed of the day's own, so a day's sales never depend on how many days came before it.
+        # A seed of the day's own, and baskets drawn without a look at the shelf, so a day's sales never depend on the
+        # days before it.
         draws = random.Random(f"{SALES_SEED} {day.isoformat()}")
         for moment, side in _customers(day, draws, in_that_day[day][0].came):
             # Drawn before asking who is in, so a customer nobody is there to serve never moves the next one's draws.
-            lines = _basket(side, shelf, draws)
+            wanted = _basket(side, draws)
+            # And drawn before asking the shelf. A thing it can't spare is left out, whole, so no shelf goes below 0
+            # whatever the dates; but the goods are sized so that none ever is, or a day would change once the days
+            # before it did (the review; test_the_goods_are_enough_for_every_customer).
+            lines = tuple(line for line in wanted if _spares(side, line, shelf))
             seller = _who_sells(in_that_day[day], side, moment)
             if seller is None or not lines:
                 continue
@@ -164,37 +170,29 @@ def _customers(day: date, draws: random.Random, that_morning: datetime) -> list[
     )
 
 
-def _basket(side: str, shelf: dict[tuple[str, str], Decimal], draws: random.Random) -> tuple[SoldLine, ...]:
-    # What one customer takes: one to three different products, only of what the shelf can spare.
+def _basket(side: str, draws: random.Random) -> tuple[SoldLine, ...]:
+    # What one customer asks for: one to three different products.
     lines: list[SoldLine] = []
     for _ in range(draws.choice(PRODUCTS_A_SALE)):
         taken = {line.product for line in lines}
-        on_offer = [
-            wanted
-            for wanted in WANTED[side]
-            if wanted.product not in taken and _spare(side, wanted, shelf) >= wanted.fewest
-        ]
-        if not on_offer:
-            break
+        on_offer = [wanted for wanted in WANTED[side] if wanted.product not in taken]
         (wanted,) = draws.choices(on_offer, weights=[wanted.how_often for wanted in on_offer])
         item, unit = _sold_as(wanted.product, wanted.unit)
-        most = min(wanted.most, _spare(side, wanted, shelf))
         if unit.is_weighed:
             # By the half kilo, as the scale reads: 2.5 kg. Exact, a Decimal, never a float (rule 3).
-            quantity = Decimal(draws.randint(2 * wanted.fewest, 2 * most)) / 2
+            quantity = Decimal(draws.randint(2 * wanted.fewest, 2 * wanted.most)) / 2
         else:
-            quantity = Decimal(draws.randint(wanted.fewest, most))
+            quantity = Decimal(draws.randint(wanted.fewest, wanted.most))
         assert unit.retail is not None  # WANTED names only priced ones (test_past_sales_sell_only_what_is_for_sale)
         lines.append(SoldLine(item.name, unit.name, quantity, Decimal(unit.retail)))
     return tuple(lines)
 
 
-def _spare(side: str, wanted: Wanted, shelf: dict[tuple[str, str], Decimal]) -> int:
-    # How many of this kipimo the shelf can give and still hold one of the product's first kipimo: so on the morning the
-    # demo is made no shelf is empty, whatever the draws, and none was ever below 0.
-    item, unit = _sold_as(wanted.product, wanted.unit)
-    left = shelf[side, item.name] - Decimal(item.units[0].factor)
-    return max(0, int(left // Decimal(unit.factor)))
+def _spares(side: str, line: SoldLine, shelf: dict[tuple[str, str], Decimal]) -> bool:
+    # Whether the shelf can give this and still hold one of the product's first kipimo: so on the morning the demo is
+    # made no shelf is empty, whatever the draws, and none was ever below 0.
+    item, unit = _sold_as(line.product, line.unit)
+    return shelf[side, item.name] - line.quantity * Decimal(unit.factor) >= Decimal(item.units[0].factor)
 
 
 def _who_sells(at_work: list[Shift], side: str, moment: datetime) -> str | None:

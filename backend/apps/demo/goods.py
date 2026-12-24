@@ -9,8 +9,8 @@ nothing true, and the stock pages to come (STK-10, STK-11) would have nothing to
 
 Counted here in each product's first kipimo, as a shop counts its shelf ("30 bags"), and posted in its base unit, as the
 stock book keeps it (S2: 1,500 kg). Made up, as everything on the demo is (rule 10): no real shop's stock. The weekly
-goods are about what the demo sells in a week (WANTED, apps/demo/past_sales.py), so a shelf neither runs out nor fills
-the shop.
+goods are about what the demo sells in a week (WANTED, apps/demo/past_sales.py), and the first day's carry the shelf
+through its busiest weeks, so it never runs short and never fills the shop.
 
 The five products that track lots (S3) get theirs once, on the first day, and no more: nobody can sell one before
 SALE-8, so more would only pile up. Their expiry dates are counted from the day the demo is made, not the first day, so
@@ -65,11 +65,11 @@ class DemoGoods:
 DEMO_GOODS = (
     # Dawa.
     DemoGoods("Amitraz 12.5% 100 ml", 35, 14),
-    DemoGoods("Cypermethrin pour-on 500 ml", 12, 5),
-    DemoGoods("Levamisole vidonge", 20, 8),
-    DemoGoods("Vitamini ya kuku 100 g", 30, 15),
-    DemoGoods("Sindano 10 ml", 60, 26),
-    DemoGoods("Pampu ya kunyunyizia 16 L", 6, 2),
+    DemoGoods("Cypermethrin pour-on 500 ml", 18, 5),
+    DemoGoods("Levamisole vidonge", 32, 8),
+    DemoGoods("Vitamini ya kuku 100 g", 50, 15),
+    DemoGoods("Sindano 10 ml", 80, 26),
+    DemoGoods("Pampu ya kunyunyizia 16 L", 10, 2),
     # No price yet, so nobody sells it and no more comes.
     DemoGoods("Sabuni ya mbwa", 12),
     # The medicines, by lot. The two whose end is near, for the expiry list (STK-11): Ivermectin's older lot, within 30
@@ -80,16 +80,16 @@ DEMO_GOODS = (
     DemoGoods("Chanjo ya kideri, dozi 100", lots=(DemoLot("KDR-118", 80, 20),)),
     DemoGoods("Chanjo ya gumboro, dozi 100", lots=(DemoLot("GMB-052", 390, 12),)),
     # On both shelves, as many on each.
-    DemoGoods("Chumvi ya madini", 25, 8),
+    DemoGoods("Chumvi ya madini", 36, 8),
     # Vyakula: bags, and the two sold by the kilo alone.
     DemoGoods("Pumba ya mahindi", 30, 12),
     DemoGoods("Layers mash", 12, 3),
     DemoGoods("Broiler starter", 8, 2),
     DemoGoods("Growers mash", 8, 2),
-    DemoGoods("Dairy meal", 10, 2),
+    DemoGoods("Dairy meal", 18, 2),
     DemoGoods("Mashudu ya alizeti", 10, 3),
-    DemoGoods("Unga wa mifupa", 60, 18),
-    DemoGoods("Dagaa wa kuku", 60, 22),
+    DemoGoods("Unga wa mifupa", 75, 18),
+    DemoGoods("Dagaa wa kuku", 80, 22),
     DemoGoods("Chokaa ya mifugo", 8, 2),
 )
 

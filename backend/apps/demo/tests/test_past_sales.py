@@ -13,6 +13,7 @@ for every morning in them; only who sold moves with the morning, so that rule is
 
 from collections import Counter, defaultdict
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import cache
@@ -171,17 +172,30 @@ def test_no_shelf_is_ever_below_zero_or_empty() -> None:
             assert shelf["D", "Amitraz 12.5% 100 ml"] >= 3 * Decimal("0.1"), day
 
 
-def test_a_day_keeps_its_sales_from_one_morning_to_the_next() -> None:
-    # A visitor who saw 23 December's total sees the same on every later morning of the month, whoever sold: only
-    # yesterday's sales are new. Who sold may change, as the odd days are counted back from yesterday.
-    def what_was_sold(today: date) -> list[tuple[object, ...]]:
-        return [(sale.at, sale.side, sale.lines) for sale in sold_by(today)]
+def test_the_goods_are_enough_for_every_customer() -> None:
+    # Nothing a customer asks for is ever left out because the shelf runs short: with a hundred times the goods, the
+    # same sales. So a day's sales come from its own date alone, whatever the days before it. And the goods' sizes
+    # (DEMO_GOODS) keep step with what customers want (WANTED): a card that adds to one is told here to add to the
+    # other.
+    for today in MONTH_ENDS:
+        arrivals = goods_arrivals(services._history_starts(today), today)
+        plenty = [replace(arrival, quantity=100 * arrival.quantity) for arrival in arrivals]
+        shifts = services._shifts(services._demo_taps(today, ARUSHA))
+        assert sold_by(today) == past_sales(shifts, plenty), today
 
-    for today in MORNINGS:
-        # From the 1st to the 2nd too, but not across a month's end, when the demo's first day moves a month on.
-        if today.day == 1:
-            continue
-        yesterdays = what_was_sold(today - timedelta(days=1))
-        assert what_was_sold(today)[: len(yesterdays)] == yesterdays, today
+
+def test_a_day_keeps_its_sales_from_one_morning_to_the_next() -> None:
+    # A visitor who saw 23 December's total sees the same on every later morning, whoever sold: only yesterday's sales
+    # are new. Who sold may change, as the odd days are counted back from yesterday.
+    def what_was_sold(today: date, since: date) -> list[tuple[object, ...]]:
+        return [(sale.at, sale.side, sale.lines) for sale in sold_by(today) if sale.at.date() >= since]
+
+    # Each morning of two months, and each 1st of three years, when the demo's first day moves a month on: the month
+    # gone by keeps its sales, though its shelves start full again (the review: December's changed on 1 January).
+    for today in [*MORNINGS, *(end + timedelta(days=1) for end in MONTH_ENDS)]:
+        since = services._history_starts(today)
+        yesterdays = what_was_sold(today - timedelta(days=1), since)
+        assert yesterdays, today
+        assert what_was_sold(today, since)[: len(yesterdays)] == yesterdays, today
     # And the same morning always gives the same sales, sellers and all: worked out afresh, not the copy kept above.
     assert sold_by.__wrapped__(date(2026, 12, 24)) == sold_by(date(2026, 12, 24))
