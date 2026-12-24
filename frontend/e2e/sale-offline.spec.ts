@@ -4,12 +4,13 @@
 // the push, the server's posting, and the pull that brings the server's own count back.
 //
 //   Asha sells a bottle of Amitraz, 8,000, for 10,000 in cash, with the internet down.
-//   on the laptop   Mzigo: lita 0 → −(chupa 1), before the server knows; the same after a reload
-//   on the server   0 L → −0.1 L, once
-//   on the laptop   still −(chupa 1): its own note of the sale went as the server's count came, never both (03 §6.1)
+//   on the laptop   Mzigo: chupa 72 → chupa 71, before the server knows; the same after a reload
+//   on the server   7.2 L → 7.1 L, once
+//   on the laptop   still chupa 71: its own note of the sale went as the server's count came, never both (03 §6.1)
 //
-// Amitraz, as it tracks no lots: a medicine that does can't be sold before SALE-8. The demo has received no goods yet
-// (stage 6), so its counts go below 0, which a shop is allowed (ADR-0010, D10).
+// Amitraz, as it tracks no lots: a medicine that does can't be sold before SALE-8. How many bottles its shelf holds
+// depends on the day the demo is made, as new goods come every Monday (DATA-9), so the story reads the count first and
+// follows it down.
 //
 // Honest limit: as the clock-in's story, the test can't look inside the server's database. It reads the server's word:
 // its answer to each push, and the stock it hands a laptop that asks for everything (the bootstrap).
@@ -148,15 +149,18 @@ function rowsIn(
 /** Looks Amitraz up on *Uza*: its box in the list, with its stock and its sizes. */
 const findsAmitraz = (counter: Page) => findsOnUza(counter, "amitraz", AMITRAZ);
 
-/** "Mzigo: −(chupa 2)": what the list says once `count` bottles left a shelf that held none. Either minus sign, as
- * the browser's own Swahili numbers choose it (formatStock, src/lib/format.ts). */
-const bottlesShort = (count: string) =>
+/** "Mzigo: chupa 71": what the list says of a shelf that holds this many thousandths of a litre, a whole number of
+ * bottles. Never a longer number that only begins the same: 7 bottles, not 71. */
+const bottlesOnShelf = (thousandths: bigint) =>
   new RegExp(
-    exactly(
+    `${exactly(
       words(sw.sale.find.stock, {
-        stock: `MINUS(${words(sw.stock.part, { unit: "chupa", count })})`,
+        stock: words(sw.stock.part, {
+          unit: "chupa",
+          count: String(thousandths / BOTTLE_IN_THOUSANDTHS),
+        }),
       }),
-    ).replace("MINUS", "[-\u2212]"),
+    )}(?!\\d)`,
   );
 
 /** Starts a watch in the page, stopped by the green line: the milliseconds from the next tap or Enter to the line's
@@ -263,14 +267,20 @@ test("a sale made offline reaches the server once, and so does one made online",
     await expect.poll(() => rowsIn(counter, "pin_checks")).toBe(1);
     // A month's sales behind her: every time below is a busy laptop's.
     await soldAllMonth(counter, SALES_THIS_MONTH);
-    await opensUza(counter);
-    await expect(await findsAmitraz(counter)).toContainText(
-      words(sw.sale.find.stock, {
-        stock: words(sw.stock.part, { unit: "lita", count: "0" }),
-      }),
-    );
   });
   const before = await onTheServer();
+  const oneLess = before - BOTTLE_IN_THOUSANDTHS;
+  const twoLess = oneLess - BOTTLE_IN_THOUSANDTHS;
+
+  await test.step("the shelf on her screen is the server's own count", async () => {
+    // The demo's goods are whole bottles, more than the two sold here (apps/demo/goods.py).
+    expect(before % BOTTLE_IN_THOUSANDTHS).toBe(BigInt(0));
+    expect(twoLess).toBeGreaterThan(BigInt(0));
+    await opensUza(counter);
+    await expect(await findsAmitraz(counter)).toContainText(
+      bottlesOnShelf(before),
+    );
+  });
 
   const number =
     await test.step("the network goes; she sells a bottle in one tap, and the shelf on screen drops", async () => {
@@ -298,7 +308,7 @@ test("a sale made offline reaches the server once, and so does one made online",
         counter.getByRole("searchbox", { name: sw.sale.find.search }),
       ).toBeFocused();
       await expect(await findsAmitraz(counter)).toContainText(
-        bottlesShort("1"),
+        bottlesOnShelf(oneLess),
       );
       const shown = KEPT.exec(await kept.innerText())?.[1];
       expect(shown).toMatch(/-0001$/);
@@ -311,7 +321,9 @@ test("a sale made offline reaches the server once, and so does one made online",
     await logsIn(counter, ASHA);
     await opensUza(counter);
 
-    await expect(await findsAmitraz(counter)).toContainText(bottlesShort("1"));
+    await expect(await findsAmitraz(counter)).toContainText(
+      bottlesOnShelf(oneLess),
+    );
     expect(await rowsIn(counter, "pending_effects")).toBe(1);
     expect(await salesAnswered()).toEqual([]);
   });
@@ -325,9 +337,11 @@ test("a sale made offline reaches the server once, and so does one made online",
       .poll(() => rowsIn(counter, "pending_effects"), { timeout: 20_000 })
       .toBe(0);
     expect(await salesAnswered()).toEqual([{ number, status: "accepted" }]);
-    expect(await onTheServer()).toBe(before - BOTTLE_IN_THOUSANDTHS);
-    // The server's count is on the laptop now, in place of its own note: 1 bottle, never 2.
-    await expect(await findsAmitraz(counter)).toContainText(bottlesShort("1"));
+    expect(await onTheServer()).toBe(oneLess);
+    // The server's count is on the laptop now, in place of its own note: 1 bottle fewer, never 2.
+    await expect(await findsAmitraz(counter)).toContainText(
+      bottlesOnShelf(oneLess),
+    );
   });
 
   await test.step("the same sale online, by keyboard: the next number, and the server's count again", async () => {
@@ -358,9 +372,9 @@ test("a sale made offline reaches the server once, and so does one made online",
       { number, status: "accepted" },
       { number: next, status: "accepted" },
     ]);
-    expect(await onTheServer()).toBe(
-      before - BigInt(2) * BOTTLE_IN_THOUSANDTHS,
+    expect(await onTheServer()).toBe(twoLess);
+    await expect(await findsAmitraz(counter)).toContainText(
+      bottlesOnShelf(twoLess),
     );
-    await expect(await findsAmitraz(counter)).toContainText(bottlesShort("2"));
   });
 });

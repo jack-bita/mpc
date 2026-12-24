@@ -34,7 +34,7 @@ Not built yet: mobile money and bank payments, credit (*madeni*), bargaining, cl
 **Demo:** <https://mabatinipumba-demo.onrender.com>, with fake data only. It sleeps when nobody uses it, so the first visit takes about a minute. It holds one made-up shop, *Duka la Mfano*, made fresh every night; the logins are public on purpose:
 
 - **The manager:** after *Jaribu demo*, tap Meneja's tile: the login opens with `meneja@example.com` and `jaribu-demo` already filled, so *Ingia* is one tap. Or, on a phone or a second browser, `/login/` with the same.
-- **A seller at a laptop:** tap *Jaribu demo* on the Karibu screen, then a seller's tile, which shows the PIN: Asha (PIN `2580`, Dawa) or Baraka (PIN `1470`, Vyakula). Give the laptop about a minute to save its offline copy, then turn the network off and clock in: it works offline. As Asha you can sell offline too: *Uza*, then search "pampu", a sprayer. (Baraka can't here: *Jaribu demo* always makes a Dawa laptop, and he sells on Vyakula.) The demo has received no goods, so its stock starts at 0 and goes below it. Or the long way, as a real shop: *Sajili kifaa hiki*, and the manager confirms its code.
+- **A seller at a laptop:** tap *Jaribu demo* on the Karibu screen, then a seller's tile, which shows the PIN: Asha (PIN `2580`, Dawa) or Baraka (PIN `1470`, Vyakula). Give the laptop about a minute to save its offline copy, then turn the network off and clock in: it works offline. As Asha you can sell offline too: *Uza*, then search "pampu", a sprayer. (Baraka can't here: *Jaribu demo* always makes a Dawa laptop, and he sells on Vyakula.) Or the long way, as a real shop: *Sajili kifaa hiki*, and the manager confirms its code.
 
 ## Start here
 

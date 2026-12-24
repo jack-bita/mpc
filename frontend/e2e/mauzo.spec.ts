@@ -9,7 +9,7 @@
 //
 // The tests share one database, so the day may hold other stories' sales: the total is compared with itself before the
 // sale, and the sale is known by its receipt's number, not by its place alone. The syringes are sold in no other story,
-// as one that counts a shelf needs it untouched (findsOnUza, the-shop.ts).
+// as one that counts a shelf must be the only one to sell from it (findsOnUza, the-shop.ts).
 import type { Page } from "@playwright/test";
 
 import sw from "../messages/sw.json";

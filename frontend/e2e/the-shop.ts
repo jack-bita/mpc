@@ -222,7 +222,7 @@ export async function opensUza(counter: Page): Promise<void> {
 }
 
 /** Looks a product up on *Uza* by what she types: its box in the list, with its stock and its sizes. The stories share
- * one shelf, so each sells a product no other counts: sale-offline.spec.ts starts from an Amitraz nobody sold. */
+ * one shelf, so each sells a product no other counts: only sale-offline.spec.ts sells Amitraz, bottle by bottle. */
 export async function findsOnUza(
   counter: Page,
   typed: string,

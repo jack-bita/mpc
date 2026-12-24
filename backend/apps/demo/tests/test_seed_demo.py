@@ -53,7 +53,7 @@ from apps.core.permissions import Permission
 from apps.core.sequences import next_numbers
 from apps.core.settings_registry import ATTENDANCE_ON, CLOSING, LATE_FINE, SECOND_FINE
 from apps.core.tenancy import shop_context
-from apps.demo import products, services
+from apps.demo import goods, products, services
 from apps.demo.products import DemoProduct
 from apps.demo.services import (
     SHOP_CODE,
@@ -63,6 +63,7 @@ from apps.demo.services import (
     register_demo_device,
     seed_demo,
 )
+from apps.inventory.models import Batch, MovementType, StockBalance, StockMovement
 from apps.people.models import Device, PermissionGrant, RoleAssignment, StaffMember, User
 from apps.people.permissions import effective_permissions
 from apps.people.pins import pin_matches
@@ -208,7 +209,7 @@ def what_the_shop_holds() -> dict[str, Any]:
             product: sorted(code for item, code in on_sides if item == product)
             for product in Product.objects.values_list("name", flat=True)
         }
-        goods = sorted(
+        sells = sorted(
             (
                 name,
                 tuple(sides_of[name]),
@@ -219,6 +220,15 @@ def what_the_shop_holds() -> dict[str, Any]:
             for name in sides_of
         )
         prices = sorted(Price.objects.values_list("selling_unit__name", "retail", "jumla", "floor", "created_by_id"))
+        # The goods on its shelves (DATA-9): every line of the stock book, by its product, side, kind and time, with a
+        # medicine's lot and the day it expires.
+        stock = sorted(
+            StockMovement.objects.values_list(
+                "product__name", "location__side__code", "type", "occurred_at", "quantity", "batch__lot_number"
+            ),
+            key=str,
+        )
+        lots = sorted(Batch.objects.values_list("product__name", "lot_number", "expiry_date"))
     return {
         "shop": (shop.name, shop.code, shop.kind),
         "sides": side_list,
@@ -226,8 +236,10 @@ def what_the_shop_holds() -> dict[str, Any]:
         "taps": taps,
         "meals": meals,
         "advances": advances,
-        "goods": goods,
+        "sells": sells,
         "prices": prices,
+        "stock": stock,
+        "lots": lots,
     }
 
 
@@ -345,8 +357,8 @@ def test_seed_demo_is_repeatable(from_last_month: None) -> None:
     ]
     # What it sells, as its list says (CAT-3, apps/demo/products.py): each product on its sides, each unit with its
     # size, the first one the default; and each price set by the system, one for every unit the list prices.
-    goods = first.pop("goods")
-    assert goods == sorted(
+    sells = first.pop("sells")
+    assert sells == sorted(
         (
             item.name,
             item.sides,
@@ -357,6 +369,9 @@ def test_seed_demo_is_repeatable(from_last_month: None) -> None:
     prices = first.pop("prices")
     assert len(prices) == sum(1 for item in products.DEMO_PRODUCTS for unit in item.units if unit.retail is not None)
     assert {by for *_amounts, by in prices} == {None}
+    # Its goods, the same in both builds (DATA-9): the first day's and each Monday's since.
+    assert len(first.pop("stock")) == len(goods.goods_arrivals(first_of_last_month(today), today))
+    assert len(first.pop("lots")) == 6
     assert first == {
         "shop": ("Duka la Mfano", "DEMO", ShopKind.DEMO),
         "sides": [("D", "Dawa"), ("F", "Vyakula")],
@@ -617,6 +632,110 @@ def test_seed_demo_makes_todays_shop_again_without_its_photos(monkeypatch: pytes
     assert shop != made
     with shop_context(shop):
         assert Product.objects.filter(photo__isnull=False).count() == len(PICTURED)
+    # Then kept, as it holds them now.
+    assert seed_demo() == Seeded.KEPT
+
+
+def test_seed_demo_puts_goods_on_every_shelf(three_weeks: None) -> None:
+    # Every product with a kipimo is on the shelf of each side that sells it, in its base unit (S2): the first day's
+    # goods and a week's more each Monday since. 21 days back hold three Mondays; only when the first of them is the
+    # first day itself, whose goods are its opening, do two bring more. Pumba: 60 bags of 50 kg, then 30.
+    seed_demo(fresh=True)
+
+    shop = the_demo_shop()
+    today = shop_today(shop)
+    first_day = today - timedelta(days=21)
+    weeks = 2 if first_day.weekday() == 0 else 3
+    with shop_context(shop):
+        held = {
+            (name, side): quantity
+            for name, side, quantity in StockBalance.objects.filter(batch__isnull=True).values_list(
+                "product__name", "location__side__code", "quantity"
+            )
+        }
+        on_a_shelf = set(StockBalance.objects.values_list("product__name", "location__side__code"))
+        with_a_kipimo = {(item.name, side) for item in products.DEMO_PRODUCTS if item.units for side in item.sides}
+        book = list(StockMovement.objects.select_related("location").order_by("occurred_at"))
+    assert on_a_shelf == with_a_kipimo
+    assert all(quantity > 0 for quantity in held.values())
+    assert held["Pumba ya mahindi", "F"] == (60 + 30 * weeks) * 50
+    assert held["Amitraz 12.5% 100 ml", "D"] == (24 + 8 * weeks) * Decimal("0.1")
+    # The mineral lick on both shelves, as many on each, in kilos: a kipande is 2 kg.
+    assert held["Chumvi ya madini", "D"] == held["Chumvi ya madini", "F"] == (20 + 8 * weeks) * 2
+    # The first day's lines are its opening, every later one a Monday's goods; none on the day the demo is made, and
+    # each by the system, on its own shelf, as no delivery or count is built yet.
+    zone = ZoneInfo(shop.timezone)
+    days = {(line.type, line.occurred_at.astimezone(zone).date()) for line in book}
+    assert {day for type_, day in days if type_ == MovementType.OPENING} == {first_day}
+    mondays = {day for type_, day in days if type_ == MovementType.RECEIPT}
+    assert len(mondays) == weeks
+    assert all(day.weekday() == 0 and first_day < day < today for day in mondays)
+    assert {(line.created_by_id, line.source_type) for line in book} == {(None, "stock_location")}
+    assert all(line.source_id == line.location_id for line in book)
+
+
+def test_the_demos_goods_come_on_the_first_day_and_every_monday() -> None:
+    # From the dates alone, for a demo made on any day of 2026 to 2028, as a test run on a Thursday never meets a Monday
+    # morning: the first day's goods are its opening, every Monday after it brings the week's, and none is dated the day
+    # the demo is made or later, as it is made in that day's first hour.
+    week = sorted(
+        (item.product, side)
+        for item in goods.DEMO_GOODS
+        if item.each_week
+        for side in next(sold.sides for sold in products.DEMO_PRODUCTS if sold.name == item.product)
+    )
+    for n in range((date(2029, 1, 1) - date(2026, 1, 1)).days):
+        today = date(2026, 1, 1) + timedelta(days=n)
+        first_day = first_of_last_month(today)
+        by_day: dict[date, list[goods.Arrival]] = {}
+        for arrival in goods.goods_arrivals(first_day, today):
+            by_day.setdefault(arrival.day, []).append(arrival)
+        opening = by_day.pop(first_day)
+        assert {arrival.type for arrival in opening} == {MovementType.OPENING}, today
+        after = (first_day + timedelta(days=back) for back in range(1, (today - first_day).days))
+        assert list(by_day) == [day for day in after if day.weekday() == 0], today
+        for lorry in by_day.values():
+            assert {arrival.type for arrival in lorry} == {MovementType.RECEIPT}, today
+            assert sorted((arrival.product, arrival.side) for arrival in lorry) == week, today
+
+
+def test_seed_demo_medicines_have_lots_that_expire(three_weeks: None) -> None:
+    # The five products that track lots (S3), each with its lots and the day they expire, counted from the day the demo
+    # is made, so on any morning one lot ends within 30 days and one within 90, for the expiry list (STK-11).
+    seed_demo(fresh=True)
+
+    shop = the_demo_shop()
+    today = shop_today(shop)
+    with shop_context(shop):
+        medicines = set(Product.objects.filter(tracks_batches=True).values_list("name", flat=True))
+        lots = {
+            (name, lot): (expires - today).days
+            for name, lot, expires in Batch.objects.values_list("product__name", "lot_number", "expiry_date")
+            # A lot with no day would be left out here, and the six counted below would be fewer.
+            if expires is not None
+        }
+        held = StockBalance.objects.filter(batch__isnull=False)
+        assert held.count() == len(lots) == 6
+        assert not held.filter(quantity__lte=0).exists()
+    assert len(medicines) == 5
+    assert {name for name, _lot in lots} == medicines
+    assert sorted(left for left in lots.values() if left <= 90) == [25, 80]
+    assert all(left > 365 for left in lots.values() if left > 90)
+
+
+def test_seed_demo_makes_todays_shop_again_without_its_goods(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As for its products: DATA-9's deploy finds the demo an older seed made that morning, its shelves empty, and makes
+    # the shop again at once, so the counter shows its goods the same day.
+    with monkeypatch.context() as older_seed:
+        older_seed.setattr(goods, "DEMO_GOODS", ())
+        seed_demo(fresh=True)
+    made = the_demo_shop()
+
+    assert seed_demo() == Seeded.MADE
+    shop = the_demo_shop()
+    assert shop != made
+    with shop_context(shop):
+        assert StockBalance.objects.exists()
     # Then kept, as it holds them now.
     assert seed_demo() == Seeded.KEPT
 
@@ -1080,7 +1199,8 @@ def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
     # through the services, and the seed numbers them all once, at the end of its one block (SYNC-15). The demo shop's
     # two sides, their two drawers, its three rules (ATT-2) and its three people: ten lines, from 1; and what it sells
     # (CAT-3), each tag, product, product on a side, tag on a product, selling unit and price, a line each, as the
-    # catalog's services record every row from the first (CAT-1), for the laptops' copy (CAT-6). Then each of
+    # catalog's services record every row from the first (CAT-1), for the laptops' copy (CAT-6); and its goods (DATA-9),
+    # each lot and each shelf's total, one line each however many Mondays changed it (STK-2). Then each of
     # the five drawn photos (CAT-8), a line for its product, numbered at the end of its own block, as a photo is set in
     # a transaction of its own (picture_the_products). Then the demo laptop's taps (DATA-8), each numbered as the push
     # numbers any document, at the end of its own (SYNC-4): its line is the tap's posted_seq. No laptop is sent a tap,
@@ -1096,16 +1216,18 @@ def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
         ("product_tag", ProductTag),
         ("selling_unit", SellingUnit),
         ("price", Price),
+        ("batch", Batch),
+        ("stock_balance", StockBalance),
     )
     with shop_context(shop):
         taps = {event.pk for event in AttendanceEvent.objects.all()}
-        goods = {(code, pk) for code, table in catalog for pk in table.objects.values_list("pk", flat=True)}
+        on_sale = {(code, pk) for code, table in catalog for pk in table.objects.values_list("pk", flat=True)}
     assert numbering.call_args_list == [
-        mock.call(shop.pk, SequenceName.CHANGE, 10 + len(goods)),
+        mock.call(shop.pk, SequenceName.CHANGE, 10 + len(on_sale)),
         *[mock.call(shop.pk, SequenceName.CHANGE, 1)] * (len(PICTURED) + len(taps)),
     ]
     lines = lines_after(shop, 0)
-    assert [number for number, *_ in lines] == list(range(1, 11 + len(goods) + len(PICTURED) + len(taps)))
+    assert [number for number, *_ in lines] == list(range(1, 11 + len(on_sale) + len(PICTURED) + len(taps)))
     assert all(op == ChangeOp.UPSERT for *_, op in lines)
     # One line for each record a laptop is sent, and each tap, and none for anything else: the registry's rows
     # (apps/sync/registry.py). Every catalog row the seed makes is among them since CAT-6, so a visitor's laptop holds
@@ -1115,7 +1237,7 @@ def test_seed_demo_numbers_every_record_once(three_weeks: None) -> None:
     assert {(entity, record_id) for _number, entity, record_id, _op in lines} == sent | {
         ("attendance_event", tap) for tap in taps
     }
-    assert goods == {(code, pk) for code, pk in sent if code in dict(catalog)}
+    assert on_sale == {(code, pk) for code, pk in sent if code in dict(catalog)}
 
 
 def test_seed_demo_gives_three_weeks_of_taps(three_weeks: None) -> None:

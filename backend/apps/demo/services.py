@@ -15,7 +15,8 @@ attendance switched on and two made-up fines (DEMO_RULES, ATT-2), closed on the 
 (PUBLIC_HOLIDAYS, ATT-8), and each of its people paid a made-up daily rate from their first day (DemoPerson.daily_rate,
 WAGE-1), which a visitor sees on Meneja's Wafanyakazi and can't change, as the seed's people stay as made. And what it
 sells (CAT-3): two dozen made-up products on both sides, tagged, each with its units and today's prices, so Bidhaa has
-boxes to show and a search to try (apps/demo/products.py).
+boxes to show and a search to try (apps/demo/products.py). And the goods on its shelves (DATA-9): full on the demo's
+first day, with more each Monday since, the medicines in lots that expire (apps/demo/goods.py).
 
 And the days before today, from the 1st of last month (DATA-8, DATA-2): the demo is made again every morning, and the
 book keeps only days that are over (ATT-10), so Mahudhurio ya mwezi (ATT-5) would list nobody; and a month's pay is
@@ -73,9 +74,9 @@ Once a day, not on every start (DATA-1's plan, 8 Nov 2026): the free demo sleeps
 and every wake-up runs its start again. A visitor back from a break should find the PIN screen with their work still
 there (the idle lock, UI-4), so a start keeps a demo shop made today, in the shop's own time, and makes it again only
 when it was made on an earlier day, or lacks a rule, a closure, a person's extra key or rate, the taps, the meal money
-or the advances of the days before today, or the flags this seed sets, or its products, as a demo an older seed made
-that morning does on a deploy's day (ATT-2, ATT-8, #275, WAGE-1, DATA-8, WAGE-7, WAGE-8, CTRL-4, CAT-3). `fresh=True`
-makes it again whatever its day.
+or the advances of the days before today, or the flags this seed sets, or its products or their goods, as a demo an
+older seed made that morning does on a deploy's day (ATT-2, ATT-8, #275, WAGE-1, DATA-8, WAGE-7, WAGE-8, CTRL-4,
+CAT-3, DATA-9). `fresh=True` makes it again whatever its day.
 
 Made through the services, as a real shop is set up (set_up_shop, add_staff, assign_role, set_pin), never by writing
 rows: the demo can't hold anything a real shop couldn't, and a service that changes its rules changes the demo too.
@@ -114,6 +115,7 @@ from apps.core.changes import recording_changes
 from apps.core.permissions import Permission, RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, LATE_FINE, SECOND_FINE, SettingKey
 from apps.core.tenancy import shop_context
+from apps.demo.goods import holds_its_goods, put_goods_on_the_shelves
 from apps.demo.products import holds_its_products, picture_the_products, stock_the_shop
 from apps.people.models import Device, PermissionGrant, Role, StaffMember, User
 from apps.people.services import (
@@ -401,6 +403,7 @@ def seed_demo(*, fresh: bool = False) -> Seeded:
         and _holds_its_advances(shop)
         and _holds_its_flags(shop)
         and holds_its_products(shop)
+        and _holds_its_goods(shop)
     ):
         return Seeded.KEPT
     try:
@@ -566,6 +569,13 @@ def _holds_its_flags(shop: Shop) -> bool:
         return PushedDocument.objects.filter(shop=shop, type=DEMO_UNKNOWN_TYPE).exists()
 
 
+def _holds_its_goods(shop: Shop) -> bool:
+    # Whether today's demo holds the goods of the days before today (DATA-9): the check is the goods' own
+    # (apps/demo/goods.py), from the demo's first day, which this file owns.
+    today = shop_today(shop)
+    return holds_its_goods(shop, _history_starts(today), today)
+
+
 def _holds_its_closures(shop: Shop) -> bool:
     # Whether today's demo holds every closure this seed adds, as the system added them: as for its rules, a deploy
     # whose seed adds a closure must not keep a demo made that morning without it (ATT-8). Known by its first day and
@@ -657,6 +667,9 @@ def _the_shop_and_its_people(shop_id: uuid.UUID) -> tuple[Shop, dict[str, StaffM
         # What the shop sells (CAT-3, apps/demo/products.py): its tags, products, units and today's prices, as the
         # system, so Bidhaa has boxes to show. In this block, so each gets its line for the laptops (CAT-6).
         stock_the_shop(shop, sides, today)
+        # And its goods (DATA-9): on the shelves since the demo's first day. In this block too, after the products
+        # they are of, so each lot and each shelf's total gets its one line for the laptops (STK-2).
+        put_goods_on_the_shelves(shop, sides, first_day, today)
     return shop, people, today
 
 
