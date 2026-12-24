@@ -2,6 +2,7 @@
 
     GET /api/v1/inventory/stock/?side=<Dawa>                      Dawa's products with what is left, A to Z, 20 a page
     GET /api/v1/inventory/stock/?side=<Dawa>&order=za&size=10&page=2&q=kupe
+    GET /api/v1/inventory/stock/<Ivermectin>/                     what each side holds of it, and each lot with its date
 
     shop      sides                    who asks
     MFANO     Dawa (D), Vyakula (F)    Baba, the owner; Asha, a seller on Dawa; Baraka, a seller on Vyakula
@@ -452,6 +453,162 @@ def test_another_shops_side_and_a_suspended_seller_get_nothing(
     asha.refresh_from_db()
     # Suspended, she sees no side, her own included.
     assert asked(asha, side_a)["rows"] == []
+
+
+# --- One product, with its lots
+
+
+def one(staff: StaffMember, item: Product) -> Any:
+    response = client_for(staff).get(f"{STOCK}{item.pk}/")
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def lots(answer: Any) -> list[tuple[str, str | None, str]]:
+    # The lots of the first side answered, as the page reads them, top to bottom.
+    return [(lot["lot_number"], lot["expiry_date"], lot["quantity"]) for lot in answer["sides"][0]["lots"]]
+
+
+def test_a_product_says_each_lot_and_when_it_expires(shop_a: Shop, side_a: Side, asha: StaffMember) -> None:
+    # Two boxes of one medicine, a year apart: which one ends first is what the page is for. Written out whole, as the
+    # list's row above, so no lot's buying price is in the answer.
+    item = product("Ivermectin 1% 50 ml", side_a, unit="L", sold_as=[("0.05", "chupa", "chupa")], lots=True)
+    moves(item, side_a, "1", lot="IVM-021", ends=LATER)
+    moves(item, side_a, "0.4", lot="IVM-014", ends=SOON)
+
+    answer = one(asha, item)
+
+    (dawa,) = answer["sides"]
+    ids = [lot.pop("id") for lot in dawa["lots"]]
+    assert len(set(ids)) == 2
+    assert answer == {
+        "id": str(item.pk),
+        "name": "Ivermectin 1% 50 ml",
+        "today": shop_today(shop_a).isoformat(),
+        "base_unit": "L",
+        "units": [
+            {"factor": "0.050", "word_one": "chupa", "word_many": "chupa", "is_weighed": False, "is_default": True}
+        ],
+        "quantity": "1.400",
+        "on_bidhaa": True,
+        "sides": [
+            {
+                "id": str(side_a.pk),
+                "name": "Dawa",
+                "sold_here": True,
+                "quantity": "1.400",
+                "lots": [
+                    {"lot_number": "IVM-014", "expiry_date": "2027-01-18", "quantity": "0.400"},
+                    {"lot_number": "IVM-021", "expiry_date": "2028-01-28", "quantity": "1.000"},
+                ],
+            }
+        ],
+    }
+
+
+def test_lots_stand_soonest_first_with_an_unknown_date_last(side_a: Side, asha: StaffMember) -> None:
+    # A lot sold out is left out; one below zero stays, or the lots would not add up to the side's number.
+    item = product("Albendazole", side_a, unit="L", lots=True)
+    gone = dt.date(2025, 5, 1)
+    moves(item, side_a, "2", lot="HAIJULIKANI", ends=None)
+    moves(item, side_a, "5", lot="B", ends=LATER)
+    moves(item, side_a, "3", lot="A", ends=LATER)
+    moves(item, side_a, "4", lot="ZAMANI", ends=gone)
+    sold(item, side_a, "1.5", lot="PUNGUFU", ends=SOON)
+    moves(item, side_a, "6", lot="IMEISHA", ends=SOON)
+    sold(item, side_a, "6", lot="IMEISHA", ends=SOON)
+
+    answer = one(asha, item)
+
+    assert lots(answer) == [
+        ("ZAMANI", "2025-05-01", "4.000"),
+        ("PUNGUFU", "2027-01-18", "-1.500"),
+        ("A", "2028-01-28", "3.000"),
+        ("B", "2028-01-28", "5.000"),
+        ("HAIJULIKANI", None, "2.000"),
+    ]
+    assert answer["quantity"] == answer["sides"][0]["quantity"] == "12.500"
+
+
+def test_a_product_of_two_sides_says_each_and_the_total(
+    side_a: Side, foods: Side, asha: StaffMember, baba: StaffMember
+) -> None:
+    salt = product("Chumvi ya madini", foods, side_a)
+    moves(salt, foods, "41")
+    moves(salt, side_a, "36")
+
+    whole = one(baba, salt)
+    # In their letters' order, D before F, as Bidhaa names them. No lots: this product tracks none.
+    assert [(side["name"], side["quantity"], side["lots"]) for side in whole["sides"]] == [
+        ("Dawa", "36.000", []),
+        ("Vyakula", "41.000", []),
+    ]
+    assert whole["quantity"] == "77.000"
+    # Asha's own side alone, and a total that is hers: 77 less her 36 would tell her what Vyakula holds.
+    hers = one(asha, salt)
+    assert [side["name"] for side in hers["sides"]] == ["Dawa"]
+    assert hers["quantity"] == "36.000"
+
+
+def test_each_side_has_its_own_lots(side_a: Side, foods: Side, baba: StaffMember) -> None:
+    item = product("Chanjo", side_a, foods, lots=True)
+    moves(item, side_a, "3", lot="CH-1", ends=SOON)
+    moves(item, foods, "7", lot="CH-1", ends=SOON)
+    moves(item, foods, "2", lot="CH-2", ends=LATER)
+
+    assert [[(lot["lot_number"], lot["quantity"]) for lot in side["lots"]] for side in one(baba, item)["sides"]] == [
+        [("CH-1", "3.000")],
+        [("CH-1", "7.000"), ("CH-2", "2.000")],
+    ]
+
+
+def test_goods_no_longer_sold_say_so_and_whether_bidhaa_has_their_page(
+    shop_a: Shop, side_a: Side, foods: Side, asha: StaffMember, baba: StaffMember
+) -> None:
+    # Stopped by the whole shop: Bidhaa still opens its page, under Zisizouzwa tena. Taken off Dawa alone: Baba's
+    # Bidhaa has it, for Vyakula, and Asha's no longer does, so her page shows no link that would answer "not found".
+    stopped = product("Cypermethrin", side_a)
+    moved = product("Chumvi", side_a, foods)
+    moves(stopped, side_a, "18")
+    moves(moved, side_a, "4")
+    with shop_context(shop_a):
+        archive_product(stopped, version=stopped.version, reason="Haiji tena", by=None)
+        row = ProductSide.objects.get(product=moved, side=side_a)
+        change_product_side(
+            row,
+            version=row.version,
+            sold_here=False,
+            shelf_label=row.shelf_label,
+            reorder_level=row.reorder_level,
+            reorder_qty=row.reorder_qty,
+            by=None,
+        )
+
+    def seen(staff: StaffMember, item: Product) -> tuple[list[tuple[str, bool]], bool]:
+        answer = one(staff, item)
+        # What the link promises is what Bidhaa does.
+        page = client_for(staff).get(f"/api/v1/catalog/products/{item.pk}/")
+        assert answer["on_bidhaa"] is (page.status_code == 200)
+        return [(side["name"], side["sold_here"]) for side in answer["sides"]], answer["on_bidhaa"]
+
+    assert seen(asha, stopped) == ([("Dawa", False)], True)
+    assert seen(baba, moved) == ([("Dawa", False), ("Vyakula", True)], True)
+    assert seen(asha, moved) == ([("Dawa", False)], False)
+
+
+def test_a_product_the_person_does_not_see_is_not_found(
+    side_a: Side, foods: Side, side_b: Side, asha: StaffMember
+) -> None:
+    # Vyakula's, a neighbour shop's and one no shop has: the same words, so none tells that the product is there.
+    pumba = product("Pumba", foods)
+    moves(pumba, foods, "500")
+    neighbours = product("Dawa ya jirani", side_b)
+    moves(neighbours, side_b, "9")
+
+    answers = [client_for(asha).get(f"{STOCK}{pk}/") for pk in (pumba.pk, neighbours.pk, uuid.uuid7())]
+
+    assert [response.status_code for response in answers] == [404, 404, 404]
+    assert answers[0].json() == answers[1].json() == answers[2].json()
 
 
 # --- How much it costs

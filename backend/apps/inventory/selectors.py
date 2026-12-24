@@ -7,6 +7,12 @@ when the first one ends.
     Dawa      Amitraz 12.5% 100 ml    4.1 L
               Ivermectin 1% 50 ml     1.4 L    2 lots, the first ends 18 Jan 2027
 
+One product by itself, on its own page (product_stock): what each side holds of it, and under each side its lots, the
+first to end on top.
+
+    Ivermectin 1% 50 ml     Dawa    1.4 L       IVM-014   0.4 L   ends 18 Jan 2027
+                                                IVM-021   1 L     ends 28 Jan 2028
+
 products_on_shelves(rows, sides): which products have a shelf there at all: those sold there now, and those no longer
 sold whose goods are still on it.
 
@@ -29,6 +35,7 @@ from django.db.models import Q, QuerySet, TextChoices
 from apps.catalog.models import Product, ProductSide, ProductStatus, SellingUnit, SellingUnitStatus
 from apps.catalog.selectors import by_name, on_the_list, products_found, products_sold_on
 from apps.inventory.models import StockBalance
+from apps.shops.models import Side
 
 
 class NameOrder(TextChoices):
@@ -63,6 +70,39 @@ class StockPage:
     pages: int
     # Nothing held the typed text, and these only come close to it (products_found).
     close: bool
+
+
+@dataclass(frozen=True)
+class LotLeft:
+    # What one side holds of one lot. Not what the lot cost: that is behind cost.view.
+    id: uuid.UUID
+    lot_number: str
+    # None: nobody could read the date.
+    expiry_date: dt.date | None
+    quantity: Decimal
+
+
+@dataclass(frozen=True)
+class SideStock:
+    # What one side holds of a product; its lots add up to its quantity, and a product without lots has none.
+    id: uuid.UUID
+    name: str
+    sold_here: bool
+    quantity: Decimal
+    lots: list[LotLeft]
+
+
+@dataclass(frozen=True)
+class ProductStock:
+    # One product's own page on Mzigo: the sides the person sees, and their total.
+    id: uuid.UUID
+    name: str
+    base_unit: str
+    units: list[SellingUnit]
+    quantity: Decimal
+    sides: list[SideStock]
+    # Whether Bidhaa opens the product's page for this person, so Mzigo never links to a page that isn't there.
+    on_bidhaa: bool
 
 
 def products_on_shelves(rows: QuerySet[Product], sides: Collection[uuid.UUID] | None) -> QuerySet[Product]:
@@ -134,6 +174,65 @@ def _stock_rows(products: Sequence[Product], side: uuid.UUID) -> list[StockRow]:
             )
         )
     return lines
+
+
+def product_stock(product: Product, *, sides: Collection[uuid.UUID] | None) -> ProductStock:
+    """What is left of `product` on each of `sides`, the ones the person sees (None: every side), with its lots. A side
+    is there if it sells the product now, or still holds some of it (products_on_shelves' rule, side by side). The total
+    is of these sides alone: the shop's would tell a seller of one side what the other holds. Read inside the shop."""
+    # Whether each side sells it, by the side's id. A side the product was never put on has no row, and holds none.
+    offered = dict(ProductSide.objects.filter(product_id=product.pk).values_list("side_id", "sold_here"))
+    held: dict[uuid.UUID, list[StockBalance]] = defaultdict(list)
+    for total in (
+        StockBalance.objects.filter(product_id=product.pk).exclude(quantity=0).select_related("batch", "location")
+    ):
+        held[total.location.side_id].append(total)
+
+    active = product.status == ProductStatus.ACTIVE
+    lines = []
+    # The shop's sides, few, in their letters' order (D before F), as Bidhaa names them; one query.
+    for side in Side.objects.order_by("code"):
+        if sides is not None and side.pk not in sides:
+            continue
+        sold_here = active and offered.get(side.pk, False)
+        if sold_here or side.pk in held:
+            lines.append(
+                SideStock(
+                    id=side.pk,
+                    name=side.name,
+                    sold_here=sold_here,
+                    quantity=_sum(held[side.pk]),
+                    lots=_lots(held[side.pk]),
+                )
+            )
+    return ProductStock(
+        id=product.pk,
+        name=product.name,
+        base_unit=product.base_unit_id,
+        units=_units_in_use([product.pk])[product.pk],
+        quantity=sum((line.quantity for line in lines), Decimal(0)),
+        sides=lines,
+        # Bidhaa's own rule (products_sold_on), asked of the rows read above: a side the person sees sells it, or did
+        # until the whole shop stopped it, whose page Bidhaa keeps under Zisizouzwa tena.
+        on_bidhaa=any(sold and (sides is None or side in sides) for side, sold in offered.items()),
+    )
+
+
+def _lots(totals: Iterable[StockBalance]) -> list[LotLeft]:
+    # The lots of one side, the first to end on top, as they should leave the shelf; one whose date nobody could read
+    # last, since nothing says it is urgent. A side has one stock location in R1, so a lot has one total here. A lot
+    # below 0 stays, or the lots would not add up to the side's number.
+    lots = [
+        LotLeft(
+            id=total.batch.pk,
+            lot_number=total.batch.lot_number,
+            expiry_date=total.batch.expiry_date,
+            quantity=total.quantity,
+        )
+        for total in totals
+        if total.batch is not None
+    ]
+    return sorted(lots, key=lambda lot: (lot.expiry_date is None, lot.expiry_date or dt.date.max, lot.lot_number))
 
 
 def _units_in_use(products: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[SellingUnit]]:

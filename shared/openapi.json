@@ -2249,6 +2249,53 @@
                 }
             }
         },
+        "/api/v1/inventory/stock/{id}/": {
+            "get": {
+                "operationId": "inventory_stock_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this product.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "inventory"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProductStock"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/people/devices/": {
             "get": {
                 "operationId": "people_devices_list",
@@ -7837,6 +7884,37 @@
                 "type": "string",
                 "description": "* `sw` - Kiswahili\n* `en` - English"
             },
+            "LotLeft": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "lot_number": {
+                        "type": "string",
+                        "description": "As printed on the box."
+                    },
+                    "expiry_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "None when nobody could read it."
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "description": "What is left of it, never 0."
+                    }
+                },
+                "required": [
+                    "expiry_date",
+                    "id",
+                    "lot_number",
+                    "quantity"
+                ]
+            },
             "MeDevice": {
                 "type": "object",
                 "properties": {
@@ -10492,6 +10570,60 @@
                     "side"
                 ]
             },
+            "ProductStock": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "base_unit": {
+                        "type": "string",
+                        "description": "The unit every quantity here is in."
+                    },
+                    "units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CountedUnit"
+                        },
+                        "description": "As in a row of the list."
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,17}(?:\\.\\d{0,3})?$",
+                        "description": "The total of the sides below."
+                    },
+                    "on_bidhaa": {
+                        "type": "boolean",
+                        "description": "Whether Bidhaa opens this product's page for the person asking."
+                    },
+                    "sides": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SideStock"
+                        },
+                        "description": "The sides the person sees that have it."
+                    }
+                },
+                "required": [
+                    "base_unit",
+                    "id",
+                    "name",
+                    "on_bidhaa",
+                    "quantity",
+                    "sides",
+                    "today",
+                    "units"
+                ]
+            },
             "ProductTagChange": {
                 "type": "object",
                 "properties": {
@@ -12028,6 +12160,41 @@
                     "id",
                     "name",
                     "total"
+                ]
+            },
+            "SideStock": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sold_here": {
+                        "type": "boolean",
+                        "description": "False when the side sells it no more, or the shop has stopped it, and some is still on the shelf."
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,17}(?:\\.\\d{0,3})?$"
+                    },
+                    "lots": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LotLeft"
+                        },
+                        "description": "The first to end on top, an unknown date last; empty without lots."
+                    }
+                },
+                "required": [
+                    "id",
+                    "lots",
+                    "name",
+                    "quantity",
+                    "sold_here"
                 ]
             },
             "SoldProduct": {

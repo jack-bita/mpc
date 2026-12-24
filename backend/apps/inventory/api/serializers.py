@@ -4,7 +4,8 @@ Thin (ADR-0015): they describe fields and check the shape of what the address as
 Quantities travel as strings (rule 3), in the product's base unit. No buying price is in any answer here: it is behind
 `cost.view`.
 
-What *Mzigo* asks (StockQuery), and a page of what is left on a side (StockAnswer).
+What *Mzigo* asks (StockQuery), a page of what is left on a side (StockAnswer), and one product with what each side
+holds of it and its lots (ProductStockSerializer).
 """
 
 from typing import Any
@@ -81,3 +82,39 @@ class StockAnswer(serializers.Serializer[Any]):
         help_text="True when nothing held the typed text, and these products only come close to it.",
     )
     rows = StockRowSerializer(source="stock.rows", many=True)
+
+
+class LotLeftSerializer(serializers.Serializer[Any]):
+    # One lot on one side's shelf (LotLeft). Its buying price is not here: cost.view.
+    id = serializers.UUIDField()
+    lot_number = serializers.CharField(help_text="As printed on the box.")
+    expiry_date = serializers.DateField(allow_null=True, help_text="None when nobody could read it.")
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, help_text="What is left of it, never 0.")
+
+
+class SideStockSerializer(serializers.Serializer[Any]):
+    # What one side holds of the product (SideStock).
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    sold_here = serializers.BooleanField(
+        help_text="False when the side sells it no more, or the shop has stopped it, and some is still on the shelf."
+    )
+    # Wider than a total's 14 digits, as in a row of the list.
+    quantity = serializers.DecimalField(max_digits=20, decimal_places=3)
+    lots = LotLeftSerializer(many=True, help_text="The first to end on top, an unknown date last; empty without lots.")
+
+
+class ProductStockSerializer(serializers.Serializer[Any]):
+    # One product's own page (ProductStock), with the shop's today, by which the page says a lot has expired.
+    id = serializers.UUIDField(source="stock.id")
+    name = serializers.CharField(source="stock.name")
+    today = serializers.DateField()
+    base_unit = serializers.CharField(source="stock.base_unit", help_text="The unit every quantity here is in.")
+    units = CountedUnitSerializer(source="stock.units", many=True, help_text="As in a row of the list.")
+    quantity = serializers.DecimalField(
+        source="stock.quantity", max_digits=20, decimal_places=3, help_text="The total of the sides below."
+    )
+    on_bidhaa = serializers.BooleanField(
+        source="stock.on_bidhaa", help_text="Whether Bidhaa opens this product's page for the person asking."
+    )
+    sides = SideStockSerializer(source="stock.sides", many=True, help_text="The sides the person sees that have it.")

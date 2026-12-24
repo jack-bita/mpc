@@ -826,6 +826,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inventory_stock_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/devices/": {
         parameters: {
             query?: never;
@@ -2698,6 +2714,22 @@ export interface components {
          * @enum {string}
          */
         LanguageEnum: "sw" | "en";
+        LotLeft: {
+            /** Format: uuid */
+            id: string;
+            /** @description As printed on the box. */
+            lot_number: string;
+            /**
+             * Format: date
+             * @description None when nobody could read it.
+             */
+            expiry_date: string | null;
+            /**
+             * Format: decimal
+             * @description What is left of it, never 0.
+             */
+            quantity: string;
+        };
         MeDevice: {
             /** Format: uuid */
             readonly id: string;
@@ -3726,6 +3758,26 @@ export interface components {
             readonly side: string;
             readonly shelf_label: string;
         };
+        ProductStock: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date */
+            today: string;
+            /** @description The unit every quantity here is in. */
+            base_unit: string;
+            /** @description As in a row of the list. */
+            units: components["schemas"]["CountedUnit"][];
+            /**
+             * Format: decimal
+             * @description The total of the sides below.
+             */
+            quantity: string;
+            /** @description Whether Bidhaa opens this product's page for the person asking. */
+            on_bidhaa: boolean;
+            /** @description The sides the person sees that have it. */
+            sides: components["schemas"]["SideStock"][];
+        };
         ProductTagChange: {
             seq: number;
             /**
@@ -4270,6 +4322,17 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        SideStock: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description False when the side sells it no more, or the shop has stopped it, and some is still on the shelf. */
+            sold_here: boolean;
+            /** Format: decimal */
+            quantity: string;
+            /** @description The first to end on top, an unknown date last; empty without lots. */
+            lots: components["schemas"]["LotLeft"][];
         };
         SoldProduct: {
             product: string;
@@ -6144,6 +6207,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockAnswer"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    inventory_stock_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductStock"];
                 };
             };
             default: {
