@@ -452,15 +452,21 @@ def test_seed_demo_makes_todays_shop_again_without_its_closures(monkeypatch: pyt
     # first did, makes the shop again at once, so the page shows the closure the same day.
     seed_demo(fresh=True)
     made = the_demo_shop()
-    tomorrow = shop_today(made) + timedelta(days=1)
-    extra = PublicHoliday("Siku ya mfano", tomorrow.month, tomorrow.day)
+    # The first day from tomorrow on that no real holiday takes, as two closures never share a day: with plain tomorrow,
+    # this test failed on the day before every public holiday (found on 24 December). Never 29 February, as the list is
+    # made for next year too, which may not have one.
+    closed = [(first, last) for first, last, _ in services.coming_public_holidays(shop_today(made))]
+    free = shop_today(made) + timedelta(days=1)
+    while (free.month, free.day) == (2, 29) or any(first <= free <= last for first, last in closed):
+        free += timedelta(days=1)
+    extra = PublicHoliday("Siku ya mfano", free.month, free.day)
     monkeypatch.setattr(services, "PUBLIC_HOLIDAYS", (*services.PUBLIC_HOLIDAYS, extra))
 
     assert seed_demo() == Seeded.MADE
     shop = the_demo_shop()
     assert shop != made
     with shop_context(shop):
-        assert Closure.objects.filter(first_day=tomorrow, name="Siku ya mfano").exists()
+        assert Closure.objects.filter(first_day=free, name="Siku ya mfano").exists()
     # Then kept, as it holds them all now.
     assert seed_demo() == Seeded.KEPT
 
