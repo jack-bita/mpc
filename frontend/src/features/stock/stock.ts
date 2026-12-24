@@ -87,10 +87,11 @@ export function mayOpenStock(me: WhoIsHere): boolean {
 }
 
 /** What is left on one side of the products a search finds, of all of them for "", a page of them; nothing is asked until
- * the page knows which side (`null`). While a new search goes, or another page, the last answer stays on show, so the lines don't vanish at each pause in
- * the typing; but only the same side's: Dawa's numbers under Vyakula's tab would be read as Vyakula's. Each answer keeps
- * the search and the order it answers (`asked`, `order`), as Bidhaa's keep theirs; its page and size the server says. And
- * `laptops`, when each last sent, or `null` when the server can't say. */
+ * the page knows which side (`null`). While a new search goes, or another page, the last answer stays on show, so the
+ * lines don't vanish at each pause in the typing; but only the same side's: Dawa's numbers under Vyakula's tab would be
+ * read as Vyakula's. Each answer keeps the side, the search and the order it answers (`side`, `asked`, `order`), as
+ * Bidhaa's keep theirs; its page and size the server says. And `laptops`, when each last sent, or `null` when the server
+ * can't say. */
 export function useStock(
   side: string | null,
   { asked, order, size, page }: { asked: string; page: number } & Arrangement,
@@ -116,7 +117,8 @@ export function useStock(
           },
         }),
       );
-      return { ...stock, asked, order, laptops };
+      // Never null here, as above.
+      return { ...stock, side: side ?? "", asked, order, laptops };
     },
     placeholderData: (last, query) =>
       query?.queryKey[STOCK.length + 1] === side ? last : undefined,

@@ -619,4 +619,44 @@ describe("Mzigo's pages", () => {
     // Page 1's lines are still there to read meanwhile.
     expect(await firstLine()).toBe("Bidhaa 01");
   });
+
+  it("keeps the lines and the arrows when a page can't be read, and › asks for it again", async () => {
+    window.history.replaceState(null, "", "/stock/?size=10");
+    answer("GET", ME, { status: 200, body: BABA });
+    answer("GET", LAPTOPS_ROUTE, { status: 200, body: [] });
+    let answers: "well" | "badly" | "slowly" = "well";
+    let sendIt = (): void => undefined;
+    answer("GET", STOCK_ROUTE, (request) => {
+      const well = () => Response.json(twentyThree(whatWasAsked(request)));
+      if (answers === "badly")
+        return Response.json({ code: "not_found" }, { status: 404 });
+      if (answers === "well") return well();
+      return new Promise<Response>((resolve) => {
+        sendIt = () => resolve(well());
+      });
+    });
+    render(<StockScreen />);
+    await lines();
+    answers = "badly";
+
+    fireEvent.click(button("Ukurasa unaofuata"));
+
+    // The reason, over the page he was reading: the same list, so its lines are still true.
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(await firstLine()).toBe("Bidhaa 01");
+    expect(range()).toBe("1–10 kati ya 23");
+    // The arrows move from the lines on show: nothing comes before page 1, whatever page was asked for.
+    expect(greyedOut("Ukurasa uliotangulia")).toBe(true);
+
+    answers = "slowly";
+    fireEvent.click(button("Ukurasa unaofuata"));
+    // Said, as at any press of ›: a press that changes nothing on the page looks like a broken button.
+    await waitFor(() => expect(range()).toBe("Subiri kidogo…"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    sendIt();
+
+    await waitFor(() => expect(range()).toBe("11–20 kati ya 23"));
+    expect(await firstLine()).toBe("Bidhaa 11");
+    expect(asks().map(({ page }) => page)).toEqual([1, 2, 2]);
+  });
 });

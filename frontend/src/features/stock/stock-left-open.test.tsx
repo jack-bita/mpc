@@ -203,6 +203,28 @@ describe("a page left open", () => {
     expect(screen.queryByText("Subiri kidogo…")).toBeNull();
   });
 
+  it("keeps the lines still, under the reason, while a page that never came is asked again", async () => {
+    answer("GET", STOCK_ROUTE, {
+      status: 200,
+      body: stockAnswer([stockRow()], { count: 21, pages: 2 }),
+    });
+    render(<StockScreen />);
+    await screen.findByText("chupa 41");
+    answer("GET", STOCK_ROUTE, FAILED);
+    fireEvent.click(screen.getByRole("button", { name: "Ukurasa unaofuata" }));
+    await screen.findByRole("alert");
+
+    answer("GET", STOCK_ROUTE, () => new Promise<Response>(() => undefined));
+    await aMinutePasses();
+    await waitFor(() => expect(times(STOCK_ROUTE)).toBe(3));
+
+    // Nobody pressed anything, so nothing on the page moves.
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText("chupa 41")).toBeTruthy();
+    expect(screen.getByText("1–1 kati ya 21")).toBeTruthy();
+    expect(screen.queryByText("Subiri kidogo…")).toBeNull();
+  });
+
   it("never brings one search's lines back under another's reason", async () => {
     render(<StockScreen />);
     await screen.findByText("chupa 41");

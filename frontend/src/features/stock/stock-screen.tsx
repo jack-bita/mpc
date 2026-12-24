@@ -119,16 +119,37 @@ export function StockScreen() {
     ...arrangement,
   });
   useAskedEveryMinute(STOCK, side !== null);
-  // The reason stays while the question it was given to is asked again, each minute; and with it no other answer's lines,
-  // which the store would lend for as long as that takes, and take back.
+  // The reason stays while the question it was given to is asked again by the clock, each minute. Asked again by a press
+  // on › (`presses`), it counts as a new question: the reason goes, and the page says it is waiting.
+  const [presses, setPresses] = useState(0);
   const error = useKeptError(
     stock.error,
     // Asked, or waiting for the network to be asked.
     stock.fetchStatus !== "idle",
-    JSON.stringify([side?.id, inAddress, arrangement, page]),
+    JSON.stringify([side?.id, inAddress, arrangement, page, presses]),
   );
+  // The last lines the server gave. The store lends them while another answer comes, but takes them away once it fails:
+  // a page that can't be read would take the list and both arrows with it, and leave no way back. So the page keeps them.
+  const own = stock.isPlaceholderData ? undefined : stock.data;
+  const [last, setLast] = useState(own);
+  if (own !== undefined && own !== last) setLast(own);
+  const isOfThisList = (
+    lines: Pick<StockPage, "size"> & {
+      side: string;
+      asked: string;
+      order: Arrangement["order"];
+    },
+  ) =>
+    lines.side === side?.id &&
+    lines.asked === (inAddress ?? "") &&
+    lines.order === arrangement.order &&
+    lines.size === arrangement.size;
+  // Under a reason, only lines of the list that was asked for: what one search found, under why another failed, would be
+  // read as its answer.
   const shown =
-    error !== null && stock.isPlaceholderData ? undefined : stock.data;
+    error === null
+      ? stock.data
+      : (own ?? (last !== undefined && isOfThisList(last) ? last : undefined));
   // What the page opens with is left out of the address, so /stock/ alone is the usual list.
   const arrange = (next: Arrangement) => {
     keepOrder(next.order === ORDER_AT_FIRST ? null : next.order);
@@ -145,11 +166,7 @@ export function StockScreen() {
   // page of the same list, under it, by the arrow that was pressed; another list, by the search box and Panga.
   const isComing =
     stock.isPlaceholderData && stock.isFetching && error === null;
-  const isTurning =
-    isComing &&
-    shown?.asked === (inAddress ?? "") &&
-    shown.order === arrangement.order &&
-    shown.size === arrangement.size;
+  const isTurning = isComing && shown !== undefined && isOfThisList(shown);
   const searching = isComing && !isTurning;
 
   // The open side's own: the search box, and its products. Under the tabs, as it searches that side alone.
@@ -198,11 +215,19 @@ export function StockScreen() {
             pages={
               <Pages
                 {...shown}
-                // While another page comes, the one asked for: a second quick tap on › moves on from there. Once it is
-                // here, the one the server showed, the last for a page past the end.
-                at={stock.isPlaceholderData ? page : shown.page}
+                // While another page comes, the one asked for: a second quick tap on › moves on from there. Else the one
+                // on show: the last for a page past the end, and the one before for a page that couldn't be read.
+                at={
+                  stock.isPlaceholderData && error === null ? page : shown.page
+                }
                 turning={isTurning}
-                onMove={(next) => keepPage(next === 1 ? null : String(next))}
+                onMove={(next) => {
+                  keepPage(next === 1 ? null : String(next));
+                  if (next !== page) return;
+                  // The page that couldn't be read: the address names it already, so it is asked for again by hand.
+                  setPresses(presses + 1);
+                  void stock.refetch({ cancelRefetch: false });
+                }}
               />
             }
             page={shown.page}
