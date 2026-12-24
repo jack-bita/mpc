@@ -1640,6 +1640,28 @@
       "m": { "one": "mita", "many": "mita" }
     }
   },
+  "stockPage": {
+    "title": "Mzigo",
+    "intro": "Kilichobaki dukani sasa.",
+    "notAllowed": "Huna ruhusa ya kuona mzigo.",
+    "search": "Tafuta bidhaa",
+    "searching": "Inatafuta…",
+    "listLabel": "Kilichobaki upande wa {side}",
+    "none": {
+      "all": "Bado hakuna bidhaa upande huu.",
+      "found": "Hakuna bidhaa inayolingana na “{typed}”."
+    },
+    "close": "Hakuna inayolingana na “{typed}”. Zinazokaribia:",
+    "nothing": "Hakuna",
+    "belowZero": "zimeuzwa zaidi ya mzigo ulioandikwa",
+    "notSold": "haiuzwi tena",
+    "lots": {
+      "ends": "{lots, plural, one {inaisha {day}} other {bechi {lots, number}, ya kwanza inaisha {day}}}",
+      "endsToday": "{lots, plural, one {inaisha leo} other {bechi {lots, number}, ya kwanza inaisha leo}}",
+      "ended": "{lots, plural, one {muda umeisha tangu {day}} other {bechi {lots, number}, ya kwanza muda umeisha tangu {day}}}",
+      "unknown": "{lots, plural, one {tarehe ya kuisha haijulikani} other {bechi {lots, number}, tarehe za kuisha hazijulikani}}"
+    }
+  },
   "sale": {
     "title": "Uza",
     "notAllowed": "Huna ruhusa ya kuuza kwenye upande huu. Mwenye duka anaweza kukupa ruhusa hiyo.",
