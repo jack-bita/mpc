@@ -1,6 +1,6 @@
 """apps/demo/past_sales.py — what the demo shop sold on the days before today (DATA-9): each sale's moment, side, seller
 and products, worked out from the taps and the goods alone. It saves nothing: the seed sends these to the server as a
-laptop sends its sales (apps/demo/services.py).
+laptop sends its sales (apps/demo/sending.py).
 
     who is in      Asha 07:21–18:52 on Dawa · Baraka 09:10–18:45 on Vyakula · Meneja 07:14–19:01 on both
     08:20 Vyakula  Baraka isn't in yet   → Meneja sells 2 bags of pumba

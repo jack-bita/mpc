@@ -58,7 +58,7 @@ from apps.core.permissions import Permission
 from apps.core.sequences import next_numbers
 from apps.core.settings_registry import ATTENDANCE_ON, CLOSING, LATE_FINE, SECOND_FINE
 from apps.core.tenancy import shop_context
-from apps.demo import goods, products, services
+from apps.demo import goods, products, sending, services
 from apps.demo.past_sales import PastSale, SoldLine
 from apps.demo.products import DemoProduct
 from apps.demo.services import (
@@ -1785,7 +1785,7 @@ def test_seed_demo_makes_todays_shop_again_without_its_flags(
     # As for its taps: CTRL-4's deploy finds the demo the older seed made that morning, with no flag, and makes the shop
     # again at once, so Tofauti has something to show the same day.
     with monkeypatch.context() as older_seed:
-        older_seed.setattr(services, "_send_a_refused_record", lambda *_args: None)
+        older_seed.setattr(sending, "_send_a_refused_record", lambda *_args: None)
         seed_demo(fresh=True)
     made = the_demo_shop()
 
@@ -1813,7 +1813,7 @@ def test_seed_demo_stops_when_its_unknown_record_is_known(three_weeks: None, mon
     # stays.
     seed_demo(fresh=True)
     made = the_demo_shop()
-    monkeypatch.setattr(services, "DEMO_UNKNOWN_TYPE", "clock")
+    monkeypatch.setattr(sending, "DEMO_UNKNOWN_TYPE", "clock")
 
     with pytest.raises(RuntimeError, match="unknown record"):
         seed_demo(fresh=True)
@@ -1852,7 +1852,7 @@ def test_seed_demo_stops_when_a_tap_is_flagged(three_weeks: None, monkeypatch: p
         flag = {"id": "0", "kind": "unverified_time"}
         return [Answer(id=document.id, status=PushedStatus.ACCEPTED, flags=[flag]) for document in documents]
 
-    monkeypatch.setattr(services, "push", flags)
+    monkeypatch.setattr(sending, "push", flags)
 
     with pytest.raises(RuntimeError, match="refused or flagged"):
         seed_demo(fresh=True)
@@ -1869,7 +1869,7 @@ def test_seed_demo_stops_when_a_tap_is_refused(three_weeks: None, monkeypatch: p
     def refuses(laptop: Device, documents: list[Any], **kwargs: object) -> list[Answer]:
         return [Answer(id=document.id, status=PushedStatus.INVALID, code="invalid") for document in documents]
 
-    monkeypatch.setattr(services, "push", refuses)
+    monkeypatch.setattr(sending, "push", refuses)
 
     with pytest.raises(RuntimeError, match="refused or flagged"):
         seed_demo(fresh=True)
