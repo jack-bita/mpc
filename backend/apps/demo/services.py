@@ -319,7 +319,7 @@ LAST_MONTH_ADVANCES = (("Asha", 5, Decimal("15000")),)
 # receipts are D1's and Vyakula's F2's.
 DEMO_LAPTOPS = {"D": "Laptop ya Dawa", "F": "Laptop ya Vyakula"}
 CLOCK_LAPTOP_SIDE = "D"
-# The type of the record the demo's laptop sends and the server refuses (CTRL-4): a name no card's documents will take,
+# The type of the record Dawa's laptop sends and the server refuses (CTRL-4): a name no card's documents will take,
 # which is checked as it is sent (_send_a_refused_record).
 DEMO_UNKNOWN_TYPE = "demo_unknown"
 
@@ -623,8 +623,8 @@ def _make_the_shop() -> Shop:
     # The new shop's id first, so the shop can be opened before it exists: the services' checks read through the
     # tenancy guard (ADR-0042). One block for the whole shop (_the_shop_and_its_people), which every service there
     # joins, so all its lines (the sides, their drawers, the people) are numbered once, at its end (SYNC-15): a
-    # visitor's new laptop starts from them. Then the products' drawn photos, and the laptop and its taps, after that
-    # block, and all of it before _wipe_and_make's transaction commits.
+    # visitor's new laptop starts from them. Then the products' drawn photos, and the two laptops with their taps and
+    # sales, after that block, and all of it before _wipe_and_make's transaction commits.
     shop_id = uuid.uuid7()
     with shop_context(shop_id):
         shop, people, today = _the_shop_and_its_people(shop_id)

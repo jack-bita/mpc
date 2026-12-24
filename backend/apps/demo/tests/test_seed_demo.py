@@ -10,7 +10,7 @@ tests prove what it refuses, and that a refusal writes nothing:
     an earlier day's          → made again, the day being Arusha's, not UTC's
 
 And the days before today, from the 1st of last month (DATA-8, DATA-2): Asha, Baraka and Meneja tapping Ingia and Toka
-on the demo's laptop, so the month page (ATT-5) has days to show, and a whole month gone by waits for its pay to be
+on Laptop ya Dawa, so the month page (ATT-5) has days to show, and a whole month gone by waits for its pay to be
 approved (WAGE-3). Those tests work the days out through the book (ATT-10) and count them, or approve the month. Only
 the tests that take `three_weeks` or `from_last_month` get them; the others make the shop with no day before today, as
 the taps cost the seed some seconds (conftest.py). A test about one day of the month stops the clock there, so it means
