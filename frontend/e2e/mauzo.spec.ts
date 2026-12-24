@@ -10,8 +10,6 @@
 // The tests share one database, so the day may hold other stories' sales: the total is compared with itself before the
 // sale, and the sale is known by its receipt's number, not by its place alone. The syringes are sold in no other story,
 // as one that counts a shelf must be the only one to sell from it (findsOnUza, the-shop.ts).
-import type { Page } from "@playwright/test";
-
 import sw from "../messages/sw.json";
 import type { components } from "../src/api/schema";
 
@@ -23,9 +21,11 @@ import {
   findsOnUza,
   KEPT,
   logsIn,
+  opensMauzo,
   opensUza,
   SIDE,
   test,
+  theTotal,
   words,
 } from "./the-shop";
 
@@ -48,24 +48,6 @@ const THREE_COST_SHOWN = "3,000";
 const SENT_TODAY = new RegExp(
   `^${exactly(words(sw.sales.sent.today, { laptop: LAPTOP, time: "TIME" })).replace("TIME", "\\d{2}:\\d{2}")}$`,
 );
-
-/** Opens *Mauzo* from the office's home, on today. */
-async function opensMauzo(phone: Page) {
-  await phone.goto("/office/");
-  await phone.getByRole("link", { name: sw.sales.title, exact: true }).click();
-  await expect(
-    phone.getByRole("heading", { level: 1, name: sw.sales.title }),
-  ).toBeVisible();
-}
-
-/** The period's total on the page, "Jumla TSh 8,000", in whole shillings, never a float. */
-async function theTotal(phone: Page): Promise<bigint> {
-  const total = phone.getByText(
-    new RegExp(`^${exactly(sw.sales.total)}\\s*TSh`),
-  );
-  await expect(total).toBeVisible();
-  return BigInt((await total.innerText()).replace(/\D/g, ""));
-}
 
 test("a sale made at the counter is on the manager's Mauzo, and opens to its price and its seller", async ({
   laptop,

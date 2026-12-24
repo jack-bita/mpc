@@ -1,6 +1,7 @@
 // the-shop.ts — what the browser tests share (UI-6, SYNC-11): the demo shop's people and logins, the story's
-// two browsers as fixtures, a new laptop joining the shop, a seller logging in by PIN and looking a product up on *Uza*
-// (SALE-17), and days as the date boxes and the page write them (ATT-9's review). Not a test itself: Playwright runs
+// two browsers as fixtures, a new laptop joining the shop, a seller logging in by PIN and looking a product up on
+// *Uza*, the manager opening *Mauzo* and reading its total (SALE-17), and days as the date boxes and the page write
+// them (ATT-9's review). Not a test itself: Playwright runs
 // only *.spec.ts files.
 //
 // The shop is the demo's, made by the demo seed (`manage.py seed_demo`, backend/apps/demo/services.py) on an
@@ -239,3 +240,21 @@ export async function findsOnUza(
 export const KEPT = new RegExp(
   exactly(sw.sale.confirm.kept).replace("\\{number\\}", "(D\\d+-\\d{4})"),
 );
+
+/** Opens *Mauzo* from the office's home, on today, on a phone whose manager is logged in (SALE-17, DATA-9). */
+export async function opensMauzo(phone: Page) {
+  await phone.goto("/office/");
+  await phone.getByRole("link", { name: sw.sales.title, exact: true }).click();
+  await expect(
+    phone.getByRole("heading", { level: 1, name: sw.sales.title }),
+  ).toBeVisible();
+}
+
+/** A page of Mauzo's total, a period's or a sale's: "Jumla TSh 8,000", in whole shillings, never a float. */
+export async function theTotal(phone: Page): Promise<bigint> {
+  const total = phone.getByText(
+    new RegExp(`^${exactly(sw.sales.total)}\\s*TSh`),
+  );
+  await expect(total).toBeVisible();
+  return BigInt((await total.innerText()).replace(/\D/g, ""));
+}
