@@ -47,17 +47,31 @@ export function stockText(
   );
 }
 
-/** The vipimo formatStock counts in, biggest first. One of size 1 is the base unit itself, sold as it is (Pumba's
- * kilo): left to the rest's words, or 35.5 kg would read "kilo 35 + kilo 0.5". */
+/**
+ * The vipimo formatStock counts in, biggest first. One of size 1 is the base unit itself, sold as it is (Pumba's kilo):
+ * left to the rest's words, or 35.5 kg would read "kilo 35 + kilo 0.5".
+ *
+ * Each size once. The books let a product have two vipimo of 50 kg, a mfuko and a gunia, as only their names must
+ * differ, and splitIntoUnits refuses a size twice: a throw while drawing takes the whole page away, for one product's
+ * words. The counter's first pick lends its word, as in restWords below; when neither is, the first in the order given.
+ */
 function biggestFirst(units: readonly CountedUnit[]): UnitName[] {
-  return units
-    .map((unit) => ({
-      factor: new Decimal(unit.factor),
-      one: unit.word_one,
-      many: unit.word_many,
-    }))
-    .filter((unit) => !unit.factor.eq("1"))
-    .sort((a, b) => b.factor.cmp(a.factor));
+  return (
+    units
+      .map((unit) => ({
+        factor: new Decimal(unit.factor),
+        one: unit.word_one,
+        many: unit.word_many,
+        first_pick: unit.is_default,
+      }))
+      .filter((unit) => !unit.factor.eq("1"))
+      .sort(
+        (a, b) =>
+          b.factor.cmp(a.factor) || Number(b.first_pick) - Number(a.first_pick),
+      )
+      // Sorted, two of one size stand together, the first pick before the other: keep the first of each size.
+      .filter((unit, at, all) => !all[at - 1]?.factor.eq(unit.factor))
+  );
 }
 
 /**

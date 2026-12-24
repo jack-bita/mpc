@@ -77,6 +77,23 @@ describe("stockText", () => {
     ).toBe("chupa 3");
   });
 
+  it("counts two vipimo of one size once, in the word of the counter's first pick", () => {
+    // The books let a product have both, as only the names must differ: the same 50 kg as a mfuko and as a gunia. Counted
+    // in both, the second would always be 0, and splitIntoUnits refuses it, which took the whole of Mzigo down.
+    const SACK = kipimo("50.000", "gunia", "magunia");
+    const picked = (unit: CountedUnit) => ({ ...unit, is_default: true });
+    expect(written("120", "kg", [picked(BAG), SACK])).toBe(
+      "mifuko 2 + kilo 20",
+    );
+    expect(written("120", "kg", [BAG, picked(SACK)])).toBe(
+      "magunia 2 + kilo 20",
+    );
+    // Neither is the first pick, as when the kilo is: the first in the order given, never both.
+    expect(written("120", "kg", [picked(KILO), BAG, SACK])).toBe(
+      "mifuko 2 + kilo 20",
+    );
+  });
+
   it("gives each base unit one word for one and one for many, in both books, with no kipimo of size 1", () => {
     expect(written("1", "pcs", [])).toBe("kipande 1");
     expect(written("3", "pcs", [])).toBe("vipande 3");
