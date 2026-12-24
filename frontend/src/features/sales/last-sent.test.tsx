@@ -1,7 +1,13 @@
 // last-sent.test.tsx — Mauzo says when each laptop last sent (SALE-17), as a sale still on one is in neither the list nor
-// the total: on a period that holds today, for the working laptops of the sides whose sales the person sees; and the
-// totals, the sales and those times are asked again on the same minute, so they always tell one story.
-import { act, fireEvent, screen, within } from "@testing-library/react";
+// the total: on a period that holds today, for the working laptops of the sides whose sales the person sees; and never a
+// newer time over an older total, as the two are one answer, asked again with the day's sales every minute.
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ASK_AGAIN_EVERY } from "@/features/devices/device-health";
@@ -68,10 +74,14 @@ async function sentLines(name = LIST): Promise<(string | null)[]> {
     .map((line) => line.textContent);
 }
 
+/** The routes the page asked, in order. */
+function asked(): string[] {
+  return sent.map((request) => new URL(request.url).pathname);
+}
+
 /** How many times the page asked one route. */
 function times(route: string): number {
-  return sent.filter((request) => new URL(request.url).pathname === route)
-    .length;
+  return asked().filter((each) => each === route).length;
 }
 
 describe("when each laptop last sent", () => {
@@ -246,6 +256,73 @@ describe("a page left open", () => {
     expect(await screen.findByText(/290,000/)).toBeTruthy();
     expect(await screen.findByText("Baraka · Dawa")).toBeTruthy();
     expect(await sentLines()).toEqual(["Laptop ya Dawa: imetuma 12:06"]);
+  });
+
+  it("keeps the old times over the old total when the total's next answer fails, though the times' own came", async () => {
+    theShopHas(laptop({ last_synced_at: "2026-12-23T08:58:00Z" }));
+    render(<OnItsPage />);
+    expect(await sentLines()).toEqual(["Laptop ya Dawa: imetuma 11:58"]);
+
+    // 12:06 over the total of 11:58 would say that Baraka's sale of 12:03, not in it, is lost.
+    answer("GET", LAPTOPS_ROUTE, {
+      status: 200,
+      body: [laptop({ last_synced_at: "2026-12-23T09:06:00Z" })],
+    });
+    answer("GET", TOTALS_ROUTE, refusal(404, "not_found"));
+    await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_EVERY));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(times(LAPTOPS_ROUTE)).toBe(2);
+    expect(screen.getByText(/281,500/)).toBeTruthy();
+    expect(await sentLines()).toEqual(["Laptop ya Dawa: imetuma 11:58"]);
+  });
+
+  it("asks the laptops' times before the total, so the total holds all that was sent by then", async () => {
+    theShopHas(laptop());
+    render(<OnItsPage />);
+    await sentLines();
+    await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_EVERY));
+
+    expect(
+      asked().filter((route) => route !== ME && route !== SALES_ROUTE),
+    ).toEqual([LAPTOPS_ROUTE, TOTALS_ROUTE, LAPTOPS_ROUTE, TOTALS_ROUTE]);
+  });
+
+  it("asks for all of it on one minute still, after Jaribu tena asked in between", async () => {
+    theShopHas(laptop());
+    answer("GET", SALES_ROUTE, refusal(404, "not_found"));
+    render(<OnItsPage />);
+    await sentLines();
+    const again = await screen.findByRole("button", { name: "Jaribu tena" });
+
+    // Half a minute later: one press asks for all of it, though the sales alone had failed.
+    await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_EVERY / 2));
+    theShopHas(laptop());
+    fireEvent.click(again);
+    await screen.findByText("Asha · Dawa");
+    const all = [LAPTOPS_ROUTE, TOTALS_ROUTE, SALES_ROUTE];
+    await waitFor(() => expect(all.map(times)).toEqual([2, 2, 2]));
+
+    // With a timer each, the sales' would start over at the press, and part from the total's for good.
+    await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_EVERY / 2));
+    await waitFor(() => expect(all.map(times)).toEqual([3, 3, 3]));
+    await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_EVERY / 2));
+    expect(all.map(times)).toEqual([3, 3, 3]);
+  });
+
+  it("asks nothing while the page is out of sight, and again at the next minute it is seen", async () => {
+    theShopHas(laptop());
+    render(<OnItsPage />);
+    await sentLines();
+    const seen = vi.spyOn(document, "visibilityState", "get");
+
+    seen.mockReturnValue("hidden");
+    await act(() => vi.advanceTimersByTimeAsync(3 * ASK_AGAIN_EVERY));
+    expect(times(TOTALS_ROUTE)).toBe(1);
+
+    seen.mockRestore();
+    await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_EVERY));
+    await waitFor(() => expect(times(TOTALS_ROUTE)).toBe(2));
   });
 
   it("asks nothing more for a period that is over", async () => {

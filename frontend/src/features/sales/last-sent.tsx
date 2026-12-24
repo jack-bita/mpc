@@ -18,9 +18,10 @@
 // blocked). And only those of the sides whose sales the person sees, as the total holds no other's: the server names the
 // devices of every side they work on (device-health.tsx).
 //
-// It asks nothing itself: the screen, always on the page, asks and hands the answer down (frontend rules). An answer that
-// never came is said in one plain line, no red box: the total and the sales above and below it are right, and the page
-// asks again within the minute. A later one that fails leaves the lines last read, whose times are still true.
+// It asks nothing itself: the times come with the total, as one answer (sales.ts), so this never says a time newer than
+// the total above it. One that never came is said in one plain line, no red box: the total and the sales above and below
+// it are right, and the page asks again within the minute. A later one that fails leaves the lines last read, whose times
+// are still true.
 //
 // "use client": it asks use-intl for words (use-client.test.ts).
 "use client";

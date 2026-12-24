@@ -24,7 +24,8 @@
 //
 // A sale is counted on the day it was made, by its laptop's clock, however late it reached the server; one still on a
 // laptop is in neither the list nor the total. So a period that holds today says when each laptop last sent
-// (last-sent.tsx), and the page asks for all three again every minute, so they always tell one story.
+// (last-sent.tsx), read just before the total and shown only with it, so the total holds all that was sent by then; and
+// the page asks for all of it again every minute (sales.ts).
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The totals and a day's sales are two reads, so either may fail alone, and the other
@@ -43,7 +44,6 @@ import { PageHeader } from "@/components/design/page-header";
 import { TextLink } from "@/components/design/text-link";
 import { monthOf } from "@/features/attendance/attendance-month";
 import { usePagesClock } from "@/features/attendance/month-switch";
-import { useDeviceHealth } from "@/features/devices/device-health";
 import { sidesWhere, useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import {
@@ -73,6 +73,8 @@ import {
   type SaleRow,
   type SaleTotals,
   SEES_REPORTS,
+  useAskAgain,
+  useAskedEveryMinute,
   useDaySales,
   useSaleTotals,
 } from "./sales";
@@ -111,8 +113,9 @@ export function SalesScreen({
   const totals = useSaleTotals(span, rowsBy, live);
   // Only a day lists its sales: a month's would be hundreds of lines under a total nobody reaches.
   const day = period?.kind === "day" ? period.day : null;
-  const sales = useDaySales(day, live);
-  const laptops = useDeviceHealth(live);
+  const sales = useDaySales(day);
+  useAskedEveryMinute(live);
+  const askForAll = useAskAgain();
   const said = totals.data?.today;
   if (said !== undefined && (lastSaid === null || said > lastSaid))
     setLastSaid(said);
@@ -149,8 +152,8 @@ export function SalesScreen({
   // Onyesha zaidi's own failure is said beside its button, under the sales that stay (SalesList).
   const salesError = sales.isFetchNextPageError ? null : sales.error;
   const askAgain = () => {
-    if (totals.error !== null) void totals.refetch();
-    if (salesError !== null) void sales.refetch();
+    // For all of it, whichever failed: the total and the sales on one screen are then of one moment.
+    void askForAll();
     // The button goes with the reason it stood under, so the keyboard goes to the period being asked for.
     name.current?.focus();
   };
@@ -193,9 +196,9 @@ export function SalesScreen({
       <Failed error={totals.error} onAskAgain={askAgain} />
       {totals.data ? <Totals totals={totals.data} /> : null}
       {/* Under the total it explains, and never without it. */}
-      {live && who.data && today && totals.data && !laptops.isPending ? (
+      {live && who.data && today && totals.data?.laptops !== undefined ? (
         <LastSent
-          laptops={laptops.data ?? null}
+          laptops={totals.data.laptops}
           sides={sidesWhere(who.data, SEES_REPORTS)}
           today={today}
           timezone={who.data.shop.timezone}
