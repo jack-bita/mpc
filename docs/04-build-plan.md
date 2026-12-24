@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.315 · 24 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.316 · 24 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.316** (24 Dec 2026, SALE-17 ticked): merged as #465 (Hours 3), its issue #464 under the SALE epic #440, closed by the merge; the SALE-17 card's boxes ticked, and what was checked written on it. Marked **(v1.316)**.
 
 **Changes in v1.315** (24 Dec 2026, SALE-17's review): the SALE-17 card says what the review found and how each of the ten was fixed, in seven commits; *Past the plan* now says that a page on today asks for the total and the laptops' times as one answer. A demo test that failed on the day before every public holiday is fixed on the way. 03 §5.15 follows (03 v1.128). Marked **(v1.315)**.
 
@@ -3326,15 +3328,15 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Claude's defaults:** no week choice, as *Tarehe* covers it. A range is one year at most. A day or month with no sales has no row. Only completed sales count.
 **Watch out:** a sale belongs to the day it was made, by the laptop's clock: one made offline yesterday and sent today raises yesterday's total, and a laptop with a wrong date puts its sales on the wrong day, as a sale has no time check of its own (SALE-15). No buying price or profit leaves the server here: those are behind `cost.view`. A new index on the shop and the day, so a year stays fast: a migration, read line by line. The demo has no past sales, so its months stay almost empty until its data comes, in the next card. If it passes 8 hours, stop and propose a split (§3.3).
 **Done when:**
-- [ ] *Mauzo* opens on today with the total, each side's total and the day's sales, newest first.
-- [ ] A month, a year and a date range show their totals and rows. The rows add up to the total, and each opens its own day or month.
-- [ ] One sale's page shows its products, its total, who sold it and how it was paid.
-- [ ] A sale sent late appears on the day it was made.
-- [ ] A period that holds today says when each working laptop last sent.
-- [ ] A manager of one side sees only that side, in the rows and in the totals. A seller is refused, and another shop's sale is "not found".
-- [ ] A year's page asks the database the same number of queries with 10 sales or 1,000.
-- [ ] A browser test: Asha sells, the laptop sends, and Meneja finds the sale on *Mauzo*.
-- [ ] New words are in both languages, with the Swahili checked by Jack.
+- [x] *Mauzo* opens on today with the total, each side's total and the day's sales, newest first.
+- [x] A month, a year and a date range show their totals and rows. The rows add up to the total, and each opens its own day or month.
+- [x] One sale's page shows its products, its total, who sold it and how it was paid.
+- [x] A sale sent late appears on the day it was made.
+- [x] A period that holds today says when each working laptop last sent.
+- [x] A manager of one side sees only that side, in the rows and in the totals. A seller is refused, and another shop's sale is "not found".
+- [x] A year's page asks the database the same number of queries with 10 sales or 1,000.
+- [x] A browser test: Asha sells, the laptop sends, and Meneja finds the sale on *Mauzo*.
+- [x] New words are in both languages, with the Swahili checked by Jack.
 **For later cards:** SALE-11 (cancel) and SALE-9 (print again) start from the sale's page. A cancelled sale stays in the list, crossed out, and leaves the total.
 **Commits:** `docs(plan): sale-17's card` → `feat(sales): a period's totals, by day or by month` → `feat(sales): a day's sales` → `feat(sales): one sale, whole` → `feat(frontend): mauzo, the day's sales` → `feat(frontend): mauzo by month, year or dates, picked in a sheet` → `feat(frontend): one sale on its own page` → `feat(frontend): mauzo says when each laptop last sent` → `test(e2e): meneja finds asha's sale on mauzo` → `docs(plan): sale-17 says what it built`
 **Built** **(v1.314)**: in the plan Jack approved, nine commits after the card's, each with his yes. *Totals* (`d3457c37`): `sales_totals` (`apps/sales/selectors.py`), one question to the database answered by day (or month) and side, so the whole, the sides and the rows come from the same lines and always agree; a period is one year at most, and no day before 2000; migration sales 0002 adds one index, `(shop, business_date, occurred_at, id)`, for the totals and the day's list both. *A day* (`a87ef39e`) and *one sale* (`266f6a02`): the seller's nickname, names and not ids, no buying price and no floor. Only completed sales count, by one rule for the total and the list (`_that_count`). *Fix* (`96dbcbb8`): the totals route described itself as a list, which the page's types caught. *The page* (`59776ca4`): `features/sales/`, with a *Mauzo* button on the office's home for whoever holds `report.view` on some side; the period lives in the address alone, so the page never shows one under another's; ‹ and › read it at each press, as quick taps on a slow phone lost days. *Periods* (`0c82af0f`): the sheet; Jack chose *Kuanzia* and *Hadi* for its dates, as on *Hela ya chakula*. *One sale* (`d8bad9e7`): at `/sales/view/?id=`, opened from anywhere on its line in the day's list. *Last sent* (`5f1f3dcd`): the laptops' lines, from the store's one answer that *Hali ya vifaa* reads too. *The browser test* (`02bc0415`): `mauzo.spec.ts`, against the real server; what two stories share on *Uza* moved to `the-shop.ts`. Jack approved each screen and its Swahili from pictures. No new package.
@@ -3347,6 +3349,7 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 - The demo's past sales (a part of DATA-7): the demo has only the sales its visitors make, so its months and years look empty until then. Never seed a sale later than the moment the demo is made: `mauzo.spec.ts` expects its own at the top.
 - *A laptop with a wrong date*: a sale's day is by its laptop's clock, and nothing checks it (SALE-15). A clock a day behind puts today's sales on yesterday. A clock a day ahead keeps them out of *Leo*: the month counts them, on a row for tomorrow, whose tap opens today, as the page opens no day to come. *Hali ya vifaa* marks such a clock. No card owns this yet.
 - A side switched off shows only in the periods where it sold. A product's name on the page is today's; its price is the one agreed that day (T4).
+**Checked** **(v1.316)**: merged as #465 on 24 Dec 2026 (`e891efcc`), Hours 3, issue #464 under the SALE epic, #440, closed by the merge; its board fields came out empty (the sync's known gap), so Claude set Done, Hours 3, Stage 5, M and Claude-led by hand. On the laptop, in parts: the backend's 4,233 tests, 99% covered; two failed, the demo's holiday test, fixed here, and the flaky trigram plan test (#409), which passed alone. The frontend's 3,557 tests, before the review's fixes; three timed out while another project's tests kept the laptop busy, and their files passed alone; after the fixes, the 309 tests around them. Lint, types, the build, the counter's budget, the image's smoke test, and the browser tests 31 of 31, with the fixes in. Every check of the PR green at the first run, and the merge's deploy of the demo passed at the first try. Each box: #1 `sales-screen.test.tsx`; #2 `sales-periods.test.tsx`, `test_a_period_adds_up_each_side_and_has_a_row_per_day_newest_first` and `test_a_year_has_a_row_per_month_newest_first`; #3 `sale-page.test.tsx` and `test_a_sales_page_has_its_receipt_its_products_and_how_it_was_paid`; #4 `test_a_sale_sent_late_counts_on_the_day_it_was_made`; #5 `last-sent.test.tsx`; #6 `test_a_manager_of_one_side_sees_that_side_alone`, `test_a_manager_of_one_side_lists_that_side_alone`, `test_a_seller_and_a_suspended_owner_are_refused` and `test_another_shops_sale_is_not_found`; #7 `test_a_year_costs_the_same_queries_for_any_number_of_sales`; #8 `mauzo.spec.ts`; #9 the words approved by Jack from pictures. Tried on the live demo, `e891efcc`: Asha sold three *Sindano 10 ml*, and Meneja, on a phone, found the sale on *Mauzo* and opened it; one more sale raised the open page's total from 3,000 to 4,000 within the minute, with no tap; the month and the year showed it; the arrow from a day went back to a month opened by its address; and the server refused Asha the totals (403).
 
 ## 11. Stage 6 — Drugs side live (R1)
 
