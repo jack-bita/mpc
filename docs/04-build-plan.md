@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.320 · 24 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.321 · 24 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.321** (24 Dec 2026, STK-10's card): `/start-task STK-10` found it a row, so its card is written (BP2), Claude-led and M, at the end of stage 5: *Mzigo*, the office page of what is left of each product on each side, with a medicine's lots and their dates. Why now: the owner sees his shop's stock on the demo before the server is rented. Jack's choices: the screens as drawn in the chat; his own addition, *Panga*, which sets the order and shows 10, 20, 50 or 100 products; whoever works on a side sees its stock, a seller too; and stock is counted in the shop's own word, "chupa 20", on *Uza* too. Its row leaves stage 6's table. Marked **(v1.321)**.
 
 **Changes in v1.320** (24 Dec 2026, DATA-9 ticked): merged as #468 (Hours 3), its issue #467 under the DATA epic, closed by the merge; the DATA-9 card's boxes ticked, and what was checked written on it. With its past sales, the demo takes 5 minutes 18 seconds to start on Render. Marked **(v1.320)**.
 
@@ -3401,6 +3403,37 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Reviewed** **(v1.319)**: the reviewer found no rule broken and no must-fix, two should-fix and four small ones; all fixed, in four commits and this note. *A new month* (`a7e4b0c2`): the card said a day keeps its sales from one morning to the next, and on the 1st of some months it didn't. The demo's first day moves on a month then, so last month starts again from full shelves, and a customer who had met a low shelf now bought more: from 31 December to 1 January, four days of December changed. A customer's basket no longer looks at the shelf, and nine products start with more goods, so every shelf has enough for all; the totals above are the same. *Waits* (`a2fb8d93`): the browser tests' demo had a minute to spare; it has 5 minutes to start now. *Two laptops* (`f08ca7d9`): four comments still spoke of one. *A file of its own* (`b02b2be8`): `services.py` had grown to 1,180 lines; what the laptops send, from the first tap to the refused record, is `apps/demo/sending.py`. *The start to time*: the card named the first nightly start, and the merge's own deploy comes before it; its time is below **(v1.320)**.
 **Checked** **(v1.320)**: merged as #468 on 24 Dec 2026 (`b18085b4`), Hours 3, issue #467 under the DATA epic, #11, closed by the merge; its board fields came out empty (the sync's known gap), so Claude set Done, Hours 3, Stage 5, M and Claude-led by hand. On the laptop, in parts: the backend's 4,248 tests, 99% covered; one failed, the flaky trigram plan test (#409), which passed alone. The frontend's 3,575 tests; 31 ran out of time while another project's tests kept the laptop busy, and passed when run again. With the review's fixes in: the demo's 98 tests, lint, types, and the browser tests, 32 of 32. The PR's five checks were green at the first run. Each box: #1 `past-sales.spec.ts` and `test_seed_demo_sells_on_every_day_before_today`; #2 `test_a_past_sale_is_made_by_someone_at_work` and `test_meneja_sells_on_vyakula_the_day_baraka_was_absent`; #3 `test_seed_demo_puts_goods_on_every_shelf` and `test_no_shelf_is_ever_below_zero_or_empty`; #4 `test_seed_demo_medicines_have_lots_that_expire` and `test_past_sales_sell_only_what_is_for_sale`; #5 `test_seed_demo_stops_when_a_sale_is_flagged` and `test_seed_demo_sales_come_from_a_laptop_on_each_side`; #6 `test_seed_demo_is_repeatable`, `..._without_its_goods` and `..._without_its_sales`; #7 `past-sales.spec.ts` and `sale-offline.spec.ts`; #8 read in the review. *The live demo*: the merge's own deploy made the shop again in the daytime. The new version answered 5 minutes 18 seconds after Render was asked, against one to two minutes before the sales; the old one answered `/api/health/` meanwhile, but for one *502*. Then `past-sales.spec.ts` passed against the live demo itself: last month whole, a day, and a sale.
 
+### STK-10 · Mzigo: what is in the shop
+`M` · Claude-led · after STK-1, UI-2, CAT-3, SALE-17 · branch `feat/stk-10-stock-screen` **(v1.321)**
+**Build:** an office page, *Mzigo*, where the shop's people see what is left of each product. Today the server knows it (STK-1), and only a seller at the counter reads it, one product at a time, on *Uza*. The shop's story (made-up numbers): Baba is at home. He opens *Mzigo* on his phone and reads Dawa's shelf: Amitraz *chupa 41*, Cypermethrin *Hakuna*, Ivermectin *chupa 28*. He taps Ivermectin: 8 bottles expire on 18/01/2027 and 20 on 28/01/2028. Then he taps *Vyakula* and reads its pumba: *mifuko 26 + kilo 35.5*. Only reads: no new table, migration, permission or package.
+- *The list:* a tab per side the person works on, and under it each product sold there with what is left, in the shop's own words. A product that tracks lots says how many it has and when the first one expires.
+- *Finding:* a search box, as on *Bidhaa*: a product's name, its other names and its tags. *Panga* opens a sheet with the order (*A hadi Z*, *Z hadi A*) and how many to show (10, 20, 50, 100). Under the list, "1–10 kati ya 13" and ‹ ›.
+- *One product, on its own page:* what each side holds, with its lots under it, the first to expire on top; the total, when the person sees more than one side; and a link to its prices and details on *Bidhaa*.
+- *When each laptop last sent:* a line per working laptop of the side, as on *Mauzo* (SALE-17). A sale still on a laptop is not taken off yet, and Baba must be able to see why. The page asks again every minute.
+- *The shop's own word:* 20 bottles of vaccine read *vipande 20* on *Uza* today, and 10 bottles of 1 L *lita 10*, as a kipimo as big as the base unit is left out of the count. From this card, both screens say *chupa 20* and *chupa 10*.
+- *Who sees it:* whoever works on a side, for that side, as on *Bidhaa*. Asha of Dawa sees Dawa alone, and Baba both.
+- *The routes:* two reads, the `inventory` app's first: a side's stock, a page at a time, and one product's.
+**Choices by Jack (24 Dec 2026):** the screens as drawn in the chat; *Panga*, with the order and the four sizes, his own addition; a seller sees her side's stock (A), not only the owner and the managers; "chupa 20" on *Uza* too (A).
+**Claude's defaults:** the list starts at *A hadi Z* with 20 products. Its side, search, order, size and page stay in the address, so the back arrow finds it as it was; a change of the first four goes back to page 1. Nothing left reads *Hakuna*, as *Imeisha* could be read as an expired medicine. Below 0 (D10) shows its minus, and says so in words. A product no longer sold stays on the list, marked, while the shelf still holds some. A lot at 0 is not shown; one with no date stands last and says so; one whose date is past says so in words. Someone of one side sees no tabs, only the side's name.
+**Watch out:**
+- *Pages by number:* long lists go by a cursor (03 §5.10), which can't say "1–10 kati ya 13". This one goes by page number, and 03 says why. A page past the end answers the last one.
+- *Pumba:* it must still read *mifuko 26 + kilo 35.5*. Only a kipimo of size 1 that is not weighed gives its word; the kilo is weighed.
+- *Two sums that must agree:* *Uza* adds the laptop's copy, less the sales waiting on it; *Mzigo* adds the server's totals. They agree once the laptop has sent.
+- *A lot's buying price* never leaves the server here (`cost.view`).
+**Done when:**
+- [ ] *Mzigo* shows every product of a side with what is left, in the shop's words, and each number equals the stock book.
+- [ ] The search, the order and the four sizes work, with "1–10 kati ya 13" and ‹ ›, and the back arrow finds the list as it was.
+- [ ] A medicine shows its lots with their dates, the first to expire on top.
+- [ ] A product on two sides shows each side and the total.
+- [ ] Someone of one side sees that side alone, and another shop's product is "not found".
+- [ ] *Uza* and *Mzigo* say *chupa 20* for the vaccine, and pumba reads as before.
+- [ ] The page says when each working laptop of the side last sent.
+- [ ] The list asks the database the same number of queries with 10 products or 100.
+- [ ] A browser test: Asha sells, the laptop sends, and Meneja sees that many less on *Mzigo*.
+- [ ] New words are in both languages, with the Swahili checked by Jack.
+**For later cards:** STK-11 (what expires soon) starts from the lots' dates here. STK-13: the low stock and the shopping list. STK-6: its loss button can stand on a product's stock page. No card yet: the stock book's own lines on that page, which would answer "why 26?", and the stock's value in money, once the shop has buying prices.
+**Commits:** `docs(plan): stk-10's card` → `fix(frontend): stock counts bottles where the shop sells bottles` → `feat(inventory): what is left of each product on a side` → `feat(inventory): one product's stock, with its lots` → `feat(frontend): mzigo, what is left on each side` → `feat(frontend): mzigo in the order and size the reader picks` → `feat(frontend): one product's stock and its lots` → `feat(frontend): mzigo says when each laptop last sent` → `test(e2e): meneja sees on mzigo what asha sold` → `docs(plan): stk-10 says what it built`
+
 ## 11. Stage 6 — Drugs side live (R1)
 
 **Goal:** the Drugs side sells, takes every kind of payment, gives credit, receives deliveries and closes the drawer on the system; SmartMauzo and the paper books stop after the parallel run.
@@ -3460,7 +3493,6 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 | STK-7 | Opening count | M | STK-1, UI-2 | `StockCount` (opening): blind, by shelf, in bags + kg, with batches for drugs; a printable count sheet; approval posts the opening stock (S5) |
 | STK-8 | Negative stock | S | SALE-4, OPS-7 | A warning on the sale screen at once; a flag if still negative at day close (D10) |
 | STK-9 | Nightly cache checks | S | STK-1, DEBT-2, OPS-7 | `StockBalance` and `ContactBalance` checked against their ledgers → `balance_mismatch` flag; a `rebuild_balances` command |
-| STK-10 | Stock screen | M | STK-1, UI-2 | Stock per product and side in selling units; batches with expiry dates |
 | STK-11 | Expiry list | S | STK-1 | Batches expiring within `expiry.alert_days` (90 by default), soonest first |
 
 **Fixing mistakes and closing the day**
