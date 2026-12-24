@@ -48,8 +48,9 @@ fi
 
 # --wait: until both are healthy, PostgreSQL accepting connections and the image answering /api/health/
 # after its migrations and the demo seed (compose.e2e.yml), so the demo's shop is there when the tests start.
-# --wait-timeout: fail after 4 minutes, rather than wait forever.
-"${compose[@]}" up --detach --wait --wait-timeout 240
+# --wait-timeout: fail after 6 minutes, rather than wait forever: a little longer than the backend's own check tries
+# (`retries`, compose.e2e.yml), so a start that failed is said by that check. Change both together.
+"${compose[@]}" up --detach --wait --wait-timeout 360
 
 # In brackets, a subshell: the move into frontend/ ends with it, and the cleanup above runs from the root.
 (cd "$root/frontend" && pnpm e2e)
