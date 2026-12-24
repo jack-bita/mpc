@@ -22,6 +22,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNow, useTranslations } from "use-intl";
 
+import { ASK_AGAIN_EVERY } from "@/api/ask-again";
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
 import type { components } from "@/api/schema";
@@ -54,13 +55,8 @@ type Outage = components["schemas"]["DeviceOutage"];
 /** The page's place in the store of server answers. */
 export const DEVICE_HEALTH = ["devices", "health"] as const;
 
-/** How often an open page asks the server again, and moves its own clock: every minute. A laptop syncs
- * every 30 s (SYNC_EVERY), so a laptop that comes back shows within a minute or so; and the page left
- * open past midnight reads the new day with the syncs made since, not yesterday's answer alone. */
-export const ASK_AGAIN_EVERY = 60_000;
-
-/** Asks for every device of the sides the person works on, with what it last reported. Mauzo asks it too, to say when
- * each laptop last sent (features/sales/sales.ts, SALE-17), and keeps the answer in the same place, DEVICE_HEALTH. */
+/** Asks for every device of the sides the person works on, with what it last reported. Mauzo and Mzigo ask it
+ * too, to say when each laptop last sent (last-sent.tsx, SALE-17 and STK-10), and keep the answer in the same place. */
 export const askDeviceHealth = () =>
   answerOf(api.GET("/api/v1/people/devices/health/"));
 

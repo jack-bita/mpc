@@ -10,27 +10,15 @@
 //
 // While the period holds today, its totals come with when each laptop last sent, as one answer: the page says "imetuma
 // 12:06" under the total, and over a total read at 12:00, that would tell Baba that a sale of 12:03 is lost. And one
-// timer asks for all that the page shows again, every minute (useAskedEveryMinute).
+// timer asks for all that the page shows again, every minute (ask-again.ts).
 //
 // Not may-sell.ts, beside it, which the counter reads: this file calls the server, which no counter screen may (rule 5).
-import {
-  focusManager,
-  type QueryClient,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
 import type { components, operations } from "@/api/schema";
-import {
-  ASK_AGAIN_EVERY,
-  askDeviceHealth,
-  DEVICE_HEALTH,
-  type DeviceHealth,
-} from "@/features/devices/device-health";
+import { whenLaptopsSent } from "@/features/devices/last-sent";
 import type { Span } from "@/features/meals/meal-money";
 import { sidesWhere, type WhoIsHere } from "@/features/people/who-is-here";
 
@@ -62,51 +50,6 @@ export function maySeeSales(me: WhoIsHere): boolean {
 export type RowsBy = NonNullable<
   operations["sales_totals_list"]["parameters"]["query"]["by"]
 >;
-
-/** When each laptop last sent, as the server says now; or, when it can't say, as it last did, which still holds for a
- * total read after it; or `null`, when it never did. A failure here is no reason to show no total. */
-async function whenLaptopsSent(
-  store: QueryClient,
-): Promise<DeviceHealth[] | null> {
-  try {
-    return await store.fetchQuery({
-      queryKey: DEVICE_HEALTH,
-      queryFn: askDeviceHealth,
-      // The total waits for it, so no second try: the next minute is one.
-      retry: false,
-    });
-  } catch {
-    return store.getQueryData<DeviceHealth[]>(DEVICE_HEALTH) ?? null;
-  }
-}
-
-/** Asks again for all of Mauzo that is on show: the totals, with the laptops' times, and the day's sales. */
-export function useAskAgain(): () => Promise<void> {
-  const store = useQueryClient();
-  return () => askAgain(store);
-}
-
-const askAgain = (store: QueryClient) =>
-  store.refetchQueries(
-    { queryKey: SALES, type: "active" },
-    // One already on its way is left to come: Onyesha zaidi's next sales, too.
-    { cancelRefetch: false },
-  );
-
-/** Asks for all of it again every minute while the period holds today (`live`), and not once it is over. By one timer for
- * the whole page: TanStack gives each read its own, which starts over at that read's own answer, so they would drift
- * apart, and after a Jaribu tena stay apart (the review). As TanStack's, it rests while the page is out of sight, where
- * nobody reads it: the store asks again as the page comes back. */
-export function useAskedEveryMinute(live: boolean): void {
-  const store = useQueryClient();
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => {
-      if (focusManager.isFocused()) void askAgain(store);
-    }, ASK_AGAIN_EVERY);
-    return () => clearInterval(timer);
-  }, [live, store]);
-}
 
 /** The total from one day to another, both counted, each side's, and a row per day or month that sold, from the store of
  * server answers; nothing is asked until the page knows which days, and that the person may see them (`null`). While the

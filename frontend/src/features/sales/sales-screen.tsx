@@ -25,7 +25,7 @@
 // A sale is counted on the day it was made, by its laptop's clock, however late it reached the server; one still on a
 // laptop is in neither the list nor the total. So a period that holds today says when each laptop last sent
 // (last-sent.tsx), read just before the total and shown only with it, so the total holds all that was sent by then; and
-// the page asks for all of it again every minute (sales.ts).
+// the page asks for all of it again every minute (ask-again.ts).
 //
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The totals and a day's sales are two reads, so either may fail alone, and the other
@@ -37,6 +37,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import {
+  useAskAgain,
+  useAskedEveryMinute,
+  useKeptError,
+} from "@/api/ask-again";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Button } from "@/components/design/button";
 import { Card } from "@/components/design/card";
@@ -44,6 +49,7 @@ import { PageHeader } from "@/components/design/page-header";
 import { TextLink } from "@/components/design/text-link";
 import { monthOf } from "@/features/attendance/attendance-month";
 import { usePagesClock } from "@/features/attendance/month-switch";
+import { LastSent } from "@/features/devices/last-sent";
 import { sidesWhere, useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import {
@@ -55,7 +61,6 @@ import {
 import { shopToday } from "@/offline/rules";
 
 import { ChoosePeriodSheet } from "./choose-period";
-import { LastSent } from "./last-sent";
 import {
   isMovable,
   type Period,
@@ -72,9 +77,8 @@ import {
   salePage,
   type SaleRow,
   type SaleTotals,
+  SALES,
   SEES_REPORTS,
-  useAskAgain,
-  useAskedEveryMinute,
   useDaySales,
   useSaleTotals,
 } from "./sales";
@@ -121,8 +125,8 @@ export function SalesScreen({
   // Only a day lists its sales: a month's would be hundreds of lines under a total nobody reaches.
   const day = period?.kind === "day" ? period.day : null;
   const sales = useDaySales(day);
-  useAskedEveryMinute(live);
-  const askForAll = useAskAgain();
+  useAskedEveryMinute(SALES, live);
+  const askForAll = useAskAgain(SALES);
   const said = totals.data?.today;
   if (said !== undefined && (serverSaid === null || said > serverSaid.latest))
     setServerSaid({ first: serverSaid?.first ?? said, latest: said });
@@ -253,21 +257,6 @@ export function SalesScreen({
       ) : null}
     </div>
   );
-}
-
-/** Why a read failed, kept on show while it is asked again. The store forgets it at once when that read had never
- * brought anything, so each minute the reason and its Jaribu tena would go and come back, and take the keyboard's place
- * with them (the review). Only for the period it failed on (`page`). */
-function useKeptError(
-  error: Error | null,
-  waiting: boolean,
-  page: string | null,
-): Error | null {
-  const [last, setLast] = useState({ error, page });
-  const shown = error ?? (waiting && last.page === page ? last.error : null);
-  if (last.error !== shown || last.page !== page)
-    setLast({ error: shown, page });
-  return shown;
 }
 
 /** Moves the keyboard to the period's name once what it stood on has gone: another period shows, and the row that opened

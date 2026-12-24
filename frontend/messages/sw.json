@@ -84,6 +84,14 @@
       "unblockHint": "Mfano: kimepatikana.",
       "unblockConfirm": "Fungua kifaa"
     },
+    "sent": {
+      "label": "Kompyuta zimetuma lini",
+      "today": "{laptop}: imetuma {time}",
+      "yesterday": "{laptop}: imetuma jana {time}",
+      "onDay": "{laptop}: imetuma {day}",
+      "never": "{laptop}: bado haijatuma",
+      "unknown": "Haijulikani kompyuta zimetuma lini."
+    },
     "health": {
       "title": "Hali ya vifaa",
       "intro": "Kila kifaa kama kilivyojieleza kilipotuma mara ya mwisho. Muda wa kukosa mtandao ni kwa saa ya kifaa chenyewe.",
@@ -1775,14 +1783,6 @@
     "listLabel": "Mauzo ya siku hii",
     "who": "{by} · {side}",
     "sold": "{product}, {count}",
-    "sent": {
-      "label": "Kompyuta zimetuma lini",
-      "today": "{laptop}: imetuma {time}",
-      "yesterday": "{laptop}: imetuma jana {time}",
-      "onDay": "{laptop}: imetuma {day}",
-      "never": "{laptop}: bado haijatuma",
-      "unknown": "Haijulikani kompyuta zimetuma lini."
-    },
     "daysLabel": "Siku zenye mauzo",
     "monthsLabel": "Miezi yenye mauzo",
     "none": {

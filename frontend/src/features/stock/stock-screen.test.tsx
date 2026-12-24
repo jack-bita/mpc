@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
 import { render } from "@/test/render";
+import { LAPTOPS_ROUTE } from "@/test/sales";
 import { bottleOf, STOCK_ROUTE, stockAnswer, stockRow } from "@/test/stock";
 
 import { StockScreen } from "./stock-screen";
@@ -48,6 +49,8 @@ function theShelvesHold(
   who = BABA,
 ): void {
   answer("GET", ME, { status: 200, body: who });
+  // No laptop to tell of: stock-left-open.test.tsx is about them.
+  answer("GET", LAPTOPS_ROUTE, { status: 200, body: [] });
   answer("GET", STOCK_ROUTE, (request) =>
     Response.json(shelf(whatWasAsked(request))),
   );

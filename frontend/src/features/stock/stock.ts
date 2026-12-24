@@ -13,9 +13,11 @@
 // Not src/offline/stock.ts, which reads the laptop's own copy for the counter (rule 5).
 import { useQuery } from "@tanstack/react-query";
 
+import { ASK_AGAIN_EVERY } from "@/api/ask-again";
 import { api } from "@/api/client";
 import { answerOf } from "@/api/refusal";
 import type { components, operations } from "@/api/schema";
+import { whenLaptopsSent } from "@/features/devices/last-sent";
 import type { WhoIsHere } from "@/features/people/who-is-here";
 
 export type StockRow = components["schemas"]["StockRow"];
@@ -87,15 +89,20 @@ export function mayOpenStock(me: WhoIsHere): boolean {
 /** What is left on one side of the products a search finds, of all of them for "", a page of them; nothing is asked until
  * the page knows which side (`null`). While a new search goes, or another page, the last answer stays on show, so the lines don't vanish at each pause in
  * the typing; but only the same side's: Dawa's numbers under Vyakula's tab would be read as Vyakula's. Each answer keeps
- * the search and the order it answers (`asked`, `order`), as Bidhaa's keep theirs; its page and size the server says. */
+ * the search and the order it answers (`asked`, `order`), as Bidhaa's keep theirs; its page and size the server says. And
+ * `laptops`, when each last sent, or `null` when the server can't say. */
 export function useStock(
   side: string | null,
   { asked, order, size, page }: { asked: string; page: number } & Arrangement,
 ) {
   return useQuery({
     queryKey: [...STOCK, "list", side, { asked, order, size, page }],
-    queryFn: async () => ({
-      ...(await answerOf(
+    queryFn: async ({ client }) => {
+      // The times first, and only then the numbers (last-sent.tsx). Times read in the last half minute will do: a search
+      // asks for new numbers at each pause in the typing, and must not wait for the times too. The page's own minute is
+      // longer than that, so it reads them anew.
+      const laptops = await whenLaptopsSent(client, ASK_AGAIN_EVERY / 2);
+      const stock = await answerOf(
         api.GET("/api/v1/inventory/stock/", {
           params: {
             // Never null here: the query runs only once `enabled`.
@@ -108,10 +115,9 @@ export function useStock(
             },
           },
         }),
-      )),
-      asked,
-      order,
-    }),
+      );
+      return { ...stock, asked, order, laptops };
+    },
     placeholderData: (last, query) =>
       query?.queryKey[STOCK.length + 1] === side ? last : undefined,
     enabled: side !== null,

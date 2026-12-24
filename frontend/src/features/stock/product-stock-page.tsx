@@ -29,6 +29,7 @@
 import { useId } from "react";
 import { useTranslations } from "use-intl";
 
+import { useAskedEveryMinute, useKeptError } from "@/api/ask-again";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Card } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
@@ -40,6 +41,7 @@ import {
   mayOpenStock,
   type ProductStock,
   type SideStock,
+  STOCK,
   STOCK_PAGE,
   useProductStock,
 } from "./stock";
@@ -59,7 +61,11 @@ export function ProductStockScreen({ id }: { id: string | null }) {
   // Someone who works on no side is told so, and nothing is asked for them, as on the list.
   const may = who.data !== undefined && mayOpenStock(who.data);
   const stock = useProductStock(id, may);
-  const waiting = who.isPending || (id !== null && may && stock.isPending);
+  // As the list: a page left open beside the shelf, while someone counts the boxes, must not keep an old number.
+  useAskedEveryMinute(STOCK, may && id !== null);
+  const error = useKeptError(stock.error, stock.fetchStatus !== "idle", id);
+  const waiting =
+    who.isPending || (id !== null && may && stock.isPending && error === null);
 
   return (
     <div className="grid max-w-2xl gap-6">
@@ -76,7 +82,7 @@ export function ProductStockScreen({ id }: { id: string | null }) {
       {who.data && !may ? <p>{t("notAllowed")}</p> : null}
       {may && id === null ? <p>{t("page.none")}</p> : null}
       {/* A failed read above the numbers, not in their place: a refresh that fails keeps those last read. */}
-      <ApiErrorAlert error={stock.error} />
+      <ApiErrorAlert error={error} />
       {may && stock.data ? (
         <>
           <Sides product={stock.data} />

@@ -84,6 +84,14 @@
       "unblockHint": "For example: found.",
       "unblockConfirm": "Unblock the device"
     },
+    "sent": {
+      "label": "When each laptop last sent",
+      "today": "{laptop}: sent {time}",
+      "yesterday": "{laptop}: sent yesterday {time}",
+      "onDay": "{laptop}: sent {day}",
+      "never": "{laptop}: has not sent yet",
+      "unknown": "It isn't known when the laptops last sent."
+    },
     "health": {
       "title": "Device health",
       "intro": "Each device as it described itself at its last sync. Offline times are by each device's own clock.",
@@ -1775,14 +1783,6 @@
     "listLabel": "This day's sales",
     "who": "{by} · {side}",
     "sold": "{product}, {count}",
-    "sent": {
-      "label": "When each laptop last sent",
-      "today": "{laptop}: sent {time}",
-      "yesterday": "{laptop}: sent yesterday {time}",
-      "onDay": "{laptop}: sent {day}",
-      "never": "{laptop}: has not sent yet",
-      "unknown": "It isn't known when the laptops last sent."
-    },
     "daysLabel": "Days with sales",
     "monthsLabel": "Months with sales",
     "none": {

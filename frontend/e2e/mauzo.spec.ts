@@ -46,7 +46,7 @@ const THREE_COST_SHOWN = "3,000";
 
 /** "Laptop Jioni: imetuma 12:05", at whatever minute the test runs. */
 const SENT_TODAY = new RegExp(
-  `^${exactly(words(sw.sales.sent.today, { laptop: LAPTOP, time: "TIME" })).replace("TIME", "\\d{2}:\\d{2}")}$`,
+  `^${exactly(words(sw.device.sent.today, { laptop: LAPTOP, time: "TIME" })).replace("TIME", "\\d{2}:\\d{2}")}$`,
 );
 
 test("a sale made at the counter is on the manager's Mauzo, and opens to its price and its seller", async ({

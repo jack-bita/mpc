@@ -10,6 +10,7 @@
 //   Ivermectin 1% 50 ml          chupa 28
 //   bechi 2, ya kwanza inaisha 18/01/2027
 //   1–20 kati ya 45           [ ‹ ]  [ › ]
+//   Laptop ya Dawa: imetuma 12:05
 //
 // Baba is at home, and reads what is on the shelves. A tab per side he sees; someone of one side has no tabs, only its
 // name. Each number is in the shop's own words, as Uza says it, and a number below zero says what it means
@@ -20,6 +21,9 @@
 // is in the address, so the back arrow finds the list as it was; a new search, side, order or size starts at page 1, as
 // page 3 of one list says nothing of another's.
 //
+// A sale still on a laptop is not taken off these numbers yet, so under them the page says when each laptop of the open
+// side last sent (last-sent.tsx), and asks for all of it again every minute (ask-again.ts), as Mauzo does.
+//
 // An office screen: it asks the server through the store of server answers (rule 5), and needs the internet, which the
 // office area says while it is gone. The server keeps the stock to the sides the person works on.
 //
@@ -29,6 +33,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { useAskedEveryMinute, useKeptError } from "@/api/ask-again";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { ArrowButton } from "@/components/arrow-button";
 import { Button } from "@/components/design/button";
@@ -40,6 +45,7 @@ import { TextLink } from "@/components/design/text-link";
 import { useSlashToSearch } from "@/components/search-key";
 import { useWordInAddress } from "@/components/tab-in-address";
 import { useSettled } from "@/components/use-settled";
+import { LastSent } from "@/features/devices/last-sent";
 import { type SideKeys, useWhoIsHere } from "@/features/people/who-is-here";
 
 import { ArrangeSheet } from "./arrange-sheet";
@@ -58,6 +64,7 @@ import {
   SIZE_AT_FIRST,
   SIZE_PARAM,
   sizeFrom,
+  STOCK,
   type StockPage,
   type StockRow,
   useStock,
@@ -78,6 +85,7 @@ export function StockScreen() {
   const loginWords = useTranslations("login");
   const who = useWhoIsHere();
   const sides = who.data?.permissions.sides ?? NO_SIDES;
+  const timezone = who.data?.shop.timezone;
   // The open side, in the address: the first, in the shop's order, until another is opened, and for one the address names
   // that the person doesn't see, as from a link kept by someone else.
   const [sideAsked, chooseSide] = useWordInAddress(SIDE_PARAM);
@@ -110,6 +118,17 @@ export function StockScreen() {
     page,
     ...arrangement,
   });
+  useAskedEveryMinute(STOCK, side !== null);
+  // The reason stays while the question it was given to is asked again, each minute; and with it no other answer's lines,
+  // which the store would lend for as long as that takes, and take back.
+  const error = useKeptError(
+    stock.error,
+    // Asked, or waiting for the network to be asked.
+    stock.fetchStatus !== "idle",
+    JSON.stringify([side?.id, inAddress, arrangement, page]),
+  );
+  const shown =
+    error !== null && stock.isPlaceholderData ? undefined : stock.data;
   // What the page opens with is left out of the address, so /stock/ alone is the usual list.
   const arrange = (next: Arrangement) => {
     keepOrder(next.order === ORDER_AT_FIRST ? null : next.order);
@@ -120,15 +139,17 @@ export function StockScreen() {
   const arrangeButton = useRef<HTMLButtonElement>(null);
   // Until the open side's first answer: "Subiri kidogo…". The line is on the page from the start and only its words change,
   // as one that comes with its words in it often goes unsaid (offline-banner.tsx).
-  const isWaiting = who.isPending || (side !== null && stock.isPending);
+  const isWaiting =
+    who.isPending || (side !== null && stock.isPending && error === null);
   // Another answer on its way, the last one's lines still showing: said, or a slow answer looks like no answer. Another
   // page of the same list, under it, by the arrow that was pressed; another list, by the search box and Panga.
-  const isComing = stock.isPlaceholderData && stock.isFetching;
+  const isComing =
+    stock.isPlaceholderData && stock.isFetching && error === null;
   const isTurning =
     isComing &&
-    stock.data?.asked === (inAddress ?? "") &&
-    stock.data.order === arrangement.order &&
-    stock.data.size === arrangement.size;
+    shown?.asked === (inAddress ?? "") &&
+    shown.order === arrangement.order &&
+    shown.size === arrangement.size;
   const searching = isComing && !isTurning;
 
   // The open side's own: the search box, and its products. Under the tabs, as it searches that side alone.
@@ -165,26 +186,34 @@ export function StockScreen() {
           </p>
         </div>
         {/* A failed read shows its reason above the lines, not in their place: a refresh that fails keeps those last read. */}
-        <ApiErrorAlert error={stock.error} />
-        {stock.data ? (
+        <ApiErrorAlert error={error} />
+        {shown && timezone !== undefined ? (
           <Shelf
             side={side.name}
-            rows={stock.data.rows}
-            today={stock.data.today}
+            rows={shown.rows}
+            today={shown.today}
             // The search these lines answer, never the one on its way (CAT-3's review).
-            asked={stock.data.asked}
-            close={stock.data.close}
+            asked={shown.asked}
+            close={shown.close}
             pages={
               <Pages
-                {...stock.data}
+                {...shown}
                 // While another page comes, the one asked for: a second quick tap on › moves on from there. Once it is
                 // here, the one the server showed, the last for a page past the end.
-                at={stock.isPlaceholderData ? page : stock.data.page}
+                at={stock.isPlaceholderData ? page : shown.page}
                 turning={isTurning}
                 onMove={(next) => keepPage(next === 1 ? null : String(next))}
               />
             }
-            page={stock.data.page}
+            page={shown.page}
+            sent={
+              <LastSent
+                laptops={shown.laptops}
+                sides={[side]}
+                today={shown.today}
+                timezone={timezone}
+              />
+            }
           />
         ) : null}
       </div>
@@ -245,6 +274,7 @@ function Shelf({
   close,
   page,
   pages,
+  sent,
 }: {
   side: string;
   rows: StockRow[];
@@ -258,6 +288,8 @@ function Shelf({
   page: number;
   /** The line under the list: which products these are, and ‹ ›. */
   pages: ReactNode;
+  /** When the side's laptops last sent. Only with numbers it explains, so never with an empty list. */
+  sent: ReactNode;
 }) {
   const t = useTranslations("stockPage");
   const list = useRef<HTMLUListElement>(null);
@@ -299,6 +331,7 @@ function Shelf({
         </ul>
       </Card>
       {pages}
+      {sent}
     </>
   );
 }
