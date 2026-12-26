@@ -3,6 +3,7 @@
 //
 //   Asha sells two packets of Vitamini ya kuku, and the laptop sends the sale.
 //   Meneja, on a phone   Vitamini ya kuku 100 g: two packets fewer than before · "Laptop Rafu: imetuma 12:05"
+//   Asha, on the laptop  the same number, from Mzigo on her welcome: her side alone, with no tabs
 //                        Ivermectin 1% 50 ml: IVM-014 chupa 8 · IVM-021 chupa 20
 //
 // The page's own tests (features/stock/*.test.tsx) fake the server's answers, and the server's tests open no page: only
@@ -141,6 +142,19 @@ test("what Asha sells is off the manager's Mzigo once her laptop has sent it", a
     await opensMzigo(phone);
     expect(await packetsLeft(phone)).toBe(before - 2);
     await expect(phone.getByText(SENT_TODAY)).toBeVisible();
+  });
+
+  await test.step("Asha reads the same from her welcome, on her own side alone", async () => {
+    // Logged in by PIN, she never sees the office's home page: her welcome is her only way to Mzigo.
+    await counter
+      .getByRole("button", { name: sw.pageHeader.back, exact: true })
+      .click();
+    await counter.getByRole("link", { name: STOCK.title, exact: true }).click();
+    await expect(
+      counter.getByRole("heading", { level: 1, name: STOCK.title }),
+    ).toBeVisible();
+    expect(await packetsLeft(counter)).toBe(before - 2);
+    await expect(counter.getByRole("tab")).toHaveCount(0);
   });
 });
 
