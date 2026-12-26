@@ -105,8 +105,8 @@ export function useStock(
     queryKey: [...STOCK, "list", side, { asked, order, size, page }],
     queryFn: async ({ client }) => {
       // The times first, and only then the numbers (last-sent.tsx). Times read in the last half minute will do: a search
-      // asks for new numbers at each pause in the typing, and must not wait for the times too. The page's own minute is
-      // longer than that, so it reads them anew.
+      // asks for new numbers at each pause in the typing, and must not wait for the times too. Read anew for one, they
+      // may still do at the page's own minute, soon after, and wait for the next: older than the numbers, never newer.
       const laptops = await whenLaptopsSent(client, ASK_AGAIN_EVERY / 2);
       const stock = await answerOf(
         api.GET("/api/v1/inventory/stock/", {
