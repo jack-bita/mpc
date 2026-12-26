@@ -302,6 +302,37 @@ describe("Mzigo's search", () => {
     expect(new URLSearchParams(window.location.search).get("q")).toBe("kupe");
   });
 
+  it("writes a search still in its pause before a tapped product opens, from the first page", async () => {
+    // Else the product's page, on its way, is thrown away as the address changes, and the tap does nothing
+    // (search-in-address.ts).
+    window.history.replaceState(null, "", "/stock/?size=10&page=2");
+    theShelvesHold(({ page }) =>
+      stockAnswer([stockRow()], { page, count: 11 }),
+    );
+    render(<StockScreen />);
+    const name = within(await listOf("Dawa")).getByRole("link", {
+      name: "Amitraz 12.5% 100 ml",
+    });
+    let atTheTap = "";
+    name.addEventListener("click", (event) => {
+      // The test has no page to open.
+      event.preventDefault();
+      atTheTap = window.location.search;
+    });
+
+    fireEvent.change(searchBox(), { target: { value: "amitraz" } });
+    fireEvent.click(name);
+
+    expect(atTheTap).toBe("?size=10&q=amitraz");
+    // Page 2 of the new search is never asked.
+    await waitFor(() =>
+      expect(asks().map(({ q, page }) => [q, page])).toEqual([
+        ["", 2],
+        ["amitraz", 1],
+      ]),
+    );
+  });
+
   it("opens with the search its address holds, and keeps it on the other side", async () => {
     window.history.replaceState(null, "", "/stock/?q=mash");
     theShelvesHold(({ side }) =>
@@ -572,6 +603,24 @@ describe("Mzigo's pages", () => {
           page === 3 && (q !== "" || side !== DAWA.id || size !== 10),
       ),
     ).toEqual([]);
+  });
+
+  it("starts a new search at its first page when › is tapped right after typing", async () => {
+    // The arrow belongs to the list on show, page 2 of everything: never page 3 of what was typed.
+    window.history.replaceState(null, "", "/stock/?size=10&page=2");
+    theShelvesHold(twentyThree);
+    render(<StockScreen />);
+    await waitFor(() => expect(range()).toBe("11–20 kati ya 23"));
+
+    fireEvent.change(searchBox(), { target: { value: "bidhaa" } });
+    fireEvent.click(button("Ukurasa unaofuata"));
+
+    await waitFor(() => expect(range()).toBe("1–10 kati ya 23"));
+    expect(inTheAddress()).toEqual({ size: "10", q: "bidhaa" });
+    expect(asks().map(({ q, page }) => [q, page])).toEqual([
+      ["", 2],
+      ["bidhaa", 1],
+    ]);
   });
 
   it("shows the last page for an address past the end, and moves from there", async () => {

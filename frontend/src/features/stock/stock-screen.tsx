@@ -42,9 +42,9 @@ import { Input } from "@/components/design/input";
 import { PageHeader } from "@/components/design/page-header";
 import { Tabs } from "@/components/design/tabs";
 import { TextLink } from "@/components/design/text-link";
+import { useSearchInAddress } from "@/components/search-in-address";
 import { useSlashToSearch } from "@/components/search-key";
 import { useWordInAddress } from "@/components/tab-in-address";
-import { useSettled } from "@/components/use-settled";
 import { LastSent } from "@/features/devices/last-sent";
 import { type SideKeys, useWhoIsHere } from "@/features/people/who-is-here";
 
@@ -60,7 +60,6 @@ import {
   productStockPage,
   SEARCH_MOST,
   SEARCH_PARAM,
-  searchFrom,
   SIDE_PARAM,
   SIZE_AT_FIRST,
   SIZE_PARAM,
@@ -91,19 +90,14 @@ export function StockScreen() {
   // that the person doesn't see, as from a link kept by someone else.
   const [sideAsked, chooseSide] = useWordInAddress(SIDE_PARAM);
   const side = sides.find((each) => each.id === sideAsked) ?? sides[0] ?? null;
-  // What was typed, and what is asked: the word in the address, written there once the typing has paused, trimmed. Asked
-  // from the address and not from the box, so all that the address says is asked in one question.
-  const [searchAsked, keepSearch] = useWordInAddress(SEARCH_PARAM);
-  const asked = searchFrom(searchAsked);
-  const [typed, setTyped] = useState(asked);
-  const settled = useSettled(typed.trim());
+  // What was typed, and what is asked: the word in the address, written there once the typing has paused, trimmed, or at a
+  // tap (search-in-address.ts). Asked from the address and not from the box, so all that the address says is asked in one
+  // question; and a new search starts at page 1 in the same go, so page 3 of it is never asked.
   const [pageAsked, keepPage] = useWordInAddress(PAGE_PARAM);
-  useEffect(() => {
-    if (settled === asked) return;
-    keepSearch(settled === "" ? null : settled);
-    // With it, in one go: page 3 of the new search is never asked.
-    keepPage(null);
-  }, [settled, asked, keepSearch, keepPage]);
+  const { typed, type, asked, settleNow } = useSearchInAddress(SEARCH_PARAM, {
+    most: SEARCH_MOST,
+    onNew: () => keepPage(null),
+  });
   const box = useRef<HTMLInputElement>(null);
   useSlashToSearch(box);
   // Asked here, in the part always on the page, and handed down as values: never by the part that shows them, which would
@@ -184,7 +178,7 @@ export function StockScreen() {
               placeholder={t("search")}
               maxLength={SEARCH_MOST}
               value={typed}
-              onChange={(event) => setTyped(event.target.value)}
+              onChange={(event) => type(event.target.value)}
             />
             {/* The second kind: the list is the page's work, and this only arranges it. As tall as the box beside it. */}
             <Button
@@ -224,6 +218,9 @@ export function StockScreen() {
                 }
                 turning={isTurning}
                 onMove={(next) => {
+                  // The arrows belong to the lines on show. Once another search is typed, a tap here only starts that one
+                  // (settleNow), at its first page.
+                  if (typed.trim() !== shown.asked) return;
                   keepPage(next === 1 ? null : String(next));
                   if (next !== page) return;
                   // The page that couldn't be read: the address names it already, so it is asked for again by hand.
@@ -247,7 +244,8 @@ export function StockScreen() {
     );
 
   return (
-    <div className="grid max-w-2xl gap-6">
+    // A tap writes a search still in its pause first, or the page it opens would be thrown away (search-in-address.ts).
+    <div className="grid max-w-2xl gap-6" onClickCapture={settleNow}>
       <PageHeader title={t("title")} intro={t("intro")} />
       <p role="status" className={isWaiting ? "text-lg" : "sr-only"}>
         {isWaiting ? loginWords("waiting") : null}

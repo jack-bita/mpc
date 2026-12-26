@@ -38,9 +38,8 @@ import {
 import { Input } from "@/components/design/input";
 import { PageHeader } from "@/components/design/page-header";
 import { TextLink } from "@/components/design/text-link";
+import { useSearchInAddress } from "@/components/search-in-address";
 import { useSlashToSearch } from "@/components/search-key";
-import { useWordInAddress } from "@/components/tab-in-address";
-import { useSettled } from "@/components/use-settled";
 import { useWhoIsHere } from "@/features/people/who-is-here";
 import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
@@ -73,14 +72,10 @@ export function ProductsScreen() {
   });
   useEffect(() => forgetNews(), []);
   // What was typed, and what is asked: the typed text once it has stayed for a moment, trimmed, so the server is asked
-  // once a pause. The address keeps what is asked, written only then: a word per key would be a hundred address
-  // changes a minute, which Safari refuses past about a hundred.
-  const [inAddress, keepInAddress] = useWordInAddress(SEARCH_PARAM);
-  const [typed, setTyped] = useState(inAddress ?? "");
-  const asked = useSettled(typed.trim());
-  useEffect(() => {
-    if (asked !== (inAddress ?? "")) keepInAddress(asked === "" ? null : asked);
-  }, [asked, inAddress, keepInAddress]);
+  // once a pause. The address keeps what is asked, written only then, or at a tap (search-in-address.ts).
+  const { typed, type, asked, settleNow } = useSearchInAddress(SEARCH_PARAM, {
+    most: SEARCH_MOST,
+  });
   const box = useRef<HTMLInputElement>(null);
   useSlashToSearch(box);
   // Asked here, in the part always on the page, and handed down as values: never by the part that shows them, which
@@ -96,7 +91,8 @@ export function ProductsScreen() {
 
   return (
     // Wide enough for three boxes side by side on a laptop.
-    <div className="grid max-w-6xl gap-6">
+    // A tap writes a search still in its pause first, or the page it opens would be thrown away.
+    <div className="grid max-w-6xl gap-6" onClickCapture={settleNow}>
       <PageHeader
         title={t("title")}
         intro={t("intro")}
@@ -128,7 +124,7 @@ export function ProductsScreen() {
               placeholder={t("search")}
               maxLength={SEARCH_MOST}
               value={typed}
-              onChange={(event) => setTyped(event.target.value)}
+              onChange={(event) => type(event.target.value)}
             />
             {/* On the page from the start, only its words change, as "Subiri kidogo…" above. */}
             <p

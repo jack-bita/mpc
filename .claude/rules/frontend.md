@@ -54,7 +54,7 @@ paths:
 
 ## Screens
 
-- Laptops are keyboard first (`/` focuses search, Enter adds); phones get big tap targets and a numeric keypad for cash and kg. A search box takes `/` with `useSlashToSearch` (`src/components/search-key.ts`), and asks the server once the typing pauses with `useSettled` (`src/components/use-settled.ts`), never at every key; its word lives in the address, written only once settled (*Bidhaa*, CAT-3).
+- Laptops are keyboard first (`/` focuses search, Enter adds); phones get big tap targets and a numeric keypad for cash and kg. A search box takes `/` with `useSlashToSearch` (`src/components/search-key.ts`), and asks once the typing pauses, never at every key. An office list's search is `useSearchInAddress` (`src/components/search-in-address.ts`; *Bidhaa*, *Mzigo*): its word lives in the address, written once the typing pauses, or at a tap made sooner, by `settleNow` as the `onClickCapture` of the page's outermost part, as an address written while a tapped page is on its way makes Next.js throw the opening away (STK-10). *Uza*'s asks the laptop, with `useSettled` alone (`src/components/use-settled.ts`).
 - Budgets: counter code under 300 KB compressed, per counter page, checked after the build by `frontend/scripts/counter-budget.mjs` in `make check-frontend` (SYNC-11: `/attendance/` 234.6 KB, nearly all shared); confirming a sale under 0.3 s; search under 50 ms for 5,000 products.
 
 ## Tests and commands

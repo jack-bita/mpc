@@ -79,11 +79,6 @@ export function pageFrom(word: string | null): number {
 
 /** The longest search the server takes, as on Bidhaa (StockQuery, 400 max_length past it). */
 export const SEARCH_MOST = 100;
-/** What the address searches for, "" for nothing. A longer one is cut, as the box stops there: an address can be pasted
- * in, and the page would open on the server's refusal. */
-export function searchFrom(word: string | null): string {
-  return (word ?? "").slice(0, SEARCH_MOST);
-}
 
 /** Whether the person may open Mzigo: they work on a side. No key of its own: whoever works on a side sees what is left
  * there, a seller too, as Uza tells her the same (Jack, STK-10: A). */
