@@ -1,5 +1,6 @@
-// stock.ts — made-up answers of GET /api/v1/inventory/stock/ for Mzigo's tests (STK-10): a line of the list, a page of it,
-// and one product whole, side by side with its lots. Tests only. Fake data: the made-up MPC of devices.ts, with made-up products and lots.
+// stock.ts — made-up answers of GET /api/v1/inventory/stock/ for Mzigo's tests (STK-10): a line of the list, a page of
+// it, and one product whole, side by side with its lots. Tests only. Fake data: the made-up MPC of devices.ts, with
+// made-up products and lots.
 import type { components } from "@/api/schema";
 
 import { DAWA } from "./devices";

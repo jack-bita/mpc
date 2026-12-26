@@ -2,10 +2,10 @@
 // server answers, and its two reads: one side's shelf, and one product whole.
 //
 // GET /api/v1/inventory/stock/?side=…&q=…&order=az&size=20&page=1 answers the products of one side, a page of them by its
-// number, as "1–20 kati ya 45" needs the count, each with what is left of it in its
-// base unit, the vipimo it is sold in, which stockText (src/lib/stock-words.ts) writes "chupa 41" from, how many lots it
-// has and when the first one ends; and the shop's today, by which the page says that a date has gone by. The server
-// adds up and searches; the page adds nothing up (ADR-0024). It keeps to the sides the person works on.
+// number, as "1–20 kati ya 45" needs the count, each with what is left of it in its base unit, the vipimo it is sold in,
+// which stockText (src/lib/stock-words.ts) writes "chupa 41" from, how many lots it has and when the first one ends; and
+// the shop's today, by which the page says that a date has gone by. The server adds up and searches; the page adds
+// nothing up (ADR-0024). It keeps to the sides the person works on.
 //
 // GET /api/v1/inventory/stock/{id}/ answers one product: what each side the person sees holds of it, its lots with their
 // dates, and the total of those sides.
