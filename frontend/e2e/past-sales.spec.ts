@@ -78,7 +78,7 @@ function workingDays(month: string, year: string, thisYear: string): string[] {
     const date = `${day.toISOString().slice(8, 10)}/${month}`;
     if (weekday !== "0")
       days.unshift(
-        words(SALES.day, {
+        words(MONTH.day, {
           weekday: MONTH.weekdays[weekday],
           date: year === thisYear ? date : `${date}/${year}`,
         }),

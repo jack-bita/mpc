@@ -43,6 +43,7 @@ import {
   useKeptError,
 } from "@/api/ask-again";
 import { ApiErrorAlert } from "@/components/api-error-alert";
+import { useDayWords } from "@/components/day-words";
 import { Button } from "@/components/design/button";
 import { Card } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
@@ -70,7 +71,7 @@ import {
   periodPage,
   spanOf,
 } from "./period";
-import { PeriodSwitch, useDayWords, useMonthName } from "./period-switch";
+import { PeriodSwitch, useMonthName } from "./period-switch";
 import {
   maySeeSales,
   type RowsBy,

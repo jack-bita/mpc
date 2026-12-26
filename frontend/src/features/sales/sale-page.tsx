@@ -31,6 +31,7 @@
 import { useTranslations } from "use-intl";
 
 import { ApiErrorAlert } from "@/components/api-error-alert";
+import { useDayWords } from "@/components/day-words";
 import { Card } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
 import { usePagesClock } from "@/features/attendance/month-switch";
@@ -45,7 +46,6 @@ import {
 } from "@/lib/format";
 import { shopToday } from "@/offline/rules";
 
-import { useDayWords } from "./period-switch";
 import { maySeeSales, type Sale, SALES_PAGE, useSale } from "./sales";
 
 export function SaleScreen({ id }: { id: string | null }) {

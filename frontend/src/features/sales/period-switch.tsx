@@ -1,6 +1,6 @@
 // period-switch.tsx — ‹ Leo, Jumatano 23/12 ›, the period Mauzo shows: its name, which opens the sheet that picks another
-// (choose-period.tsx), between the two arrows that move it by a day, a month or a year (SALE-17); and the words of a
-// period and of a day, which its rows use too.
+// (choose-period.tsx), between the two arrows that move it by a day, a month or a year (SALE-17); and the name of a
+// month, which its rows use too. A day's words are shared (components/day-words.ts).
 //
 // The arrows work as the months' own switch does (features/attendance/month-switch.tsx, whose comments say why each part
 // is so): › stops at the period that holds today, greyed out but kept in the Tab order. Chosen dates have none.
@@ -13,29 +13,12 @@ import type { Ref } from "react";
 import { useTranslations } from "use-intl";
 
 import { ArrowButton } from "@/components/arrow-button";
+import { useDayWords } from "@/components/day-words";
 import { Button } from "@/components/design/button";
-import type {
-  MonthNumber,
-  Weekday,
-} from "@/features/attendance/attendance-month";
-import { formatDay, formatDayMonth, weekdayOf } from "@/lib/format";
+import type { MonthNumber } from "@/features/attendance/attendance-month";
+import { formatDay } from "@/lib/format";
 
 import { isMovable, type Period, spanOf } from "./period";
-
-/** A day, "Jumatano 23/12", with its year only where it isn't this one: "23/12" is read at a glance, and in another year
- * it would name the wrong day. */
-export function useDayWords(today: string): (day: string) => string {
-  const t = useTranslations("sales");
-  const weekdays = useTranslations("attendanceMonth.weekdays");
-  return (day) =>
-    t("day", {
-      weekday: weekdays(String(weekdayOf(day)) as Weekday),
-      date:
-        day.slice(0, 4) === today.slice(0, 4)
-          ? formatDayMonth(day)
-          : formatDay(day),
-    });
-}
 
 /** The name of a month, "Desemba", of any of its days or of itself. */
 export function useMonthName(): (month: string) => string {

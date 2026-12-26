@@ -730,6 +730,7 @@
     "before": "Mwezi uliopita",
     "after": "Mwezi unaofuata",
     "monthTitle": "{month} {year}",
+    "day": "{weekday} {date}",
     "monthNames": {
       "01": "Januari",
       "02": "Februari",
@@ -1773,7 +1774,6 @@
       "month": "Mwezi unaofuata",
       "year": "Mwaka unaofuata"
     },
-    "day": "{weekday} {date}",
     "today": "Leo, {day}",
     "year": "Mwaka {year}",
     "dates": "{first} hadi {last}",

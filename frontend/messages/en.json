@@ -730,6 +730,7 @@
     "before": "Previous month",
     "after": "Next month",
     "monthTitle": "{month} {year}",
+    "day": "{weekday} {date}",
     "monthNames": {
       "01": "January",
       "02": "February",
@@ -1773,7 +1774,6 @@
       "month": "Next month",
       "year": "Next year"
     },
-    "day": "{weekday} {date}",
     "today": "Today, {day}",
     "year": "Year {year}",
     "dates": "{first} to {last}",

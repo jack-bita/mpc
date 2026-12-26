@@ -30,7 +30,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
 
-import { useDayWords } from "@/features/sales/period-switch";
+import { useDayWords } from "@/components/day-words";
 import { dayBefore, formatTime } from "@/lib/format";
 import { shopToday } from "@/offline/rules";
 
