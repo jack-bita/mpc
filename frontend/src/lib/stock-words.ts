@@ -39,21 +39,55 @@ export function stockText(
   units: readonly CountedUnit[],
   words: Words,
 ): string {
-  return formatStock(
+  const { counted, rest } = waysToCount(
     stock,
-    biggestFirst(units),
-    restWords(product.base_unit as UnitCode, units, words),
-    (part) => words("stock.part", part),
+    product.base_unit as UnitCode,
+    units,
+    words,
   );
+  return formatStock(stock, counted, rest, (part) => words("stock.part", part));
 }
 
 /**
- * The vipimo formatStock counts in, biggest first. One of size 1 is the base unit itself, sold as it is (Pumba's kilo):
- * left to the rest's words, or 35.5 kg would read "kilo 35 + kilo 0.5".
+ * The vipimo formatStock counts in, biggest first, and the two words for what is left over, in the base unit. What
+ * decides is the kipimo of size 1, the base unit sold as it is:
  *
- * Each size once. The books let a product have two vipimo of 50 kg, a mfuko and a gunia, as only their names must
- * differ, and splitIntoUnits refuses a size twice: a throw while drawing takes the whole page away, for one product's
- * words. The counter's first pick lends its word, as in restWords below; when neither is, the first in the order given.
+ * - Counted whole, a bottle of one litre: it lends its word to the rest, "chupa 20", as nothing smaller is sold. With a
+ *   smaller bottle beside it, it is counted in its own place, "chupa 10 + chupa ndogo 1", and the rest is litres.
+ * - Sold by weight, Pumba's kilo: it is the rest itself, in any amount, "kilo 35.5". So nothing smaller is counted, as a
+ *   packet of a quarter kilo beside the scale would make it "pakiti 142".
+ * - None: every size is counted, and the rest is in the base unit.
+ */
+function waysToCount(
+  stock: Big,
+  code: UnitCode,
+  units: readonly CountedUnit[],
+  words: Words,
+): { counted: UnitName[]; rest: UnitWords } {
+  const sizes = biggestFirst(units);
+  const bigger = sizes.filter((unit) => unit.factor.gt("1"));
+  const smaller = sizes.filter((unit) => unit.factor.lt("1"));
+  const ones = units.filter((unit) => new Decimal(unit.factor).eq("1"));
+  const [whole] = biggestFirst(ones.filter((unit) => !unit.is_weighed));
+  // The base unit's own words are the open book's, "kipande" for one and "vipande" for many in Swahili (CAT-2's note), as
+  // the four units are code, and their words the books', not the shop's (ADR-0040): "35.5 kg" in English.
+  const book = {
+    one: words(`stock.base.${code}.one`),
+    many: words(`stock.base.${code}.many`),
+  };
+  if (whole === undefined)
+    return { counted: ones.length > 0 ? bigger : sizes, rest: book };
+  // With nothing left there is nothing to count, and the shop still says it of its bottles: "chupa 0".
+  if (smaller.length === 0 || stock.eq("0"))
+    return { counted: bigger, rest: whole };
+  return { counted: [...bigger, whole, ...smaller], rest: book };
+}
+
+/**
+ * The vipimo by size, biggest first, each size once. The books let a product have two vipimo of 50 kg, a mfuko and a
+ * gunia, as only their names must differ, and splitIntoUnits refuses a size twice: a throw while drawing takes the whole
+ * page away, for one product's words. The counter's first pick lends its word, as stock can't say which of the two a
+ * customer will ask for; when neither is, the first in the order given.
  */
 function biggestFirst(units: readonly CountedUnit[]): UnitName[] {
   return (
@@ -64,7 +98,6 @@ function biggestFirst(units: readonly CountedUnit[]): UnitName[] {
         many: unit.word_many,
         first_pick: unit.is_default,
       }))
-      .filter((unit) => !unit.factor.eq("1"))
       .sort(
         (a, b) =>
           b.factor.cmp(a.factor) || Number(b.first_pick) - Number(a.first_pick),
@@ -72,30 +105,4 @@ function biggestFirst(units: readonly CountedUnit[]): UnitName[] {
       // Sorted, two of one size stand together, the first pick before the other: keep the first of each size.
       .filter((unit, at, all) => !all[at - 1]?.factor.eq(unit.factor))
   );
-}
-
-/**
- * The two words for what is left over, counted in the base unit. The shop's own, of a kipimo of size 1 that is counted
- * whole: "chupa" for the vaccine. Else the open book's: "kipande" for one and "vipande" for many in Swahili (CAT-2's
- * note), as the four units are code, and their words the books', not the shop's (ADR-0040).
- *
- * A weighed kipimo of size 1, as Pumba's kilo, gives no word: it is the base unit by its own name, which the book says
- * in the reader's language, "35.5 kg" in English.
- *
- * Of two such vipimo, the counter's first pick, as stock can't say which of the two a customer will ask for.
- */
-function restWords(
-  code: UnitCode,
-  units: readonly CountedUnit[],
-  words: Words,
-): UnitWords {
-  const whole = units.filter(
-    (unit) => !unit.is_weighed && new Decimal(unit.factor).eq("1"),
-  );
-  const own = whole.find((unit) => unit.is_default) ?? whole[0];
-  if (own !== undefined) return { one: own.word_one, many: own.word_many };
-  return {
-    one: words(`stock.base.${code}.one`),
-    many: words(`stock.base.${code}.many`),
-  };
 }

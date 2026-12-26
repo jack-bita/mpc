@@ -68,6 +68,39 @@ describe("stockText", () => {
     expect(written("11", "pcs", TABLETS)).toBe("pakiti 1 + kidonge 1");
   });
 
+  it("counts a bottle of one litre before the smaller ones, and what is left after both in litres", () => {
+    // Left to the rest's words, the litre bottle never got its turn: ten of them on the shelf read "chupa ndogo 40".
+    const BOTTLES = [
+      kipimo("0.250", "chupa ndogo", "chupa ndogo"),
+      kipimo("1.000", "chupa", "chupa"),
+    ];
+    expect(written("10", "L", BOTTLES)).toBe("chupa 10");
+    expect(written("10.25", "L", BOTTLES)).toBe("chupa 10 + chupa ndogo 1");
+    expect(written("0.5", "L", BOTTLES)).toBe("chupa ndogo 2");
+    // The litre by the book's word here, never "chupa 0.05": the bottle's own word has just counted whole ones.
+    expect(written("10.3", "L", BOTTLES)).toBe(
+      "chupa 10 + chupa ndogo 1 + lita 0.05",
+    );
+    expect(written("-1.25", "L", BOTTLES)).toBe("-(chupa 1 + chupa ndogo 1)");
+    // Nothing at all is still said in the shop's word, as with no smaller bottle.
+    expect(written("0", "L", BOTTLES)).toBe("chupa 0");
+    // And after a bigger size, in its place between the two.
+    expect(
+      written("45.5", "L", [...BOTTLES, kipimo("20.000", "dumu", "madumu")]),
+    ).toBe("madumu 2 + chupa 5 + chupa ndogo 2");
+  });
+
+  it("leaves out what is smaller than a kilo sold by weight, as any part of the kilo is sold", () => {
+    // A quarter-kilo packet beside the scale: "pakiti 142" for a sack's worth would tell nobody how much is there.
+    const PACKET = kipimo("0.250", "pakiti", "pakiti");
+    expect(written("35.5", "kg", [KILO, PACKET])).toBe("kilo 35.5");
+    expect(written("1335.5", "kg", [PACKET, KILO, BAG])).toBe(
+      "mifuko 26 + kilo 35.5",
+    );
+    // With no kilo sold, the packet is all there is to count in.
+    expect(written("35.5", "kg", [PACKET])).toBe("pakiti 142");
+  });
+
   it("takes the counter's first pick when two vipimo are of size 1", () => {
     expect(
       written("3", "pcs", [

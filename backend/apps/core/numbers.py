@@ -112,10 +112,11 @@ def split_into_units(quantity: Decimal, factors: Iterable[Decimal]) -> tuple[lis
     _finite(quantity, *factors)
     if any(factor <= 0 for factor in factors):
         raise ValueError(f"A selling unit's factor must be above zero: {factors}.")
-    # The base unit's own selling unit (E1's Kilo, factor 1) is the rest itself: passed in, 35.5 kg would
-    # show as 35 kilos + 0.5 kg. Callers leave it out.
-    if any(factor == 1 for factor in factors):
-        raise ValueError(f"Leave out the base unit itself (factor 1): it is the rest. {factors}")
+    # The base unit's own selling unit (E1's Kilo, factor 1) is the rest itself: passed in last, 35.5 kg would
+    # show as 35 kilos + 0.5 kg. Callers leave it out. With a smaller one after it, it is a size like any other
+    # (STK-10): left out, ten bottles of 1 L beside bottles of 250 ml would show as 40 small ones.
+    if factors and factors[-1] == 1:
+        raise ValueError(f"Leave out the base unit itself (factor 1), the smallest here: it is the rest. {factors}")
     # Smallest first would count everything in the small unit; the same size twice always shows 0.
     if any(bigger <= smaller for bigger, smaller in pairwise(factors)):
         raise ValueError(f"Factors go biggest first, each size once: {factors}.")
