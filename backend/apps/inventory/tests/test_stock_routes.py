@@ -611,6 +611,21 @@ def test_a_product_the_person_does_not_see_is_not_found(
     assert answers[0].json() == answers[1].json() == answers[2].json()
 
 
+def test_a_suspended_person_finds_no_product(shop_a: Shop, side_a: Side, asha: StaffMember, baba: StaffMember) -> None:
+    # One product by its id is a door of its own beside the list, and an address kept in a phone still knows the id.
+    amitraz = product("Amitraz", side_a)
+    moves(amitraz, side_a, "41")
+    assert one(asha, amitraz)["quantity"] == "41.000"
+    with shop_context(shop_a):
+        suspend(asha, reason="Likizo", by=baba)
+    asha.refresh_from_db()
+
+    response = client_for(asha).get(f"{STOCK}{amitraz.pk}/")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
+
+
 # --- How much it costs
 
 
