@@ -60,6 +60,7 @@ import {
   productStockPage,
   SEARCH_MOST,
   SEARCH_PARAM,
+  searchFrom,
   SIDE_PARAM,
   SIZE_AT_FIRST,
   SIZE_PARAM,
@@ -92,16 +93,17 @@ export function StockScreen() {
   const side = sides.find((each) => each.id === sideAsked) ?? sides[0] ?? null;
   // What was typed, and what is asked: the word in the address, written there once the typing has paused, trimmed. Asked
   // from the address and not from the box, so all that the address says is asked in one question.
-  const [inAddress, keepInAddress] = useWordInAddress(SEARCH_PARAM);
-  const [typed, setTyped] = useState(inAddress ?? "");
+  const [searchAsked, keepSearch] = useWordInAddress(SEARCH_PARAM);
+  const asked = searchFrom(searchAsked);
+  const [typed, setTyped] = useState(asked);
   const settled = useSettled(typed.trim());
   const [pageAsked, keepPage] = useWordInAddress(PAGE_PARAM);
   useEffect(() => {
-    if (settled === (inAddress ?? "")) return;
-    keepInAddress(settled === "" ? null : settled);
+    if (settled === asked) return;
+    keepSearch(settled === "" ? null : settled);
     // With it, in one go: page 3 of the new search is never asked.
     keepPage(null);
-  }, [settled, inAddress, keepInAddress, keepPage]);
+  }, [settled, asked, keepSearch, keepPage]);
   const box = useRef<HTMLInputElement>(null);
   useSlashToSearch(box);
   // Asked here, in the part always on the page, and handed down as values: never by the part that shows them, which would
@@ -114,7 +116,7 @@ export function StockScreen() {
   };
   const page = pageFrom(pageAsked);
   const stock = useStock(side?.id ?? null, {
-    asked: inAddress ?? "",
+    asked,
     page,
     ...arrangement,
   });
@@ -126,7 +128,7 @@ export function StockScreen() {
     stock.error,
     // Asked, or waiting for the network to be asked.
     stock.fetchStatus !== "idle",
-    JSON.stringify([side?.id, inAddress, arrangement, page, presses]),
+    JSON.stringify([side?.id, asked, arrangement, page, presses]),
   );
   // The last lines the server gave. The store lends them while another answer comes, but takes them away once it fails:
   // a page that can't be read would take the list and both arrows with it, and leave no way back. So the page keeps them.
@@ -141,7 +143,7 @@ export function StockScreen() {
     },
   ) =>
     lines.side === side?.id &&
-    lines.asked === (inAddress ?? "") &&
+    lines.asked === asked &&
     lines.order === arrangement.order &&
     lines.size === arrangement.size;
   // Under a reason, only lines of the list that was asked for: what one search found, under why another failed, would be

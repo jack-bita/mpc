@@ -482,6 +482,18 @@ describe("Panga", () => {
     expect(await firstLine()).toBe("Bidhaa 01");
     expect(asks().at(-1)).toMatchObject({ order: "az", size: 20, page: 1 });
   });
+
+  it("cuts a search in the address to the longest the server takes, as the box does", async () => {
+    // The box stops at 100 letters, but a pasted address doesn't: the server would refuse 101, and the page open on that.
+    window.history.replaceState(null, "", `/stock/?q=${"b".repeat(101)}`);
+    theShelvesHold(twentyThree);
+
+    render(<StockScreen />);
+    await lines();
+
+    expect(asks().map(({ q }) => q)).toEqual(["b".repeat(100)]);
+    expect(searchBox().value).toBe("b".repeat(100));
+  });
 });
 
 describe("Mzigo's pages", () => {
