@@ -177,6 +177,28 @@ describe("a page left open", () => {
     expect(await screen.findByText("chupa 27")).toBeTruthy();
   });
 
+  it("takes one product's numbers away once the server says there is no such product", async () => {
+    // Its last bottles sold after it was stopped: "chupa 28" under "Hakijapatikana" would say both at once.
+    const one = productStock();
+    answer("GET", stockRouteOf(one.id), { status: 200, body: one });
+    render(<ProductStockScreen id={one.id} />);
+    expect(await screen.findByText("chupa 28")).toBeTruthy();
+
+    // Any other failure says nothing of the bottles, so they stay.
+    answer("GET", stockRouteOf(one.id), refusal(429, "throttled"));
+    await aMinutePasses();
+    await screen.findByRole("alert");
+    expect(screen.getByText("chupa 28")).toBeTruthy();
+
+    answer("GET", stockRouteOf(one.id), FAILED);
+    await aMinutePasses();
+    expect(await screen.findByText(/Hakijapatikana/)).toBeTruthy();
+    expect(screen.queryByText("chupa 28")).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Mzigo" }),
+    ).toBeTruthy();
+  });
+
   it("keeps the last numbers, with the reason above them, when a later answer fails", async () => {
     render(<StockScreen />);
     await screen.findByText("chupa 41");

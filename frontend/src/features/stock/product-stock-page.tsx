@@ -30,6 +30,7 @@ import { useId } from "react";
 import { useTranslations } from "use-intl";
 
 import { useAskedEveryMinute, useKeptError } from "@/api/ask-again";
+import { ApiRefusal } from "@/api/refusal";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Card } from "@/components/design/card";
 import { PageHeader } from "@/components/design/page-header";
@@ -64,6 +65,10 @@ export function ProductStockScreen({ id }: { id: string | null }) {
   // As the list: a page left open beside the shelf, while someone counts the boxes, must not keep an old number.
   useAskedEveryMinute(STOCK, may && id !== null);
   const error = useKeptError(stock.error, stock.fetchStatus !== "idle", id);
+  // "Not found", of a product read a minute ago: one stopped, whose last bottles have just gone. Then the numbers go too,
+  // as "chupa 1" under "Hakijapatikana" would say both at once. After any other failure they stay, as those last read.
+  const gone = error instanceof ApiRefusal && error.status === 404;
+  const product = gone ? undefined : stock.data;
   const waiting =
     who.isPending || (id !== null && may && stock.isPending && error === null);
 
@@ -71,7 +76,7 @@ export function ProductStockScreen({ id }: { id: string | null }) {
     <div className="grid max-w-2xl gap-6">
       {/* Until the product comes, or when it was not found, "Mzigo": an address's id is no name anybody knows. */}
       <PageHeader
-        title={stock.data ? stock.data.name : t("title")}
+        title={product ? product.name : t("title")}
         fallback={STOCK_PAGE}
       />
       <p role="status" className={waiting ? "text-lg" : "sr-only"}>
@@ -83,12 +88,12 @@ export function ProductStockScreen({ id }: { id: string | null }) {
       {may && id === null ? <p>{t("page.none")}</p> : null}
       {/* A failed read above the numbers, not in their place: a refresh that fails keeps those last read. */}
       <ApiErrorAlert error={error} />
-      {may && stock.data ? (
+      {may && product ? (
         <>
-          <Sides product={stock.data} />
-          {stock.data.on_bidhaa ? (
+          <Sides product={product} />
+          {product.on_bidhaa ? (
             <p>
-              <TextLink href={productPage(stock.data.id)}>
+              <TextLink href={productPage(product.id)}>
                 {t("page.toProduct")}
               </TextLink>
             </p>
