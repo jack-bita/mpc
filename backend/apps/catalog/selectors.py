@@ -18,6 +18,8 @@ products_sold_on(rows, sides), on_the_list(rows) and product_lines(products, sid
 products (Bidhaa, CAT-3): the products sold on a side the person sees, the active ones among them, and each as a box
 shows it, its sides, its default unit and today's price.
 
+by_name(rows, backwards): products A to Z or Z to A, the one order of names, Bidhaa's and Mzigo's (STK-10).
+
 product_in_full(product, sides, today, by): one product as its own page shows it (CAT-4): its words, the sides the
 person sees, its tags, and each active kipimo with today's retail, jumla and floor; and for Badilisha (CAT-9), whether
 the person may change it and whether its base unit is kept, and for a stopped one, when it stopped and why; and for
@@ -41,6 +43,7 @@ from decimal import Decimal
 
 from django.contrib.postgres.search import TrigramWordSimilarity
 from django.db.models import Q, QuerySet, Value
+from django.db.models.functions import Collate, Lower
 
 from apps.catalog.models import (
     Price,
@@ -210,6 +213,20 @@ def on_the_list(rows: QuerySet[Product]) -> QuerySet[Product]:
     """The products among `rows` that Bidhaa lists: the active ones. An archived product leaves the lists and every
     side's counter, and keeps its history (02 §6); CAT-9 shows them in a list of their own (stopped), with Rudisha."""
     return rows.filter(status=ProductStatus.ACTIVE)
+
+
+# What products are put in order by: the name in small letters, so "amitraz" sits beside "Amoxicillin", never after
+# every capital. In the "C" collation, the order of the letters' codes: the same on every computer, as the database's
+# own may differ (the laptop's PostgreSQL and the demo's sort capitals apart differently). A letter with an accent sorts
+# after z there ("Éclair" after "Zinc"), rare in a shop's Swahili and English names. Worked out by PostgreSQL. One for
+# Bidhaa's pages (ProductPage, CAT-3) and for by_name, so the two lists never part.
+SORT_NAME = Collate(Lower("name"), "C")
+
+
+def by_name(rows: QuerySet[Product], *, backwards: bool = False) -> QuerySet[Product]:
+    """`rows` A to Z by name, or Z to A (`backwards`), in Bidhaa's order (SORT_NAME), for Mzigo (STK-10). The id keeps
+    one order between two of the same name, which a stopped product and a new one may share."""
+    return rows.order_by(SORT_NAME.desc(), "-id") if backwards else rows.order_by(SORT_NAME.asc(), "id")
 
 
 @dataclass(frozen=True)

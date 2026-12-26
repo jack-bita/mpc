@@ -5,7 +5,7 @@ new goods of each Monday since, and the medicines' lots with the days they expir
     each Monday since             + 12 bags          as the lorry brings them     (receipt)
 
 Without them every product starts at 0 and goes below it with its first sale (ADR-0010), so *Uza*'s "Mzigo" says
-nothing true, and the stock pages to come (STK-10, STK-11) would have nothing to show.
+nothing true, and the office's stock pages, *Mzigo* (STK-10) and the expiry list (STK-11), would have nothing to show.
 
 Counted here in each product's first kipimo, as a shop counts its shelf ("30 bags"), and posted in its base unit, as the
 stock book keeps it (S2: 1,500 kg). Made up, as everything on the demo is (rule 10): no real shop's stock. The weekly

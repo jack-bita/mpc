@@ -16,10 +16,10 @@ import { Button } from "@/components/design/button";
 import { Input } from "@/components/design/input";
 import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
+import { stockText } from "@/lib/stock-words";
 
 import { type SaleLine, wholeQuantity, type Worked } from "./lines";
 import { type LineStocks, overStock } from "./stock-warning";
-import { stockText } from "./stock-text";
 
 /** The sheet that asks before emptying the sale, loaded only at the tap (clear-sheet.tsx). */
 const ClearSheet = lazy(() => import("./clear-sheet"));

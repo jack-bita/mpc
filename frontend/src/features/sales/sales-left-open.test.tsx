@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ASK_AGAIN_EVERY } from "@/features/devices/device-health";
+import { ASK_AGAIN_EVERY } from "@/api/ask-again";
 import { useTestAddress } from "@/test/address";
 import { answer, refusal, sent } from "@/test/fake-server";
 import { render } from "@/test/render";

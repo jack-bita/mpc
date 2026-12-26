@@ -605,7 +605,7 @@ def sweep_own_days_and_pay(
 
 
 @pytest.fixture
-def sweep_queries(shop_a: Shop, staff_a: StaffMember) -> dict[str, dict[str, str]]:
+def sweep_queries(shop_a: Shop, staff_a: StaffMember, sweep_sides: tuple[Shop, Shop]) -> dict[str, dict[str, str]]:
     # The query parameters a GET route can't answer without, by the route's name. They must be ones under which
     # shop A's rows show: a day's report asks for the day the rows above are made on, the test's today, as in
     # {"daily-report-list": {"date": str(timezone.localdate())}}, never a fixed date, which would show nothing to
@@ -617,7 +617,9 @@ def sweep_queries(shop_a: Shop, staff_a: StaffMember) -> dict[str, dict[str, str
     # each of shop A's in turn, as for any route of one row. The meal money names its days (WAGE-7): yesterday's, which
     # sweep_meal_money types. The pay names its month as the attendance does (WAGE-2), and so do the advances (WAGE-8).
     # A worker's own days and pay name this month, as below (WAGE-4). Mauzo's totals and its day's list name today, when
-    # sweep_sales sold (SALE-17).
+    # sweep_sales sold (SALE-17). Mzigo names a side (STK-10): shop A's first, whose shelf sweep_products fills.
+    with shop_context(shop_a):
+        first_side = Side.objects.order_by("code").values_list("pk", flat=True)[0]
     yesterday = shop_today(shop_a) - timedelta(days=1)
     return {
         "pay-rate-list": {"staff": str(staff_a.pk)},
@@ -633,4 +635,5 @@ def sweep_queries(shop_a: Shop, staff_a: StaffMember) -> dict[str, dict[str, str
         "mine-pay": {"month": shop_today(shop_a).strftime("%Y-%m")},
         "sale-totals-list": {"first": shop_today(shop_a).isoformat(), "last": shop_today(shop_a).isoformat()},
         "sale-list": {"day": shop_today(shop_a).isoformat()},
+        "stock-list": {"side": str(first_side)},
     }

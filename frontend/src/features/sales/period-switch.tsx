@@ -1,6 +1,6 @@
 // period-switch.tsx — ‹ Leo, Jumatano 23/12 ›, the period Mauzo shows: its name, which opens the sheet that picks another
-// (choose-period.tsx), between the two arrows that move it by a day, a month or a year (SALE-17); and the words of a
-// period and of a day, which its rows use too.
+// (choose-period.tsx), between the two arrows that move it by a day, a month or a year (SALE-17); and the name of a
+// month, which its rows use too. A day's words are shared (components/day-words.ts).
 //
 // The arrows work as the months' own switch does (features/attendance/month-switch.tsx, whose comments say why each part
 // is so): › stops at the period that holds today, greyed out but kept in the Tab order. Chosen dates have none.
@@ -8,33 +8,17 @@
 // "use client": it asks use-intl for words (use-client.test.ts).
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { ChevronDown } from "lucide-react";
+import type { Ref } from "react";
 import { useTranslations } from "use-intl";
 
+import { ArrowButton } from "@/components/arrow-button";
+import { useDayWords } from "@/components/day-words";
 import { Button } from "@/components/design/button";
-import type {
-  MonthNumber,
-  Weekday,
-} from "@/features/attendance/attendance-month";
-import { formatDay, formatDayMonth, weekdayOf } from "@/lib/format";
+import type { MonthNumber } from "@/features/attendance/attendance-month";
+import { formatDay } from "@/lib/format";
 
 import { isMovable, type Period, spanOf } from "./period";
-
-/** A day, "Jumatano 23/12", with its year only where it isn't this one: "23/12" is read at a glance, and in another year
- * it would name the wrong day. */
-export function useDayWords(today: string): (day: string) => string {
-  const t = useTranslations("sales");
-  const weekdays = useTranslations("attendanceMonth.weekdays");
-  return (day) =>
-    t("day", {
-      weekday: weekdays(String(weekdayOf(day)) as Weekday),
-      date:
-        day.slice(0, 4) === today.slice(0, 4)
-          ? formatDayMonth(day)
-          : formatDay(day),
-    });
-}
 
 /** The name of a month, "Desemba", of any of its days or of itself. */
 export function useMonthName(): (month: string) => string {
@@ -99,12 +83,11 @@ export function PeriodSwitch({
       }
     >
       {movable ? (
-        <Arrow
+        <ArrowButton
+          to="before"
           name={t(`before.${movable.kind}`)}
           onPress={() => onMove("before")}
-        >
-          <ChevronLeft aria-hidden className="size-6" />
-        </Arrow>
+        />
       ) : null}
       {/* Said as the period changes, and a heading, so a screen reader can jump to it. */}
       <h2 aria-live="polite" className="min-w-0">
@@ -123,42 +106,14 @@ export function PeriodSwitch({
         </Button>
       </h2>
       {movable ? (
-        <Arrow
+        <ArrowButton
+          to="after"
           name={t(`after.${movable.kind}`)}
           // Nothing after the period that holds today has been sold yet.
           disabled={spanOf(movable).last >= today}
           onPress={() => onMove("after")}
-        >
-          <ChevronRight aria-hidden className="size-6" />
-        </Arrow>
+        />
       ) : null}
     </nav>
-  );
-}
-
-/** ‹ or ›: a square button as tall as a normal one, named by a word, as a screen reader can't read an arrow. */
-function Arrow({
-  name,
-  disabled = false,
-  onPress,
-  children,
-}: {
-  name: string;
-  disabled?: boolean;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Button
-      kind="second"
-      size="normal"
-      aria-label={name}
-      className="w-(--control-normal) px-0"
-      disabled={disabled}
-      focusableWhenDisabled
-      onClick={onPress}
-    >
-      {children}
-    </Button>
   );
 }

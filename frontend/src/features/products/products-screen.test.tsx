@@ -250,6 +250,30 @@ describe("Bidhaa", () => {
     expect(window.location.search).toBe("?q=kupe");
   });
 
+  it("writes a search still in its pause before a tapped product opens, and not again after", async () => {
+    // An address written while the product's page is on its way makes Next.js throw the opening away: Meneja types pumba,
+    // taps it at once, and stays on the list (search-in-address.ts).
+    theShopSells({
+      "": productsPage([productLine()]),
+      pumba: productsPage([productLine()]),
+    });
+    render(<ProductsScreen />);
+    const [box] = await boxes();
+    const name = within(box!).getByRole("link", { name: "Pumba ya mahindi" });
+    let atTheTap = "";
+    name.addEventListener("click", (event) => {
+      // The test has no page to open.
+      event.preventDefault();
+      atTheTap = window.location.search;
+    });
+
+    fireEvent.change(searchBox(), { target: { value: "pumba" } });
+    fireEvent.click(name);
+
+    expect(atTheTap).toBe("?q=pumba");
+    await waitFor(() => expect(searchesAsked()).toEqual(["", "pumba"]));
+  });
+
   it("opens with the search its address holds", async () => {
     // Back from another page, or a link kept: the search is there, and asked at once.
     window.history.replaceState(null, "", "/products/?q=bran");

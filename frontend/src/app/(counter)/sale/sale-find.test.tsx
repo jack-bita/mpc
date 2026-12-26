@@ -12,6 +12,7 @@ import { PUMBA, PUMBA_ON_DAWA, PUMBA_STOCK } from "@/test/shop-lists";
 
 import {
   ASHA,
+  CHUMVI_KILO,
   db,
   fillTheLaptop,
   MASHUDU_ON_VYAKULA,
@@ -48,6 +49,42 @@ describe("what a search finds", () => {
       .map((size) => size.textContent?.replace(/\s+/g, " "));
     // Today's kilo is 1,400: tomorrow's 1,450 is on the laptop, and waits for the shop's midnight.
     expect(sizes).toEqual([`Mfuko 50 kg${tsh("65000")}`, `Kilo${tsh("1400")}`]);
+  });
+
+  it("says its stock in bottles when the shop sells it by the bottle", async () => {
+    // Pumba's stock on Dawa, of a vaccine counted in pieces and sold by the bottle, one piece each (STK-10).
+    const VACCINE = "019a5e00-0000-7000-8000-000000000361";
+    await db().product.put({
+      ...PUMBA,
+      id: VACCINE,
+      name: "Chanjo ya kideri",
+      base_unit: "pcs",
+    });
+    await db().product_side.put({
+      ...PUMBA_ON_DAWA,
+      id: "019a5e00-0000-7000-8000-000000000362",
+      product: VACCINE,
+    });
+    await db().selling_unit.put({
+      ...CHUMVI_KILO,
+      id: "019a5e00-0000-7000-8000-000000000363",
+      product: VACCINE,
+      name: "Chupa ya dozi 100",
+      word_one: "chupa",
+      word_many: "chupa",
+      is_weighed: false,
+    });
+    await db().stock_balance.put({
+      ...PUMBA_STOCK,
+      id: "019a5e00-0000-7000-8000-000000000364",
+      product: VACCINE,
+      quantity: "20.000",
+    });
+    await theScreen();
+    await type("kideri");
+
+    const vaccine = await product("Chanjo ya kideri");
+    expect(within(vaccine).getByText("Mzigo: chupa 20")).toBeDefined();
   });
 
   it("says a close answer is close", async () => {

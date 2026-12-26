@@ -1,38 +1,16 @@
-// stock.test.ts — a product's stock on one side, read on the laptop from the totals it pulled (STK-2),
-// and the words it is written in (formatStock). Fake data: the made-up shop of src/test/shop-lists.ts.
-import { createTranslator } from "use-intl/core";
+// stock.test.ts — a product's stock on one side, read on the laptop from the totals it pulled (STK-2). Fake data: the
+// made-up shop of src/test/shop-lists.ts.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { Decimal } from "@/lib/decimal";
-import { formatStock } from "@/lib/format";
-import { MESSAGES } from "@/i18n/language";
 import { DAWA, DAWA_LAPTOP } from "@/test/devices";
-import {
-  BAG_SOLD,
-  DIP_LOT,
-  PUMBA,
-  PUMBA_KILO,
-  PUMBA_STOCK,
-} from "@/test/shop-lists";
+import { BAG_SOLD, DIP_LOT, PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
 
-import { baseWords, stockOf, stockUnits } from "./stock";
+import { stockOf } from "./stock";
 import { closeShopDatabases, shopDatabase } from "./this-shop";
 
 const db = () => shopDatabase(DAWA_LAPTOP.shop.id);
 
 const VYAKULA = "019a5e00-0000-7000-8000-0000000003a1";
-
-// Pumba's bag of 50 kg, beside its kilo.
-const PUMBA_BAG = {
-  ...PUMBA_KILO,
-  id: "019a5e00-0000-7000-8000-0000000003a2",
-  name: "Mfuko 50 kg",
-  word_one: "mfuko",
-  word_many: "mifuko",
-  factor: "50.000",
-  is_weighed: false,
-  is_default: false,
-};
 
 // A tick dip that tracks batches, in litres, on the laptop, with two lots on Dawa's shelf.
 const DIP = {
@@ -181,37 +159,5 @@ describe("a lot's stock", () => {
       .toArray();
 
     expect(totals.map((total) => total.quantity)).toEqual(["12.000"]);
-  });
-});
-
-describe("the words stock is written in", () => {
-  const sw = createTranslator({ locale: "sw", messages: MESSAGES.sw });
-  const en = createTranslator({ locale: "en", messages: MESSAGES.en });
-
-  it("writes E1's stock in the product's vipimo, biggest first, the kilo itself left to the base unit", () => {
-    // The kilo is the base unit sold as it is (factor 1): counted as a kipimo, 35.5 kg would read "kilo 35 +
-    // kilo 0.5".
-    const units = stockUnits([PUMBA_KILO, PUMBA_BAG]);
-    expect(units.map((unit) => unit.factor.toString())).toEqual(["50"]);
-
-    const write = (part: { count: string; unit: string }) =>
-      sw("stock.part", part);
-    expect(
-      formatStock(new Decimal("1335.5"), units, baseWords("kg", sw), write),
-    ).toBe("mifuko 26 + kilo 35.5");
-    expect(
-      formatStock(new Decimal("50"), units, baseWords("kg", sw), write),
-    ).toBe("mfuko 1");
-  });
-
-  it("gives each base unit one word for one and one for many, in both books", () => {
-    expect(baseWords("pcs", sw)).toEqual({ one: "kipande", many: "vipande" });
-    expect(baseWords("kg", sw)).toEqual({ one: "kilo", many: "kilo" });
-    expect(baseWords("L", sw)).toEqual({ one: "lita", many: "lita" });
-    expect(baseWords("m", sw)).toEqual({ one: "mita", many: "mita" });
-    expect(baseWords("pcs", en)).toEqual({ one: "piece", many: "pieces" });
-    expect(baseWords("kg", en)).toEqual({ one: "kg", many: "kg" });
-    expect(baseWords("L", en)).toEqual({ one: "litre", many: "litres" });
-    expect(baseWords("m", en)).toEqual({ one: "metre", many: "metres" });
   });
 });

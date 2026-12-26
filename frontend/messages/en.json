@@ -84,6 +84,14 @@
       "unblockHint": "For example: found.",
       "unblockConfirm": "Unblock the device"
     },
+    "sent": {
+      "label": "When each laptop last sent",
+      "today": "{laptop}: sent {time}",
+      "yesterday": "{laptop}: sent yesterday {time}",
+      "onDay": "{laptop}: sent {day}",
+      "never": "{laptop}: has not sent yet",
+      "unknown": "It isn't known when the laptops last sent."
+    },
     "health": {
       "title": "Device health",
       "intro": "Each device as it described itself at its last sync. Offline times are by each device's own clock.",
@@ -722,6 +730,7 @@
     "before": "Previous month",
     "after": "Next month",
     "monthTitle": "{month} {year}",
+    "day": "{weekday} {date}",
     "monthNames": {
       "01": "January",
       "02": "February",
@@ -1640,6 +1649,49 @@
       "m": { "one": "metre", "many": "metres" }
     }
   },
+  "stockPage": {
+    "title": "Stock",
+    "intro": "What is left in the shop now.",
+    "notAllowed": "You are not allowed to see the stock.",
+    "search": "Search products",
+    "searching": "Searching…",
+    "listLabel": "What is left on {side}",
+    "none": {
+      "all": "No products on this side yet.",
+      "found": "No product matches “{typed}”."
+    },
+    "close": "Nothing matches “{typed}”. These come close:",
+    "nothing": "None left",
+    "arrange": {
+      "title": "Arrange",
+      "order": "Order",
+      "orders": { "az": "A to Z", "za": "Z to A" },
+      "size": "How many to show",
+      "show": "Show"
+    },
+    "pages": {
+      "label": "Pages",
+      "range": "{first, number}–{last, number} of {count, number}",
+      "before": "Previous page",
+      "after": "Next page"
+    },
+    "page": {
+      "none": "No product was chosen.",
+      "sidesLabel": "What is left on each side",
+      "total": "Total",
+      "lots": "Batches",
+      "lotsOf": "Batches of {side}",
+      "toProduct": "Its prices and details"
+    },
+    "belowZero": "more was sold than was recorded as received",
+    "notSold": "no longer sold",
+    "lots": {
+      "ends": "{lots, plural, one {expires {day}} other {{lots, number} batches, the first expires {day}}}",
+      "endsToday": "{lots, plural, one {expires today} other {{lots, number} batches, the first expires today}}",
+      "ended": "{lots, plural, one {expired on {day}} other {{lots, number} batches, the first expired on {day}}}",
+      "unknown": "{lots, plural, one {expiry date not known} other {{lots, number} batches, expiry dates not known}}"
+    }
+  },
   "sale": {
     "title": "Sell",
     "notAllowed": "You may not sell on this side. The shop's owner can give you that permission.",
@@ -1722,7 +1774,6 @@
       "month": "Next month",
       "year": "Next year"
     },
-    "day": "{weekday} {date}",
     "today": "Today, {day}",
     "year": "Year {year}",
     "dates": "{first} to {last}",
@@ -1732,14 +1783,6 @@
     "listLabel": "This day's sales",
     "who": "{by} · {side}",
     "sold": "{product}, {count}",
-    "sent": {
-      "label": "When each laptop last sent",
-      "today": "{laptop}: sent {time}",
-      "yesterday": "{laptop}: sent yesterday {time}",
-      "onDay": "{laptop}: sent {day}",
-      "never": "{laptop}: has not sent yet",
-      "unknown": "It isn't known when the laptops last sent."
-    },
     "daysLabel": "Days with sales",
     "monthsLabel": "Months with sales",
     "none": {

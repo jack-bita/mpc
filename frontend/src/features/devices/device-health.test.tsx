@@ -5,11 +5,12 @@ import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/schema";
+import { ASK_AGAIN_EVERY } from "@/api/ask-again";
 import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
 import { answer, refusal } from "@/test/fake-server";
 import { render } from "@/test/render";
 
-import { ASK_AGAIN_EVERY, DeviceHealthScreen } from "./device-health";
+import { DeviceHealthScreen } from "./device-health";
 
 vi.mock("@/api/client", async (importOriginal) =>
   (await import("@/test/fake-server")).withFakeServer(await importOriginal()),

@@ -32,6 +32,7 @@ import { useSettled } from "@/components/use-settled";
 import { useThisDevice } from "@/features/devices/this-device";
 import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
+import { stockText } from "@/lib/stock-words";
 import type { ProductRow } from "@/offline/db";
 import { useSoldOften } from "@/offline/often";
 import { shopDayNow, useSides } from "@/offline/reference";
@@ -45,7 +46,6 @@ import {
   readFound,
   useFound,
 } from "./found";
-import { stockText } from "./stock-text";
 
 /** The longest text the box takes: a product's name and a word or two more, or the longest barcode. */
 const TYPED_MOST = 100;
@@ -333,7 +333,7 @@ function FoundItem({
   const sides = useSides();
   const { product } = item;
 
-  // "mifuko 26 + kilo 35.5": in its vipimo, biggest first, the base unit's words from the books (STK-2).
+  // "mifuko 26 + kilo 35.5", "chupa 20": in the shop's own words (stock-words.ts).
   const stock = stockText(
     item.stock,
     product,

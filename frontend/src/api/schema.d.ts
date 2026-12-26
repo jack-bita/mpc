@@ -810,6 +810,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inventory_stock_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inventory_stock_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/devices/": {
         parameters: {
             query?: never;
@@ -2301,6 +2333,21 @@ export interface components {
              */
             created_at: string;
         };
+        CountedUnit: {
+            /**
+             * Format: decimal
+             * @description Base units in one: 50 kg in a bag.
+             */
+            factor: string;
+            /** @description Its word for one: "mfuko". */
+            word_one: string;
+            /** @description Its word for many: "mifuko". */
+            word_many: string;
+            /** @description Sold by the scale, with decimals: a kilo. */
+            is_weighed: boolean;
+            /** @description The counter's first pick. */
+            is_default: boolean;
+        };
         DayDecision: {
             status: components["schemas"]["DayDecisionStatusEnum"];
             absence_type: (components["schemas"]["AbsenceTypeEnum"] | components["schemas"]["NullEnum"]) | null;
@@ -2667,6 +2714,22 @@ export interface components {
          * @enum {string}
          */
         LanguageEnum: "sw" | "en";
+        LotLeft: {
+            /** Format: uuid */
+            id: string;
+            /** @description As printed on the box. */
+            lot_number: string;
+            /**
+             * Format: date
+             * @description None when nobody could read it.
+             */
+            expiry_date: string | null;
+            /**
+             * Format: decimal
+             * @description What is left of it, never 0.
+             */
+            quantity: string;
+        };
         MeDevice: {
             /** Format: uuid */
             readonly id: string;
@@ -3695,6 +3758,26 @@ export interface components {
             readonly side: string;
             readonly shelf_label: string;
         };
+        ProductStock: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date */
+            today: string;
+            /** @description The unit every quantity here is in. */
+            base_unit: string;
+            /** @description As in a row of the list. */
+            units: components["schemas"]["CountedUnit"][];
+            /**
+             * Format: decimal
+             * @description The total of the sides below.
+             */
+            quantity: string;
+            /** @description Whether Bidhaa opens this product's page for the person asking. */
+            on_bidhaa: boolean;
+            /** @description The sides the person sees that have it. */
+            sides: components["schemas"]["SideStock"][];
+        };
         ProductTagChange: {
             seq: number;
             /**
@@ -4240,6 +4323,17 @@ export interface components {
             id: string;
             name: string;
         };
+        SideStock: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description False when the side sells it no more, or the shop has stopped it, and some is still on the shelf. */
+            sold_here: boolean;
+            /** Format: decimal */
+            quantity: string;
+            /** @description The first to end on top, an unknown date last; empty without lots. */
+            lots: components["schemas"]["LotLeft"][];
+        };
         SoldProduct: {
             product: string;
             /** Format: decimal */
@@ -4337,6 +4431,18 @@ export interface components {
          * @enum {string}
          */
         StaffStatusEnum: "active" | "suspended" | "left";
+        StockAnswer: {
+            /** Format: date */
+            today: string;
+            /** @description How many products in all, on every page. */
+            count: number;
+            page: number;
+            pages: number;
+            size: number;
+            /** @description True when nothing held the typed text, and these products only come close to it. */
+            close: boolean;
+            rows: components["schemas"]["StockRow"][];
+        };
         StockBalanceChange: {
             seq: number;
             /**
@@ -4365,6 +4471,29 @@ export interface components {
             readonly batch: string | null;
             /** Format: decimal */
             readonly quantity: string;
+        };
+        StockRow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description False when the side sells it no more, or the shop has stopped it, and some is still on the shelf. */
+            sold_here: boolean;
+            /** @description The unit the quantity is in: kg, L, pcs or m. */
+            base_unit: string;
+            /** @description The vipimo it is sold in now, the first pick first. */
+            units: components["schemas"]["CountedUnit"][];
+            /**
+             * Format: decimal
+             * @description What is left, in the base unit; below 0 when more was sold.
+             */
+            quantity: string;
+            /** @description How many lots the shelf holds some of; 0 for a product without lots. */
+            lots: number;
+            /**
+             * Format: date
+             * @description The nearest date among those lots; none when no lot's date is known.
+             */
+            first_expiry: string | null;
         };
         StoppedLine: {
             /** Format: uuid */
@@ -6028,6 +6157,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Flag"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    inventory_stock_list: {
+        parameters: {
+            query: {
+                /**
+                 * @description By name.
+                 *
+                 *     * `az` - A to Z
+                 *     * `za` - Z to A
+                 */
+                order?: "az" | "za";
+                /** @description Which page, from 1; past the end, the last one is answered. */
+                page?: number;
+                /** @description A product's name, other name, or a name or synonym of a tag it carries; case and accents ignored. */
+                q?: string;
+                /** @description Whose shelf: one of the sides the person sees. */
+                side: string;
+                /**
+                 * @description How many products a page.
+                 *
+                 *     * `10` - 10
+                 *     * `20` - 20
+                 *     * `50` - 50
+                 *     * `100` - 100
+                 */
+                size?: 10 | 20 | 50 | 100;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockAnswer"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    inventory_stock_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this product. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductStock"];
                 };
             };
             default: {

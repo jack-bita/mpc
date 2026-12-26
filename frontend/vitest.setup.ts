@@ -32,6 +32,11 @@ vi.mock("next/navigation", async (importOriginal) => {
   };
 });
 
+// jsdom draws no layout, so it has no scrollIntoView, which every browser has: one that does nothing, for a test to watch
+// (Mzigo's pages, STK-10). Tests that run in plain Node have no elements.
+if (typeof Element !== "undefined")
+  Element.prototype.scrollIntoView ??= () => undefined;
+
 afterEach(async () => {
   cleanup();
   // The shop databases a test filled, through the app's own shared copies (src/offline/this-shop.ts),

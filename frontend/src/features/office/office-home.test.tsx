@@ -131,6 +131,22 @@ describe("the office's home page", () => {
       "Bado hakuna kazi ya ofisi unayoweza kufungua hapa.",
     );
     expect(screen.queryByRole("link", { name: "Bidhaa" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Mzigo" })).toBeNull();
+  });
+
+  it("opens Mzigo for anyone who works on a side, after Bidhaa (STK-10)", async () => {
+    // A seller too (Jack: A): Uza tells her the same numbers, one product at a time.
+    answer("GET", ME, {
+      status: 200,
+      body: whoIsHere([{ side: DAWA, permissions: ["sale.write"] }]),
+    });
+
+    render(<OfficeHome />);
+
+    const link = await screen.findByRole("link", { name: "Mzigo" });
+    expect(link.getAttribute("href")).toMatch(/^\/stock\/?$/);
+    const names = screen.getAllByRole("link").map((each) => each.textContent);
+    expect(names.slice(0, 2)).toEqual(["Bidhaa", "Mzigo"]);
   });
 
   it("opens Mauzo for whoever sees the reports of some side (SALE-17)", async () => {

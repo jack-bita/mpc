@@ -84,6 +84,14 @@
       "unblockHint": "Mfano: kimepatikana.",
       "unblockConfirm": "Fungua kifaa"
     },
+    "sent": {
+      "label": "Kompyuta zimetuma lini",
+      "today": "{laptop}: imetuma {time}",
+      "yesterday": "{laptop}: imetuma jana {time}",
+      "onDay": "{laptop}: imetuma {day}",
+      "never": "{laptop}: bado haijatuma",
+      "unknown": "Haijulikani kompyuta zimetuma lini."
+    },
     "health": {
       "title": "Hali ya vifaa",
       "intro": "Kila kifaa kama kilivyojieleza kilipotuma mara ya mwisho. Muda wa kukosa mtandao ni kwa saa ya kifaa chenyewe.",
@@ -722,6 +730,7 @@
     "before": "Mwezi uliopita",
     "after": "Mwezi unaofuata",
     "monthTitle": "{month} {year}",
+    "day": "{weekday} {date}",
     "monthNames": {
       "01": "Januari",
       "02": "Februari",
@@ -1640,6 +1649,49 @@
       "m": { "one": "mita", "many": "mita" }
     }
   },
+  "stockPage": {
+    "title": "Mzigo",
+    "intro": "Kilichobaki dukani sasa.",
+    "notAllowed": "Huna ruhusa ya kuona mzigo.",
+    "search": "Tafuta bidhaa",
+    "searching": "Inatafuta…",
+    "listLabel": "Kilichobaki upande wa {side}",
+    "none": {
+      "all": "Bado hakuna bidhaa upande huu.",
+      "found": "Hakuna bidhaa inayolingana na “{typed}”."
+    },
+    "close": "Hakuna inayolingana na “{typed}”. Zinazokaribia:",
+    "nothing": "Hakuna",
+    "arrange": {
+      "title": "Panga",
+      "order": "Mpangilio",
+      "orders": { "az": "A hadi Z", "za": "Z hadi A" },
+      "size": "Onyesha",
+      "show": "Onyesha"
+    },
+    "pages": {
+      "label": "Kurasa",
+      "range": "{first, number}–{last, number} kati ya {count, number}",
+      "before": "Ukurasa uliotangulia",
+      "after": "Ukurasa unaofuata"
+    },
+    "page": {
+      "none": "Hakuna bidhaa iliyochaguliwa.",
+      "sidesLabel": "Kilichobaki kila upande",
+      "total": "Jumla",
+      "lots": "Bechi",
+      "lotsOf": "Bechi za {side}",
+      "toProduct": "Bei na taarifa zake"
+    },
+    "belowZero": "zimeuzwa zaidi ya mzigo ulioandikwa",
+    "notSold": "haiuzwi tena",
+    "lots": {
+      "ends": "{lots, plural, one {inaisha {day}} other {bechi {lots, number}, ya kwanza inaisha {day}}}",
+      "endsToday": "{lots, plural, one {inaisha leo} other {bechi {lots, number}, ya kwanza inaisha leo}}",
+      "ended": "{lots, plural, one {muda umeisha tangu {day}} other {bechi {lots, number}, ya kwanza muda umeisha tangu {day}}}",
+      "unknown": "{lots, plural, one {tarehe ya kuisha haijulikani} other {bechi {lots, number}, tarehe za kuisha hazijulikani}}"
+    }
+  },
   "sale": {
     "title": "Uza",
     "notAllowed": "Huna ruhusa ya kuuza kwenye upande huu. Mwenye duka anaweza kukupa ruhusa hiyo.",
@@ -1722,7 +1774,6 @@
       "month": "Mwezi unaofuata",
       "year": "Mwaka unaofuata"
     },
-    "day": "{weekday} {date}",
     "today": "Leo, {day}",
     "year": "Mwaka {year}",
     "dates": "{first} hadi {last}",
@@ -1732,14 +1783,6 @@
     "listLabel": "Mauzo ya siku hii",
     "who": "{by} · {side}",
     "sold": "{product}, {count}",
-    "sent": {
-      "label": "Kompyuta zimetuma lini",
-      "today": "{laptop}: imetuma {time}",
-      "yesterday": "{laptop}: imetuma jana {time}",
-      "onDay": "{laptop}: imetuma {day}",
-      "never": "{laptop}: bado haijatuma",
-      "unknown": "Haijulikani kompyuta zimetuma lini."
-    },
     "daysLabel": "Siku zenye mauzo",
     "monthsLabel": "Miezi yenye mauzo",
     "none": {

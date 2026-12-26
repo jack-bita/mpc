@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.84 · 21 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.85 · 24 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.85** (24 Dec 2026, STK-10): §21, the words for a side's stock (*Mzigo*, *Kilichobaki*), for nothing left (*Hakuna*, never *Imeisha*) and for a lot (*Bechi*). Marked **(v1.85)**.
 
 **Changes in v1.84** (21 Dec 2026, SALE-15): §13, two new Flag kinds, raised about a sale pushed from a laptop and kept: `not_for_sale`, a product or selling unit archived, or a product not sold on the sale's side; `below_floor`, a line below its floor with no approval, until SALE-6 carries one (M5; 04 v1.297). Marked **(v1.84)**.
 
@@ -907,6 +909,8 @@ One word per idea, the same in code, docs and UI. The Swahili is a draft — Jac
 | Payment | Malipo | Money received |
 | Debt | Deni | The unpaid part of a sale |
 | Contact | Mteja · Msambazaji · Mshirika | Customer · supplier · partner |
+| Stock | Mzigo · Kilichobaki | What is left on a side's shelf, in the shop's own words: *mifuko 26 + kilo 35.5*, *chupa 20*. Nothing left is *Hakuna*, never *Imeisha*, which beside a medicine could be read as an expired one **(v1.85)** |
+| Batch | Bechi | One lot of a medicine, with the number and the expiry date on its box: *inaisha 18/01/2027*, and once that day is past *muda umeisha tangu 18/01/2027* **(v1.85)** |
 | Delivery | Mzigo umefika | Goods arriving from a supplier |
 | Loss | Upotevu | Stock spilled, damaged or expired |
 | StockCount | Kuhesabu mzigo | Counting the real stock |
