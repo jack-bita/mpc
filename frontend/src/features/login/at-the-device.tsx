@@ -8,9 +8,9 @@
 //                       being ended
 // Either way: "Karibu, Asha", her name and the side she works on in the bar, all in her own language and
 // font (UI-9), Toka and Badilisha mtu, and the idle lock. The counter's screens either way: Uza, for whoever may
-// sell on this laptop's side (SALE-3), Mahudhurio and Kompyuta hii. Siku na malipo yangu, a worker's own days and
-// pay (WAGE-4), Mipangilio yangu, and Hela ya chakula for whoever the owner gave its key (WAGE-7), only by the
-// server: the office screens need its session.
+// sell on this laptop's side (SALE-3), Mahudhurio and Kompyuta hii. Mzigo, what is left on the person's sides
+// (STK-10), Siku na malipo yangu, a worker's own days and pay (WAGE-4), Mipangilio yangu, and Hela ya chakula for
+// whoever the owner gave its key (WAGE-7), only by the server: the office screens need its session.
 //
 // Nobody here, the PIN login shows, with its tiles from the laptop's own copy (SYNC-10):
 //   `me` refused, under 500        nobody here, or a session the server ended, with why
@@ -53,6 +53,7 @@ import { useFollowThePerson } from "@/features/people/follow-the-person";
 import { sideOfStaffRow } from "@/features/people/side-of-row";
 import { sideAt, useWhoIsHere } from "@/features/people/who-is-here";
 import { maySell, SALE_PAGE } from "@/features/sales/may-sell";
+import { mayOpenStock, STOCK_PAGE } from "@/features/stock/stock";
 import { useAttendanceOn } from "@/offline/attendance-on";
 import { useRule, useSides, useStaff } from "@/offline/reference";
 import { wholeNumber } from "@/offline/rules";
@@ -104,6 +105,7 @@ export function AtTheDevice({
   const mine = useTranslations("mine");
   const attendance = useTranslations("attendance");
   const sale = useTranslations("sale");
+  const stock = useTranslations("stockPage");
   const thisLaptop = useTranslations("thisLaptop");
   const me = useWhoIsHere();
   const store = useQueryClient();
@@ -372,6 +374,14 @@ export function AtTheDevice({
             {rowHere && attendanceOn === true && (
               <ButtonLink href="/attendance/" size="normal">
                 {attendance("title")}
+              </ButtonLink>
+            )}
+            {/* What is left on the shelves of the sides they work on (STK-10): a seller too, who never sees the office's
+                home page, where the others find it. Between Mahudhurio and her own days (Jack). An office page, so only by
+                the server's session, as Mipangilio yangu below. */}
+            {here && mayOpenStock(here) && (
+              <ButtonLink href={STOCK_PAGE} kind="second" size="normal">
+                {stock("title")}
               </ButtonLink>
             )}
             {/* The person's own days and pay (WAGE-4), for everyone, under Mahudhurio, as Jack drew it. An office page, so

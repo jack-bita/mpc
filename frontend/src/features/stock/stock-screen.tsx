@@ -46,7 +46,11 @@ import { useSearchInAddress } from "@/components/search-in-address";
 import { useSlashToSearch } from "@/components/search-key";
 import { useWordInAddress } from "@/components/tab-in-address";
 import { LastSent } from "@/features/devices/last-sent";
-import { type SideKeys, useWhoIsHere } from "@/features/people/who-is-here";
+import {
+  homeOf,
+  type SideKeys,
+  useWhoIsHere,
+} from "@/features/people/who-is-here";
 
 import { ArrangeSheet } from "./arrange-sheet";
 import {
@@ -246,7 +250,13 @@ export function StockScreen() {
   return (
     // A tap writes a search still in its pause first, or the page it opens would be thrown away (search-in-address.ts).
     <div className="grid max-w-2xl gap-6" onClickCapture={settleNow}>
-      <PageHeader title={t("title")} intro={t("intro")} />
+      {/* Opened from outside the app, the arrow leads to the person's own home: a seller at the laptop came from the PIN
+          screen's welcome, not from the office's. */}
+      <PageHeader
+        title={t("title")}
+        intro={t("intro")}
+        fallback={who.data ? homeOf(who.data) : undefined}
+      />
       <p role="status" className={isWaiting ? "text-lg" : "sr-only"}>
         {isWaiting ? loginWords("waiting") : null}
       </p>

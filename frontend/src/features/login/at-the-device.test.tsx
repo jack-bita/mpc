@@ -915,6 +915,15 @@ describe("with no network (SYNC-10)", () => {
     expect(screen.queryByRole("link", { name: "Hela ya chakula" })).toBeNull();
   });
 
+  it("offers no Mzigo in a local session: it reads the server (STK-10)", async () => {
+    await aLaptopWithNoNetwork(null);
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await jumaLogsInHere();
+
+    await screen.findByRole("link", { name: "Kompyuta hii" });
+    expect(screen.queryByRole("link", { name: "Mzigo" })).toBeNull();
+  });
+
   it("tells the counter who the laptop let in, with the shop's idle minutes (SYNC-11)", async () => {
     // No `me` to say the minutes: the shop's rule on the laptop, 15, goes with him to the counter.
     await aLaptopWithNoNetwork(null);
@@ -1059,11 +1068,44 @@ describe("the way to Mahudhurio (SYNC-11)", () => {
   });
 });
 
+describe("the way to Mzigo (STK-10)", () => {
+  const mzigo = () => screen.queryByRole("link", { name: "Mzigo" });
+
+  it("is on her welcome, under Mahudhurio, and opens what is left on her side", async () => {
+    // Neema logs in by PIN here and never sees the office's home page, where the others find Mzigo.
+    await attendanceSwitchedOn("2026-11-01");
+    theLaptop(NEEMA);
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await screen.findByRole("heading", { name: "Karibu, Neema" });
+
+    await screen.findByRole("link", { name: "Mahudhurio" });
+    expect(mzigo()?.getAttribute("href")).toMatch(/^\/stock\/?$/);
+    const links = screen.getAllByRole("link").map((link) => link.textContent);
+    expect(links.indexOf("Mzigo")).toBe(links.indexOf("Mahudhurio") + 1);
+  });
+
+  it("isn't there for someone who works on no side: no stock is theirs to see", async () => {
+    theLaptop({ ...NEEMA, permissions: { whole_shop: [], sides: [] } });
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await screen.findByRole("heading", { name: "Karibu, Neema" });
+
+    expect(mzigo()).toBeNull();
+  });
+
+  it("isn't there while nobody is logged in", async () => {
+    theLaptop(null);
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await screen.findByRole("heading", { name: "Wewe ni nani?" });
+
+    expect(mzigo()).toBeNull();
+  });
+});
+
 describe("the way to Siku na malipo yangu (WAGE-4)", () => {
   const mine = () =>
     screen.queryByRole("link", { name: "Siku na malipo yangu" });
 
-  it("is on her welcome, under Mahudhurio, and opens her own days and pay", async () => {
+  it("is on her welcome, under Mahudhurio and Mzigo, and opens her own days and pay", async () => {
     // Neema, a seller with no key to anyone's attendance or pay: her own need none (Jack's screen 1).
     await attendanceSwitchedOn("2026-11-01");
     theLaptop(NEEMA);
@@ -1072,11 +1114,13 @@ describe("the way to Siku na malipo yangu (WAGE-4)", () => {
 
     await waitFor(() => expect(mine()).not.toBeNull());
     expect(mine()?.getAttribute("href")).toMatch(/^\/my-days-and-pay\/?$/);
-    // Second, right under Mahudhurio, as Jack drew it.
+    // As Jack drew it, with Mzigo between them since STK-10.
     const links = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(links.indexOf("Siku na malipo yangu")).toBe(
-      links.indexOf("Mahudhurio") + 1,
-    );
+    expect(links.slice(links.indexOf("Mahudhurio")).slice(0, 3)).toEqual([
+      "Mahudhurio",
+      "Mzigo",
+      "Siku na malipo yangu",
+    ]);
   });
 
   it("isn't there before the shop switches attendance on: there are no days to show", async () => {

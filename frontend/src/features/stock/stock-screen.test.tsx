@@ -10,9 +10,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DAWA, VYAKULA, whoIsHere } from "@/test/devices";
+import { DAWA, DAWA_LAPTOP_ANSWER, VYAKULA, whoIsHere } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
 import { render } from "@/test/render";
+import { router } from "@/test/router";
 import { LAPTOPS_ROUTE } from "@/test/sales";
 import { bottleOf, STOCK_ROUTE, stockAnswer, stockRow } from "@/test/stock";
 
@@ -276,6 +277,29 @@ describe("Mzigo's sides", () => {
 
     expect(await screen.findByText("Huna ruhusa ya kuona mzigo.")).toBeTruthy();
     expect(asks()).toEqual([]);
+  });
+});
+
+describe("Mzigo's arrow", () => {
+  it.each([
+    ["the office's home page, in a password's session", null, "/office/"],
+    ["the PIN screen's welcome, on the shop's laptop", DAWA_LAPTOP_ANSWER, "/"],
+  ])("leads from a fresh tab to %s", async (_where, laptop, home) => {
+    const history = vi
+      .spyOn(window.history, "length", "get")
+      .mockReturnValue(1);
+    theShelvesHold(() => stockAnswer([stockRow()]), {
+      ...ASHA,
+      device: laptop?.device ?? null,
+      home_side: laptop?.home_side ?? null,
+    });
+    render(<StockScreen />);
+    await listOf("Dawa");
+
+    fireEvent.click(screen.getByRole("button", { name: "Rudi ulipotoka" }));
+
+    expect(router.push).toHaveBeenCalledWith(home);
+    history.mockRestore();
   });
 });
 
