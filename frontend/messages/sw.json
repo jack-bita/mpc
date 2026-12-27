@@ -1690,6 +1690,13 @@
       "endsToday": "{lots, plural, one {inaisha leo} other {bechi {lots, number}, ya kwanza inaisha leo}}",
       "ended": "{lots, plural, one {muda umeisha tangu {day}} other {bechi {lots, number}, ya kwanza muda umeisha tangu {day}}}",
       "unknown": "{lots, plural, one {tarehe ya kuisha haijulikani} other {bechi {lots, number}, tarehe za kuisha hazijulikani}}"
+    },
+    "expiring": {
+      "title": "Zinazokaribia kuisha muda",
+      "none": "Hakuna bechi inayokaribia kuisha muda.",
+      "lot": "bechi {number} · {side}",
+      "daysLeft": "{ends} · {days, plural, one {siku # imebaki} other {siku # zimebaki}}",
+      "most": "{shown, number} za kwanza kati ya {count, number}"
     }
   },
   "sale": {

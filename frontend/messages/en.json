@@ -1690,6 +1690,13 @@
       "endsToday": "{lots, plural, one {expires today} other {{lots, number} batches, the first expires today}}",
       "ended": "{lots, plural, one {expired on {day}} other {{lots, number} batches, the first expired on {day}}}",
       "unknown": "{lots, plural, one {expiry date not known} other {{lots, number} batches, expiry dates not known}}"
+    },
+    "expiring": {
+      "title": "Expiring soon",
+      "none": "No batch is close to its expiry date.",
+      "lot": "batch {number} · {side}",
+      "daysLeft": "{ends} · {days, plural, one {# day left} other {# days left}}",
+      "most": "The first {shown, number} of {count, number}"
     }
   },
   "sale": {
