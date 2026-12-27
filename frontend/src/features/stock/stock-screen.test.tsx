@@ -288,6 +288,10 @@ describe("Mzigo's sides", () => {
 
     expect(await screen.findByText("Huna ruhusa ya kuona mzigo.")).toBeTruthy();
     expect(asks()).toEqual([]);
+    // Nor what expires soon: its button isn't there to say it.
+    expect(
+      sent.filter(({ url }) => new URL(url).pathname === EXPIRING_ROUTE),
+    ).toEqual([]);
   });
 });
 

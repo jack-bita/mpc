@@ -186,6 +186,29 @@ describe("a page left open", () => {
     ).toBeTruthy();
   });
 
+  it("keeps the last number of what expires soon when a later minute's question fails", async () => {
+    // The last answer is still the best one known, as the list itself keeps its lines: no number would say that nobody
+    // looked, and 0 that nothing expires.
+    answer("GET", EXPIRING_ROUTE, {
+      status: 200,
+      body: expiringAnswer([expiringLot()]),
+    });
+    render(<StockScreen />);
+    const button = { name: /^Zinazokaribia kuisha muda/ };
+    await waitFor(() =>
+      expect(screen.getByRole("link", button).textContent).toMatch(/: 1$/),
+    );
+
+    answer("GET", EXPIRING_ROUTE, FAILED);
+    await aMinutePasses();
+    await waitFor(() => expect(times(EXPIRING_ROUTE)).toBe(2));
+    // A second minute, so the first one's refusal has surely reached the page.
+    await aMinutePasses();
+    await waitFor(() => expect(times(EXPIRING_ROUTE)).toBe(3));
+
+    expect(screen.getByRole("link", button).textContent).toMatch(/: 1$/);
+  });
+
   it("keeps one product's own page true too", async () => {
     const one = productStock();
     answer("GET", stockRouteOf(one.id), { status: 200, body: one });
