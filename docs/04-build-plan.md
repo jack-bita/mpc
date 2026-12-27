@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.325 · 27 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.326 · 27 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.326** (27 Dec 2026, STK-11 built): the STK-11 card says what it built, in five commits after the card's, each with Jack's yes. 03 §5.15 has the page and its read, and no longer has a night job for it; 02 §15 and §21 have its rule and its words. Marked **(v1.326)**.
 
 **Changes in v1.325** (27 Dec 2026, STK-11's card): `/start-task STK-11` found it a row, so its card is written (BP2), Claude-led and S, at the end of stage 5: a page of the batches that expire soon, the nearest date on top, opened by a button on *Mzigo*. Why now: *Mzigo* shows each date in the order of the names, so the medicine about to expire hides among the rest, and the owner sees the list on the demo before the server is rented. Jack's choices: the screens as drawn in the chat, a line per batch, one list for both sides, and an expired batch in red on top until nothing is left of it. Its row leaves stage 6's table. Marked **(v1.325)**.
 
@@ -3475,6 +3477,8 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 - [ ] New words are in both languages, with the Swahili checked by Jack.
 **For later cards:** CASH-5: the daily report's "items expiring soon" is this list, one side at a time. STK-3: a batch with no date is on no list, so its flag is the only warning. STK-6: the loss button could stand beside an expired batch. SALE-8: an expired batch, which needs an extra tap to sell (S3), is on the demo from this card.
 **Commits:** `docs(plan): stk-11's card` → `feat(inventory): the batches that expire soon, the nearest first` → `feat(data): one medicine on the demo has already expired` → `feat(frontend): a page of what expires soon` → `feat(frontend): mzigo says how many batches expire soon` → `test(e2e): meneja reads what expires first` → `docs(plan): stk-11 says what it built`
+**Built** **(v1.326)**: in the plan Jack approved, five commits after the card's, each with his yes. *The list* (`76f158ba`): `expiring_lots` (`apps/inventory/selectors.py`) reads the stock book's totals, each side by its own `expiry.alert_days`; the route is an action of *Mzigo*'s own (`StockViewSet.expiring`), so the same people see it. The made-up shop of *Mzigo*'s tests moved to `shelves.py` and `conftest.py`, for both files. *The demo* (`1c9bfc0d`): Albendazole's lot ALB-002, 3 bottles, expired 7 days before the day the demo is made. *The page* (`5b74eb36`): `features/stock/expiring-page.tsx`, at `/stock/expiring/`, with *Mzigo*'s own words for a number and a date. *The button* (`7e380808`): above the sides' tabs, as it counts them all. *The browser test* (`0f017af8`): `expiring.spec.ts` reads the three batches as Meneja, and `mzigo.spec.ts` opens the list as Asha, from her PIN. Jack approved the screens and the Swahili from pictures. No migration, no new permission, no new package.
+**Where it differs from the plan** **(v1.326)**: the button shows no number when the read never answered; once it has, a later failure keeps the last number, as the page keeps its lines.
 
 ## 11. Stage 6 — Drugs side live (R1)
 
