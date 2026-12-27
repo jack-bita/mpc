@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.324 · 26 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.325 · 27 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.325** (27 Dec 2026, STK-11's card): `/start-task STK-11` found it a row, so its card is written (BP2), Claude-led and S, at the end of stage 5: a page of the batches that expire soon, the nearest date on top, opened by a button on *Mzigo*. Why now: *Mzigo* shows each date in the order of the names, so the medicine about to expire hides among the rest, and the owner sees the list on the demo before the server is rented. Jack's choices: the screens as drawn in the chat, a line per batch, one list for both sides, and an expired batch in red on top until nothing is left of it. Its row leaves stage 6's table. Marked **(v1.325)**.
 
 **Changes in v1.324** (26 Dec 2026, STK-10 ticked): merged as #471 (Hours 3), its issue #470 under the STK epic, closed by the merge; the STK-10 card's boxes ticked, and what was checked written on it. Two things came after the review: a tap right after typing that was lost, on *Bidhaa* and *Mzigo*, and a *Mzigo* button for a seller, on the PIN screen's welcome (#472). Marked **(v1.324)**.
 
@@ -3448,6 +3450,32 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Checked** **(v1.324)**: merged as #471 on 26 Dec 2026 (`ca59007f`), Hours 3, issue #470 under the STK epic, closed by the merge; its board fields came out empty (the sync's known gap), so Claude set Done, Hours 3, Stage 5, M and Claude-led by hand. `make check` on the laptop, in parts, on the final code or on code the last fix didn't touch: the backend's 4,282 tests, the new `apps/inventory/selectors.py` 99% covered; one failed, the flaky trigram plan test (#409), which passed alone. The frontend's 3,658 tests, the image, and the browser tests, 34 of 34. #471's five checks and #472's were green at the first run. Each box: #1 `test_every_number_equals_the_stock_book`; #2 *Panga*'s and the pages' tests in `stock-screen.test.tsx`, and the arrow in `mzigo.spec.ts`; #3 `test_lots_stand_soonest_first_with_an_unknown_date_last` and `mzigo.spec.ts`; #4 `test_a_product_of_two_sides_says_each_and_the_total`; #5 `test_a_seller_sees_their_own_side_alone` and `test_a_product_the_person_does_not_see_is_not_found`; #6 `stock-words.test.ts`; #7 `stock-left-open.test.tsx`; #8 `test_the_list_costs_the_same_queries_for_ten_products_or_a_hundred`; #9 `mzigo.spec.ts`; #10 Jack read the last four lines on 26 Dec. *The live demo*: Jack checked it by hand on 26 Dec. As Meneja, on `ca59007f`: Dawa's 13 products, Ivermectin opened by a tap right after typing its name, its two lots, and the arrow back to the same search. As Asha, on `562bf153`: *Mzigo* on her welcome, Dawa alone with no tabs, and the arrow back to her welcome. `mzigo.spec.ts`'s story of the two lots passed against the live demo itself.
 **For later cards** **(v1.324)**: *Uza*'s code is 296.0 KB of its 300 KB limit (03 §14), so the next card that adds to the sale screen makes room first.
 
+### STK-11 · What expires soon
+`S` · Claude-led · after STK-10 · branch `feat/stk-11-expiry-list` **(v1.325)**
+**Build:** an office page, *Zinazokaribia kuisha muda*, opened by a button at the top of *Mzigo*: the batches that expire soon, the nearest date on top. Today *Mzigo* shows the dates in the order of the names, so Baba must read every line to find the medicine about to expire. The shop's story (made-up numbers): Baba is at home. He opens *Mzigo* on his phone, and its button says 3. He taps it and reads: Albendazole, *chupa 3*, already expired, in red; Ivermectin, *chupa 8*, 25 days left; the kideri vaccine, *chupa 20*, 80 days left. He tells Asha to take the Albendazole off the shelf and to sell the older Ivermectin first. Only reads: no new table, migration, permission or package.
+- *A line:* one batch on one side: the product and what is left of that batch, in the shop's own words; its number and its side, *bechi IVM-014 · Dawa*; and its date, *inaisha 21/01/2027 · siku 25 zimebaki*, or *muda umeisha tangu 20/12/2026* in red. A tap opens the product's own page on *Mzigo*.
+- *Soon:* the rule the owner already sets in *Mipangilio ya duka*, `expiry.alert_days`, 90 unless changed, read for each side on the shop's today (02 §15, item 12). Nothing used it until now.
+- *Who sees it:* as *Mzigo*: whoever works on a side, for that side, a seller too. One list for all the sides the person sees: Baba's holds both, Asha's Dawa alone.
+- *The route:* one read, `GET /api/v1/inventory/stock/expiring/`. The server counts the days left; the page adds nothing up (ADR-0024).
+**Choices by Jack (27 Dec 2026):** the screens as drawn in the chat: a line per batch, as two boxes of one medicine can expire a year apart; an expired batch on top, in red, until nothing is left of it; one list for both sides, each line naming its side; a tap opens the medicine's page.
+**Claude's defaults:** a batch with exactly 90 days left is on the list, one with 91 is not. A batch sold out, or below 0, is not: there is no bottle to look for. A stopped product's is, while some is left. A batch whose date nobody could read is not, as nothing says when it ends: the product's page says so, and STK-3 flags it. At most 100 lines, the soonest, and past that a line says "100 za kwanza kati ya 130"; the button counts them all. With nothing near, the button says 0 and the page says so in words; until the answer comes, or when it fails, the button shows no number. The button and the page ask the same question, again every minute, so they agree.
+**Watch out:**
+- *The shop's today*, not the server's: at 01:00 in Arusha, UTC is still on yesterday, and a batch would expire a day late.
+- *Each side has its own days:* one number for the whole list would hide a side's batches, or show too many.
+- *A batch's buying price* never leaves the server here (`cost.view`).
+- *The tenancy sweep's own lot* ends in 200 days, so this route would show it nothing: it needs a nearer one.
+**Done when:**
+- [ ] The page lists every batch within its side's days, and every expired one, the nearest date on top.
+- [ ] Changing the days in *Mipangilio ya duka* changes the list, for that side alone.
+- [ ] A batch sold out is gone from the list.
+- [ ] Asha sees Dawa alone; a suspended person and another shop see none of it.
+- [ ] *Mzigo*'s button says how many, and opens the page; a tap on a line opens the medicine's page; the arrows lead back.
+- [ ] The list asks the database the same number of queries with 10 batches or 100.
+- [ ] The demo has one expired batch, one within 30 days and one within 90; a browser test reads them in order.
+- [ ] New words are in both languages, with the Swahili checked by Jack.
+**For later cards:** CASH-5: the daily report's "items expiring soon" is this list, one side at a time. STK-3: a batch with no date is on no list, so its flag is the only warning. STK-6: the loss button could stand beside an expired batch. SALE-8: an expired batch, which needs an extra tap to sell (S3), is on the demo from this card.
+**Commits:** `docs(plan): stk-11's card` → `feat(inventory): the batches that expire soon, the nearest first` → `feat(data): one medicine on the demo has already expired` → `feat(frontend): a page of what expires soon` → `feat(frontend): mzigo says how many batches expire soon` → `test(e2e): meneja reads what expires first` → `docs(plan): stk-11 says what it built`
+
 ## 11. Stage 6 — Drugs side live (R1)
 
 **Goal:** the Drugs side sells, takes every kind of payment, gives credit, receives deliveries and closes the drawer on the system; SmartMauzo and the paper books stop after the parallel run.
@@ -3507,7 +3535,6 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 | STK-7 | Opening count | M | STK-1, UI-2 | `StockCount` (opening): blind, by shelf, in bags + kg, with batches for drugs; a printable count sheet; approval posts the opening stock (S5) |
 | STK-8 | Negative stock | S | SALE-4, OPS-7 | A warning on the sale screen at once; a flag if still negative at day close (D10) |
 | STK-9 | Nightly cache checks | S | STK-1, DEBT-2, OPS-7 | `StockBalance` and `ContactBalance` checked against their ledgers → `balance_mismatch` flag; a `rebuild_balances` command |
-| STK-11 | Expiry list | S | STK-1 | Batches expiring within `expiry.alert_days` (90 by default), soonest first |
 
 **Fixing mistakes and closing the day**
 
