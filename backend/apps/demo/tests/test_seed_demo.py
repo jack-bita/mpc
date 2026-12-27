@@ -380,7 +380,7 @@ def test_seed_demo_is_repeatable(from_last_month: None) -> None:
     assert {by for *_amounts, by in prices} == {None}
     # Its goods, the same in both builds (DATA-9): the first day's and each Monday's since.
     assert len(first.pop("stock")) == len(goods.goods_arrivals(first_of_last_month(today), today))
-    assert len(first.pop("lots")) == 6
+    assert len(first.pop("lots")) == 7
     assert first == {
         "shop": ("Duka la Mfano", "DEMO", ShopKind.DEMO),
         "sides": [("D", "Dawa"), ("F", "Vyakula")],
@@ -710,7 +710,8 @@ def test_the_demos_goods_come_on_the_first_day_and_every_monday() -> None:
 
 def test_seed_demo_medicines_have_lots_that_expire(three_weeks: None) -> None:
     # The five products that track lots (S3), each with its lots and the day they expire, counted from the day the demo
-    # is made, so on any morning one lot ends within 30 days and one within 90, for the expiry list (STK-11).
+    # is made, so on any morning one lot expired a week ago, one ends within 30 days and one within 90: the three the
+    # expiry list shows (STK-11).
     seed_demo(fresh=True)
 
     shop = the_demo_shop()
@@ -720,15 +721,15 @@ def test_seed_demo_medicines_have_lots_that_expire(three_weeks: None) -> None:
         lots = {
             (name, lot): (expires - today).days
             for name, lot, expires in Batch.objects.values_list("product__name", "lot_number", "expiry_date")
-            # A lot with no day would be left out here, and the six counted below would be fewer.
+            # A lot with no day would be left out here, and the seven counted below would be fewer.
             if expires is not None
         }
         held = StockBalance.objects.filter(batch__isnull=False)
-        assert held.count() == len(lots) == 6
+        assert held.count() == len(lots) == 7
         assert not held.filter(quantity__lte=0).exists()
     assert len(medicines) == 5
     assert {name for name, _lot in lots} == medicines
-    assert sorted(left for left in lots.values() if left <= 90) == [25, 80]
+    assert sorted(left for left in lots.values() if left <= 90) == [-7, 25, 80]
     assert all(left > 365 for left in lots.values() if left > 90)
 
 
