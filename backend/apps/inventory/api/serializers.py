@@ -4,8 +4,8 @@ Thin (ADR-0015): they describe fields and check the shape of what the address as
 Quantities travel as strings (rule 3), in the product's base unit. No buying price is in any answer here: it is behind
 `cost.view`.
 
-What *Mzigo* asks (StockQuery), a page of what is left on a side (StockAnswer), and one product with what each side
-holds of it and its lots (ProductStockSerializer).
+What *Mzigo* asks (StockQuery), a page of what is left on a side (StockAnswer), one product with what each side holds of
+it and its lots (ProductStockSerializer), and the lots that expire soon (ExpiringAnswer, STK-11).
 """
 
 from typing import Any
@@ -118,3 +118,30 @@ class ProductStockSerializer(serializers.Serializer[Any]):
         source="stock.on_bidhaa", help_text="Whether Bidhaa opens this product's page for the person asking."
     )
     sides = SideStockSerializer(source="stock.sides", many=True, help_text="The sides the person sees that have it.")
+
+
+class ExpiringLotSerializer(serializers.Serializer[Any]):
+    # One lot near its date or past it, on one side's shelf (ExpiringLot). Its buying price is not here: cost.view.
+    id = serializers.UUIDField(help_text="The line's own: one lot on two sides is two lines.")
+    product = serializers.UUIDField(help_text="Whose lot, for the way to its own page on Mzigo.")
+    name = serializers.CharField(help_text="The product's name.")
+    side = serializers.CharField(help_text="The name of the side whose shelf it stands on.")
+    lot_number = serializers.CharField(help_text="As printed on the box.")
+    expiry_date = serializers.DateField()
+    days_left = serializers.IntegerField(
+        help_text="From the shop's today to that date: 0 on the day itself, below 0 once it is over."
+    )
+    quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, help_text="What is left of it, in the base unit, always above 0."
+    )
+    base_unit = serializers.CharField(help_text="The unit the quantity is in: kg, L, pcs or m.")
+    units = CountedUnitSerializer(many=True, help_text="As in a row of the list.")
+
+
+class ExpiringAnswer(serializers.Serializer[Any]):
+    # What expires soon on the sides the person sees (ExpiringLots), with the shop's today, as the other answers.
+    today = serializers.DateField()
+    count = serializers.IntegerField(source="soon.count", help_text="How many in all, more than the lines past 100.")
+    rows = ExpiringLotSerializer(
+        source="soon.rows", many=True, help_text="The nearest date on top, an expired one first; 100 at most."
+    )

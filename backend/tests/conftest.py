@@ -488,7 +488,8 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
             archive_product(stopped, version=stopped.version, reason=why, by=None)
             # And stock (STK-2): a drug with a lot of the shop's own, and its total on the side's shelf, which the
             # laptops of the shop pull. The lot's number, its buying cost and the total are marks: shop B's laptop must
-            # never get shop A's.
+            # never get shop A's. The lot ends within the 90 days of the list of what expires soon (STK-11), which would
+            # show nothing of a later one to anyone, and prove nothing.
             drug = add_product(
                 shop,
                 product_id=uuid.uuid7(),
@@ -501,7 +502,7 @@ def sweep_products(sweep_sides: tuple[Shop, Shop]) -> tuple[Shop, Shop]:
             lot = find_or_add_batch(
                 drug,
                 lot_number=f"LOT-{name.split()[-1].upper()}",
-                expiry_date=shop_today(shop) + timedelta(days=200),
+                expiry_date=shop_today(shop) + timedelta(days=30),
                 received_at=timezone.now(),
                 by=None,
                 unit_cost=Decimal(retail) - 2,

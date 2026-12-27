@@ -2296,6 +2296,41 @@
                 }
             }
         },
+        "/api/v1/inventory/stock/expiring/": {
+            "get": {
+                "operationId": "inventory_stock_expiring_retrieve",
+                "tags": [
+                    "inventory"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpiringAnswer"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/people/devices/": {
             "get": {
                 "operationId": "people_devices_list",
@@ -7370,6 +7405,95 @@
                 "required": [
                     "reason",
                     "role_given"
+                ]
+            },
+            "ExpiringAnswer": {
+                "type": "object",
+                "properties": {
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "How many in all, more than the lines past 100."
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExpiringLot"
+                        },
+                        "description": "The nearest date on top, an expired one first; 100 at most."
+                    }
+                },
+                "required": [
+                    "count",
+                    "rows",
+                    "today"
+                ]
+            },
+            "ExpiringLot": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The line's own: one lot on two sides is two lines."
+                    },
+                    "product": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Whose lot, for the way to its own page on Mzigo."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The product's name."
+                    },
+                    "side": {
+                        "type": "string",
+                        "description": "The name of the side whose shelf it stands on."
+                    },
+                    "lot_number": {
+                        "type": "string",
+                        "description": "As printed on the box."
+                    },
+                    "expiry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "days_left": {
+                        "type": "integer",
+                        "description": "From the shop's today to that date: 0 on the day itself, below 0 once it is over."
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,11}(?:\\.\\d{0,3})?$",
+                        "description": "What is left of it, in the base unit, always above 0."
+                    },
+                    "base_unit": {
+                        "type": "string",
+                        "description": "The unit the quantity is in: kg, L, pcs or m."
+                    },
+                    "units": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CountedUnit"
+                        },
+                        "description": "As in a row of the list."
+                    }
+                },
+                "required": [
+                    "base_unit",
+                    "days_left",
+                    "expiry_date",
+                    "id",
+                    "lot_number",
+                    "name",
+                    "product",
+                    "quantity",
+                    "side",
+                    "units"
                 ]
             },
             "Flag": {

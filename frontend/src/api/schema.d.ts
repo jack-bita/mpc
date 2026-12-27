@@ -842,6 +842,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock/expiring/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inventory_stock_expiring_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/devices/": {
         parameters: {
             query?: never;
@@ -2492,6 +2508,45 @@ export interface components {
             reason: string;
             /** Format: uuid */
             role_given: string;
+        };
+        ExpiringAnswer: {
+            /** Format: date */
+            today: string;
+            /** @description How many in all, more than the lines past 100. */
+            count: number;
+            /** @description The nearest date on top, an expired one first; 100 at most. */
+            rows: components["schemas"]["ExpiringLot"][];
+        };
+        ExpiringLot: {
+            /**
+             * Format: uuid
+             * @description The line's own: one lot on two sides is two lines.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Whose lot, for the way to its own page on Mzigo.
+             */
+            product: string;
+            /** @description The product's name. */
+            name: string;
+            /** @description The name of the side whose shelf it stands on. */
+            side: string;
+            /** @description As printed on the box. */
+            lot_number: string;
+            /** Format: date */
+            expiry_date: string;
+            /** @description From the shop's today to that date: 0 on the day itself, below 0 once it is over. */
+            days_left: number;
+            /**
+             * Format: decimal
+             * @description What is left of it, in the base unit, always above 0.
+             */
+            quantity: string;
+            /** @description The unit the quantity is in: kg, L, pcs or m. */
+            base_unit: string;
+            /** @description As in a row of the list. */
+            units: components["schemas"]["CountedUnit"][];
         };
         Flag: {
             /** Format: uuid */
@@ -6237,6 +6292,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductStock"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    inventory_stock_expiring_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpiringAnswer"];
                 };
             };
             default: {
