@@ -279,7 +279,9 @@ export function StockScreen() {
           href={EXPIRING_PAGE}
           kind="second"
           size="normal"
-          className="justify-between"
+          // May take two lines, as Mauzo's period buttons: with a long number, in the second font, one line is wider than
+          // a small phone, and the whole page would slide sideways.
+          className="h-auto min-h-(--control-normal) justify-between py-1 text-left whitespace-normal"
         >
           {expiring.data
             ? t("expiring.button", { count: expiring.data.count })
