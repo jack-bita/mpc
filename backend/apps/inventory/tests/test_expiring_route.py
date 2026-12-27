@@ -25,7 +25,7 @@ from django.utils import timezone
 from apps.catalog.services import archive_product
 from apps.core.settings_registry import EXPIRY_ALERT_DAYS
 from apps.core.tenancy import shop_context
-from apps.inventory.selectors import MOST_EXPIRING
+from apps.inventory.selectors import MOST_EXPIRING, expiring_lots
 from apps.inventory.tests.shelves import client_for, moves, product, sold
 from apps.people.models import StaffMember
 from apps.people.services import suspend
@@ -58,11 +58,16 @@ def ends_in(days: int, today: dt.date) -> dt.date:
     return today + dt.timedelta(days=days)
 
 
-def alert_days(shop: Shop, side: Side, days: int) -> None:
-    # The owner changes a side's rule in *Mipangilio ya duka*, from today.
+def alert_days(shop: Shop, side: Side, days: int, *, starts: dt.date | None = None) -> None:
+    # The owner changes a side's rule in *Mipangilio ya duka*, from today unless told otherwise.
     with shop_context(shop):
         set_setting(
-            shop, key=EXPIRY_ALERT_DAYS.key, value=str(days), effective_from=shop_today(shop), side=side, by=None
+            shop,
+            key=EXPIRY_ALERT_DAYS.key,
+            value=str(days),
+            effective_from=starts or shop_today(shop),
+            side=side,
+            by=None,
         )
 
 
@@ -166,6 +171,23 @@ def test_each_side_has_its_own_days(shop_a: Shop, side_a: Side, foods: Side, bab
     moves(salt, foods, "5", lot="S-3", ends=ends_in(300, today))
     moves(salt, side_a, "5", lot="S-3", ends=ends_in(300, today))
     assert [row["side"] for row in asked(baba)["rows"] if row["lot_number"] == "S-3"] == [foods.name]
+
+
+def test_days_that_start_later_wait_for_their_day(
+    shop_a: Shop, side_a: Side, asha: StaffMember, today: dt.date
+) -> None:
+    # The owner gives Dawa 30 days, starting in 5 days: until then its list goes by the 90 it has now.
+    item = product("Ivermectin", side_a, unit="L", lots=True)
+    moves(item, side_a, "8", lot="IVM-014", ends=ends_in(60, today))
+    starts = today + dt.timedelta(days=5)
+    alert_days(shop_a, side_a, 30, starts=starts)
+
+    assert lots(asked(asha)) == [("IVM-014", 60)]
+
+    # On the day itself, 55 days are left, more than 30, so it goes.
+    with shop_context(shop_a):
+        assert expiring_lots(shop_a, sides=[side_a.pk], today=starts - dt.timedelta(days=1)).count == 1
+        assert expiring_lots(shop_a, sides=[side_a.pk], today=starts).count == 0
 
 
 def test_the_days_are_counted_from_the_shops_today(
