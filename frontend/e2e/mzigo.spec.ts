@@ -3,7 +3,8 @@
 //
 //   Asha sells two packets of Vitamini ya kuku, and the laptop sends the sale.
 //   Meneja, on a phone   Vitamini ya kuku 100 g: two packets fewer than before · "Laptop Rafu: imetuma 12:05"
-//   Asha, on the laptop  the same number, from Mzigo on her welcome: her side alone, with no tabs
+//   Asha, on the laptop  the same number, from Mzigo on her welcome: her side alone, with no tabs; and from there the
+//                        three batches that expire soon (STK-11)
 //                        Ivermectin 1% 50 ml: IVM-014 chupa 8 · IVM-021 chupa 20
 //
 // The page's own tests (features/stock/*.test.tsx) fake the server's answers, and the server's tests open no page: only
@@ -155,6 +156,15 @@ test("what Asha sells is off the manager's Mzigo once her laptop has sent it", a
     ).toBeVisible();
     expect(await packetsLeft(counter)).toBe(before - 2);
     await expect(counter.getByRole("tab")).toHaveCount(0);
+    // And what expires soon, from there: a page the manager opens too (expiring.spec.ts), here by a seller's own login.
+    await counter
+      .getByRole("link", { name: `${STOCK.expiring.title}: 3`, exact: true })
+      .click();
+    await expect(
+      counter
+        .getByRole("list", { name: STOCK.expiring.title })
+        .getByRole("listitem"),
+    ).toHaveCount(3);
   });
 });
 
