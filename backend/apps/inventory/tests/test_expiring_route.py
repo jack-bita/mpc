@@ -25,6 +25,7 @@ from django.utils import timezone
 from apps.catalog.services import archive_product
 from apps.core.settings_registry import EXPIRY_ALERT_DAYS
 from apps.core.tenancy import shop_context
+from apps.inventory.models import StockBalance
 from apps.inventory.selectors import MOST_EXPIRING, expiring_lots
 from apps.inventory.tests.shelves import client_for, moves, product, sold
 from apps.people.models import StaffMember
@@ -292,6 +293,19 @@ def test_another_shop_and_a_suspended_seller_get_nothing(
     asha.refresh_from_db()
     # Suspended, she sees no side, her own included.
     assert (asked(asha)["count"], asked(asha)["rows"]) == (0, [])
+
+
+def test_the_lines_and_their_number_come_from_one_question(side_a: Side, asha: StaffMember, today: dt.date) -> None:
+    # A sale posted between two questions could leave three lines under a count of four, and the page would say
+    # "3 za kwanza kati ya 4". One question sees one moment.
+    item = product("Ivermectin", side_a, unit="L", lots=True)
+    moves(item, side_a, "8", lot="IVM-014", ends=ends_in(25, today))
+
+    with CaptureQueriesContext(connection) as asked_of_the_database:
+        assert asked(asha)["count"] == 1
+
+    totals = [query["sql"] for query in asked_of_the_database if StockBalance._meta.db_table in query["sql"]]
+    assert len(totals) == 1
 
 
 # --- How much it costs

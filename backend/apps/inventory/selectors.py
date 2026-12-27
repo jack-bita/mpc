@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from django.core.paginator import Paginator
-from django.db.models import Q, QuerySet, TextChoices
+from django.db.models import Count, Q, QuerySet, TextChoices, Window
 from django.db.models.functions import Collate, Lower
 
 from apps.catalog.models import Product, ProductSide, ProductStatus, SellingUnit, SellingUnitStatus
@@ -288,9 +288,12 @@ def expiring_lots(shop: Shop, *, sides: Collection[uuid.UUID] | None, today: dt.
         if sides is None or side.pk in sides:
             days = get_setting(EXPIRY_ALERT_DAYS, shop, side, on=today)
             near |= Q(location__side_id=side.pk, batch__expiry_date__lte=today + dt.timedelta(days=days))
-    found = StockBalance.objects.filter(near, quantity__gt=0)
     nearest = list(
-        found.select_related("batch", "product", "location__side")
+        StockBalance.objects.filter(near, quantity__gt=0)
+        # How many there are in all, on each line, counted before the cut to MOST_EXPIRING. In the same question as the
+        # lines: asked by itself, a sale posted between the two could leave three lines under a count of four.
+        .annotate(in_all=Window(Count("id")))
+        .select_related("batch", "product", "location__side")
         # Then by name as Bidhaa orders names (SORT_NAME there), the lot's number, and the total's id: the page asks
         # again every minute, and lines of one date must not change places.
         .order_by("batch__expiry_date", Collate(Lower("product__name"), "C"), "batch__lot_number", "id")[:MOST_EXPIRING]
@@ -313,7 +316,7 @@ def expiring_lots(shop: Shop, *, sides: Collection[uuid.UUID] | None, today: dt.
         # Always so, by the filter above; said again for mypy, as both may be empty on other rows.
         if total.batch is not None and total.batch.expiry_date is not None
     ]
-    return ExpiringLots(rows=rows, count=found.count())
+    return ExpiringLots(rows=rows, count=nearest[0].in_all if nearest else 0)
 
 
 def _units_in_use(products: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[SellingUnit]]:
