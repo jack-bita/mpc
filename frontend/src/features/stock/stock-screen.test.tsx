@@ -7,6 +7,7 @@
 //     the search   asked once the typing pauses, kept in the address, on the open side alone
 //     Panga        A hadi Z or Z hadi A, and 10, 20, 50 or 100 at a time, in a sheet, kept in the address
 //     the pages    "11–20 kati ya 23" between ‹ and ›; anything that changes the list goes back to the first
+//     the button   Zinazokaribia kuisha muda: 3, to the page of what expires soon (STK-11), for every side together
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +16,15 @@ import { answer, refusal, sent } from "@/test/fake-server";
 import { render } from "@/test/render";
 import { router } from "@/test/router";
 import { LAPTOPS_ROUTE } from "@/test/sales";
-import { bottleOf, STOCK_ROUTE, stockAnswer, stockRow } from "@/test/stock";
+import {
+  bottleOf,
+  EXPIRING_ROUTE,
+  expiringAnswer,
+  expiringLot,
+  STOCK_ROUTE,
+  stockAnswer,
+  stockRow,
+} from "@/test/stock";
 
 import { StockScreen } from "./stock-screen";
 
@@ -52,6 +61,8 @@ function theShelvesHold(
   answer("GET", ME, { status: 200, body: who });
   // No laptop to tell of: stock-left-open.test.tsx is about them.
   answer("GET", LAPTOPS_ROUTE, { status: 200, body: [] });
+  // Nothing near its date, but where a test says otherwise.
+  answer("GET", EXPIRING_ROUTE, { status: 200, body: expiringAnswer([]) });
   answer("GET", STOCK_ROUTE, (request) =>
     Response.json(shelf(whatWasAsked(request))),
   );
@@ -277,6 +288,73 @@ describe("Mzigo's sides", () => {
 
     expect(await screen.findByText("Huna ruhusa ya kuona mzigo.")).toBeTruthy();
     expect(asks()).toEqual([]);
+  });
+});
+
+describe("Mzigo's way to what expires soon", () => {
+  const button = (name: string) => screen.findByRole("link", { name });
+  const soonest = (how: Parameters<typeof answer>[2]) => {
+    theShelvesHold(() => stockAnswer([stockRow()]));
+    answer("GET", EXPIRING_ROUTE, how);
+  };
+
+  it("says how many lots, and leads to their page", async () => {
+    // The server's count, not the lines': it answers a hundred lines at most.
+    soonest({
+      status: 200,
+      body: expiringAnswer([expiringLot(), expiringLot()], { count: 1300 }),
+    });
+
+    render(<StockScreen />);
+
+    expect(
+      (await button("Zinazokaribia kuisha muda: 1,300")).getAttribute("href"),
+    ).toBe("/stock/expiring");
+  });
+
+  it("says 0 when none is near, so the owner knows it was looked at", async () => {
+    soonest({ status: 200, body: expiringAnswer([]) });
+
+    render(<StockScreen />);
+
+    expect(await button("Zinazokaribia kuisha muda: 0")).toBeTruthy();
+  });
+
+  it.each([
+    ["until the answer comes", () => new Promise<Response>(() => undefined)],
+    ["when the server can't say", refusal(404, "not_found")],
+  ])("leads there with no number %s", async (_when, how) => {
+    // Never 0, which would say that nothing expires. And the shelf is there all the same, with no alarm above it.
+    soonest(how);
+
+    render(<StockScreen />);
+    await lines();
+
+    expect(await button("Zinazokaribia kuisha muda")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("counts every side the person sees, whichever is open", async () => {
+    soonest({ status: 200, body: expiringAnswer([expiringLot()]) });
+    render(<StockScreen />);
+    await button("Zinazokaribia kuisha muda: 1");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Vyakula" }));
+    await listOf("Vyakula");
+
+    expect(await button("Zinazokaribia kuisha muda: 1")).toBeTruthy();
+  });
+
+  it("is there for a seller of one side, and for nobody who works on none", async () => {
+    theShelvesHold(() => stockAnswer([stockRow()]), ASHA);
+    const page = render(<StockScreen />);
+    expect(await button("Zinazokaribia kuisha muda: 0")).toBeTruthy();
+    page.unmount();
+
+    theShelvesHold(() => stockAnswer([]), whoIsHere([]));
+    render(<StockScreen />);
+    await screen.findByText("Huna ruhusa ya kuona mzigo.");
+    expect(screen.queryByRole("link", { name: /kuisha muda/ })).toBeNull();
   });
 });
 

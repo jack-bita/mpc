@@ -1693,6 +1693,7 @@
     },
     "expiring": {
       "title": "Expiring soon",
+      "button": "Expiring soon: {count, number}",
       "none": "No batch is close to its expiry date.",
       "lot": "batch {number} · {side}",
       "daysLeft": "{ends} · {days, plural, one {# day left} other {# days left}}",
