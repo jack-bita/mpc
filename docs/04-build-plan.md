@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.327 · 27 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.328 · 28 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.328** (28 Dec 2026, STK-11 ticked): merged as #475 (Hours 1.5), its issue #474 under the STK epic, closed by the merge; the STK-11 card's eight boxes are ticked, and what was checked is written on it, with the live demo seen as Meneja and as Asha. Marked **(v1.328)**.
 
 **Changes in v1.327** (27 Dec 2026, STK-11 reviewed): the STK-11 card says what the reviewer's fresh look found and what changed: no rule broken, no must-fix, one should-fix and seven smaller ones, all fixed. SALE-8's row gets a note: which batches the browser tests count. Marked **(v1.327)**.
 
@@ -3469,19 +3471,21 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 - *A batch's buying price* never leaves the server here (`cost.view`).
 - *The tenancy sweep's own lot* ends in 200 days, so this route would show it nothing: it needs a nearer one.
 **Done when:**
-- [ ] The page lists every batch within its side's days, and every expired one, the nearest date on top.
-- [ ] Changing the days in *Mipangilio ya duka* changes the list, for that side alone.
-- [ ] A batch sold out is gone from the list.
-- [ ] Asha sees Dawa alone; a suspended person and another shop see none of it.
-- [ ] *Mzigo*'s button says how many, and opens the page; a tap on a line opens the medicine's page; the arrows lead back.
-- [ ] The list asks the database the same number of queries with 10 batches or 100.
-- [ ] The demo has one expired batch, one within 30 days and one within 90; a browser test reads them in order.
-- [ ] New words are in both languages, with the Swahili checked by Jack.
+- [x] The page lists every batch within its side's days, and every expired one, the nearest date on top.
+- [x] Changing the days in *Mipangilio ya duka* changes the list, for that side alone.
+- [x] A batch sold out is gone from the list.
+- [x] Asha sees Dawa alone; a suspended person and another shop see none of it.
+- [x] *Mzigo*'s button says how many, and opens the page; a tap on a line opens the medicine's page; the arrows lead back.
+- [x] The list asks the database the same number of queries with 10 batches or 100.
+- [x] The demo has one expired batch, one within 30 days and one within 90; a browser test reads them in order.
+- [x] New words are in both languages, with the Swahili checked by Jack.
 **For later cards:** CASH-5: the daily report's "items expiring soon" is this list, one side at a time. STK-3: a batch with no date is on no list, so its flag is the only warning. STK-6: the loss button could stand beside an expired batch. SALE-8: an expired batch, which needs an extra tap to sell (S3), is on the demo from this card.
 **Commits:** `docs(plan): stk-11's card` → `feat(inventory): the batches that expire soon, the nearest first` → `feat(data): one medicine on the demo has already expired` → `feat(frontend): a page of what expires soon` → `feat(frontend): mzigo says how many batches expire soon` → `test(e2e): meneja reads what expires first` → `docs(plan): stk-11 says what it built`
 **Built** **(v1.326)**: in the plan Jack approved, five commits after the card's, each with his yes. *The list* (`76f158ba`): `expiring_lots` (`apps/inventory/selectors.py`) reads the stock book's totals, each side by its own `expiry.alert_days`; the route is an action of *Mzigo*'s own (`StockViewSet.expiring`), so the same people see it. The made-up shop of *Mzigo*'s tests moved to `shelves.py` and `conftest.py`, for both files. *The demo* (`1c9bfc0d`): Albendazole's lot ALB-002, 3 bottles, expired 7 days before the day the demo is made. *The page* (`5b74eb36`): `features/stock/expiring-page.tsx`, at `/stock/expiring/`, with *Mzigo*'s own words for a number and a date. *The button* (`7e380808`): above the sides' tabs, as it counts them all. *The browser test* (`0f017af8`): `expiring.spec.ts` reads the three batches as Meneja, and `mzigo.spec.ts` opens the list as Asha, from her PIN. Jack approved the screens and the Swahili from pictures. No migration, no new permission, no new package.
 **Where it differs from the plan** **(v1.326)**: the button shows no number when the read never answered; once it has, a later failure keeps the last number, as the page keeps its lines.
 **Reviewed** **(v1.327)**: the reviewer found no rule broken and no must-fix, one should-fix and seven small ones; all fixed, in five commits and this note. *A small phone* (`2ad04366`): with 100 batches or more, in the second font, the button was wider than a phone of 320 px, and with 1,000 the whole page slid sideways; its words may now take two lines. *The button's tests* (`9891500e`): the should-fix, a later failure that keeps the last number, stated above and tested by nothing; and nobody without a side asks for the list. *A rule that starts later* (`0bc99b5b`): a test that the owner's new number of days waits for its day. *One moment* (`9a0d8c03`): the lines and their number were two questions to the database, so a sale posted between them could leave three lines under a count of four; they are one question now. *A demo made yesterday* (`df715580`): between midnight and the nightly deploy each batch has a day less, and the browser test took the dates from today; it now takes them from the day the demo was made.
+**Checked** **(v1.328)**: merged as #475 on 28 Dec 2026 (`d7b7f15e`), Hours 1.5, issue #474 under the STK epic, closed by the merge. `make check`'s commands on the laptop, in parallel parts, before the review's fixes: the backend's 4,295 tests, one of which, the flaky trigram plan test (#409), failed and passed alone; the frontend's 3,686, two of which (`edit-product-screen`, `pay-rate-form`, files this card doesn't touch) failed on the busy laptop and passed alone; the image; and the browser tests, 35 of 35. After the fixes, the tests they touch, the tenancy sweep, lint and types; CI ran everything on the final code, and #475's five checks were green at the first run. The demo's deploy passed at the first run too. Each box: #1 `test_the_nearest_date_stands_on_top_an_expired_lot_first` and `test_soon_is_90_days_that_day_counted`; #2 `test_each_side_has_its_own_days` and `test_days_that_start_later_wait_for_their_day`; #3 `test_a_lot_sold_out_or_below_zero_is_not_on_it`; #4 `test_a_seller_sees_their_own_sides_lots_and_baba_both` and `test_another_shop_and_a_suspended_seller_get_nothing`; #5 `stock-screen.test.tsx`, `expiring-page.test.tsx` and `expiring.spec.ts`; #6 `test_the_list_costs_the_same_queries_for_ten_lots_or_a_hundred`; #7 `test_seed_demo_medicines_have_lots_that_expire` and `expiring.spec.ts`; #8 Jack read the Swahili from pictures on 27 Dec. *The live demo*, on 28 Dec, on `d7b7f15e`: Jack saw the three batches as Meneja and as Asha, and `expiring.spec.ts` passed against the demo itself.
+**Not explained** **(v1.328)**: on the laptop, after the review's fixes, `expiring.spec.ts` hung once on a tap until its 90 seconds ran out. It passed 42 times in a row after that, on a quiet laptop, a busy one, a freshly started server and with six browsers at once, and then in CI and on the live demo. If it comes back in CI, the report kept there says which tap.
 
 ## 11. Stage 6 — Drugs side live (R1)
 
