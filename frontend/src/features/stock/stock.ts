@@ -1,5 +1,5 @@
 // stock.ts — the shop's stock as the office reads it (STK-10): who may open Mzigo, its address, its place in the store of
-// server answers, and its two reads: one side's shelf, and one product whole.
+// server answers, and its three reads: one side's shelf, one product whole, and what expires soon (STK-11).
 //
 // GET /api/v1/inventory/stock/?side=…&q=…&order=az&size=20&page=1 answers the products of one side, a page of them by its
 // number, as "1–20 kati ya 45" needs the count, each with what is left of it in its base unit, the vipimo it is sold in,
@@ -9,6 +9,9 @@
 //
 // GET /api/v1/inventory/stock/{id}/ answers one product: what each side the person sees holds of it, its lots with their
 // dates, and the total of those sides.
+//
+// GET /api/v1/inventory/stock/expiring/ answers the lots near their date or past it, on every side the person sees, the
+// nearest on top, each with the days it has left; the 100 nearest at most, and how many there are in all.
 //
 // Not src/offline/stock.ts, which reads the laptop's own copy for the counter (rule 5).
 import { useQuery } from "@tanstack/react-query";
@@ -26,6 +29,8 @@ export type StockPage = components["schemas"]["StockAnswer"];
 /** One product whole: each side the person sees, with its lots, and their total. */
 export type ProductStock = components["schemas"]["ProductStock"];
 export type SideStock = components["schemas"]["SideStock"];
+/** One lot near its date or past it, on one side's shelf. */
+export type ExpiringLot = components["schemas"]["ExpiringLot"];
 
 /** Mzigo's own address, and the office home's button's. */
 export const STOCK_PAGE = "/stock/";
@@ -37,6 +42,9 @@ export const STOCK_PRODUCT_PARAM = "id";
 export function productStockPage(id: string): string {
   return `${STOCK_PAGE}view/?${new URLSearchParams({ [STOCK_PRODUCT_PARAM]: id }).toString()}`;
 }
+
+/** What expires soon, opened from Mzigo (STK-11). */
+export const EXPIRING_PAGE = `${STOCK_PAGE}expiring/`;
 
 /** The stock's place in the store of server answers. */
 export const STOCK = ["inventory", "stock"] as const;
@@ -138,5 +146,15 @@ export function useProductStock(id: string | null, on: boolean) {
         }),
       ),
     enabled: id !== null && on,
+  });
+}
+
+/** What expires soon, on every side the person sees. `on`: they work on one; nothing is asked for anyone else. Under the
+ * stock's own key, so the page's minute asks for it again with the rest. */
+export function useExpiring(on: boolean) {
+  return useQuery({
+    queryKey: [...STOCK, "expiring"],
+    queryFn: () => answerOf(api.GET("/api/v1/inventory/stock/expiring/")),
+    enabled: on,
   });
 }

@@ -14,7 +14,8 @@ through its busiest weeks, so it never runs short and never fills the shop.
 
 The five products that track lots (S3) get theirs once, on the first day, and no more: nobody can sell one before
 SALE-8, so more would only pile up. Their expiry dates are counted from the day the demo is made, not the first day, so
-on any morning one lot has less than 30 days left and one less than 90, for the expiry list (STK-11).
+on any morning one lot expired a week ago, one has less than 30 days left and one less than 90, for the expiry list
+(STK-11).
 
 Posted by the system through the stock's own services (find_or_add_batch, post_movements, STK-1), never by writing
 rows, so the book and its totals agree as a real shop's do, and the laptops hear of each total (STK-2). A real shop's
@@ -44,8 +45,8 @@ from apps.shops.models import Shop, Side, StockLocation
 
 @dataclass(frozen=True)
 class DemoLot:
-    # One lot of a medicine: the number on its box, how many days after the demo is made it expires, and how many of the
-    # product's first kipimo the shop holds.
+    # One lot of a medicine: the number on its box, how many days after the demo is made it expires (below 0 for one
+    # that has expired already), and how many of the product's first kipimo the shop holds.
     number: str
     ends_in_days: int
     count: int
@@ -72,10 +73,12 @@ DEMO_GOODS = (
     DemoGoods("Pampu ya kunyunyizia 16 L", 10, 2),
     # No price yet, so nobody sells it and no more comes.
     DemoGoods("Sabuni ya mbwa", 12),
-    # The medicines, by lot. The two whose end is near, for the expiry list (STK-11): Ivermectin's older lot, within 30
-    # days, beside a newer one, so SALE-8 has two to pick between; and the kideri vaccine's, within 90.
+    # The medicines, by lot. The three the expiry list shows (STK-11): Albendazole's older lot, which expired a week ago
+    # with bottles still on the shelf, the red line on top (it was good on the demo's first day, a month ago or more);
+    # Ivermectin's older lot, within 30 days, beside a newer one, so SALE-8 has two to pick between; and the kideri
+    # vaccine's, within 90.
     DemoGoods("Ivermectin 1% 50 ml", lots=(DemoLot("IVM-014", 25, 8), DemoLot("IVM-021", 400, 20))),
-    DemoGoods("Albendazole 2.5% 1 L", lots=(DemoLot("ALB-007", 500, 10),)),
+    DemoGoods("Albendazole 2.5% 1 L", lots=(DemoLot("ALB-002", -7, 3), DemoLot("ALB-007", 500, 10))),
     DemoGoods("Oxytetracycline 20% 100 ml", lots=(DemoLot("OXY-032", 450, 15),)),
     DemoGoods("Chanjo ya kideri, dozi 100", lots=(DemoLot("KDR-118", 80, 20),)),
     DemoGoods("Chanjo ya gumboro, dozi 100", lots=(DemoLot("GMB-052", 390, 12),)),

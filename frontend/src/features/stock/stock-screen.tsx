@@ -2,6 +2,7 @@
 //
 //   ←  Mzigo
 //      Kilichobaki dukani sasa.
+//   [ Zinazokaribia kuisha muda: 3     › ]
 //   [ Dawa ]  Vyakula
 //   [ Tafuta bidhaa  ]  [ Panga ]
 //   Albendazole 2.5% 1 L         chupa 10
@@ -21,6 +22,10 @@
 // is in the address, so the back arrow finds the list as it was; a new search, side, order or size starts at page 1, as
 // page 3 of one list says nothing of another's.
 //
+// The button on top says how many lots expire soon, and opens their page (expiring-page.tsx, STK-11). Above the tabs, as
+// it counts every side the person sees, whichever is open. It asks what that page asks, so the two never say two numbers;
+// until the answer comes, or when it never does, it says none, as a 0 would tell Baba that nothing expires.
+//
 // A sale still on a laptop is not taken off these numbers yet, so under them the page says when each laptop of the open
 // side last sent (last-sent.tsx), and asks for all of it again every minute (ask-again.ts), as Mauzo does.
 //
@@ -30,13 +35,14 @@
 // "use client": it asks use-intl for words (use-client.test.ts), and calls the server.
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { useAskedEveryMinute, useKeptError } from "@/api/ask-again";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { ArrowButton } from "@/components/arrow-button";
-import { Button } from "@/components/design/button";
+import { Button, ButtonLink } from "@/components/design/button";
 import { Card } from "@/components/design/card";
 import { Input } from "@/components/design/input";
 import { PageHeader } from "@/components/design/page-header";
@@ -55,6 +61,7 @@ import {
 import { ArrangeSheet } from "./arrange-sheet";
 import {
   type Arrangement,
+  EXPIRING_PAGE,
   mayOpenStock,
   ORDER_AT_FIRST,
   ORDER_PARAM,
@@ -71,6 +78,7 @@ import {
   STOCK,
   type StockPage,
   type StockRow,
+  useExpiring,
   useStock,
 } from "./stock";
 import {
@@ -118,6 +126,9 @@ export function StockScreen() {
     page,
     ...arrangement,
   });
+  // How many lots expire soon, for the button on top. Its failure says nothing here: the shelf is what the page is for,
+  // and the button still leads to the page that says why.
+  const expiring = useExpiring(side !== null);
   useAskedEveryMinute(STOCK, side !== null);
   // The reason stays while the question it was given to is asked again by the clock, each minute. Asked again by a press
   // on › (`presses`), it counts as a new question: the reason goes, and the page says it is waiting.
@@ -263,6 +274,21 @@ export function StockScreen() {
       {/* Not logged in ("Ingia kwanza"), no network, or the server's own problem. */}
       <ApiErrorAlert error={who.error} />
       {who.data && !mayOpenStock(who.data) ? <p>{t("notAllowed")}</p> : null}
+      {side === null ? null : (
+        <ButtonLink
+          href={EXPIRING_PAGE}
+          kind="second"
+          size="normal"
+          // May take two lines, as Mauzo's period buttons: with a long number, in the second font, one line is wider than
+          // a small phone, and the whole page would slide sideways.
+          className="h-auto min-h-(--control-normal) justify-between py-1 text-left whitespace-normal"
+        >
+          {expiring.data
+            ? t("expiring.button", { count: expiring.data.count })
+            : t("expiring.title")}
+          <ChevronRight aria-hidden />
+        </ButtonLink>
+      )}
       {side === null ? null : sides.length > 1 ? (
         <Tabs
           label={t("title")}

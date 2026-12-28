@@ -13,6 +13,12 @@ first to end on top.
     Ivermectin 1% 50 ml     Dawa    1.4 L       IVM-014   0.4 L   ends 18 Jan 2027
                                                 IVM-021   1 L     ends 28 Jan 2028
 
+And what expires soon (expiring_lots, STK-11): the lots near their date or past it, on every side the person sees, the
+nearest on top.
+
+    ALB-002   Albendazole 2.5% 1 L     Dawa    3 L      ended 20 Dec 2026    −7 days
+    IVM-014   Ivermectin 1% 50 ml      Dawa    0.4 L    ends 21 Jan 2027     25 days
+
 products_on_shelves(rows, sides): which products have a shelf there at all: those sold there now, and those no longer
 sold whose goods are still on it.
 
@@ -30,12 +36,15 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from django.core.paginator import Paginator
-from django.db.models import Q, QuerySet, TextChoices
+from django.db.models import Count, Q, QuerySet, TextChoices, Window
+from django.db.models.functions import Collate, Lower
 
 from apps.catalog.models import Product, ProductSide, ProductStatus, SellingUnit, SellingUnitStatus
 from apps.catalog.selectors import by_name, on_the_list, products_found, products_sold_on
+from apps.core.settings_registry import EXPIRY_ALERT_DAYS
 from apps.inventory.models import StockBalance
-from apps.shops.models import Side
+from apps.shops.models import Shop, Side
+from apps.shops.selectors import get_setting
 
 
 class NameOrder(TextChoices):
@@ -103,6 +112,36 @@ class ProductStock:
     sides: list[SideStock]
     # Whether Bidhaa opens the product's page for this person, so Mzigo never links to a page that isn't there.
     on_bidhaa: bool
+
+
+# How many lots the list of what expires soon answers at most. It has no pages: the nearest dates are the ones to act
+# on, and as those leave the shelf the next ones come up. Without an end, a side whose owner set ten years would answer
+# its whole shelf at once.
+MOST_EXPIRING = 100
+
+
+@dataclass(frozen=True)
+class ExpiringLot:
+    # One line of what expires soon: one lot, on one side's shelf. Not what the lot cost: that is behind cost.view.
+    # The total's id, not the lot's: one lot of a product sold on two sides stands on both, as two lines.
+    id: uuid.UUID
+    product: uuid.UUID
+    name: str
+    side: str
+    lot_number: str
+    expiry_date: dt.date
+    # 0 on the day printed on the box, which is still a good one; below 0 once that day is over (02 §15, item 12).
+    days_left: int
+    quantity: Decimal
+    base_unit: str
+    units: list[SellingUnit]
+
+
+@dataclass(frozen=True)
+class ExpiringLots:
+    # The nearest MOST_EXPIRING of them, and how many there are in all, for Mzigo's button.
+    rows: list[ExpiringLot]
+    count: int
 
 
 def products_on_shelves(rows: QuerySet[Product], sides: Collection[uuid.UUID] | None) -> QuerySet[Product]:
@@ -233,6 +272,51 @@ def _lots(totals: Iterable[StockBalance]) -> list[LotLeft]:
         if total.batch is not None
     ]
     return sorted(lots, key=lambda lot: (lot.expiry_date is None, lot.expiry_date or dt.date.max, lot.lot_number))
+
+
+def expiring_lots(shop: Shop, *, sides: Collection[uuid.UUID] | None, today: dt.date) -> ExpiringLots:
+    """The lots of `shop` that expire soon on `sides`, the ones the person sees (None: every side), and those that have
+    expired already: the nearest date on top, so what must leave the shelf is read first (Jack, STK-11). Soon is each
+    side's own rule on `today`, the shop's day: `expiry.alert_days`, 90 unless the owner changed it. Only lots with
+    something left: a lot sold out has no bottle to look for, and one below 0 (D10) has none either. One whose date
+    nobody could read is not here, as nothing says when it ends; its product's page says so. The same number of
+    questions to the database however many lots. Read inside the shop."""
+    # Each side with the last day that is near enough for it. Asked side by side, as a side may have a value of its own;
+    # a shop has a handful. With no side to see, no lot: an empty Q would match every one of them.
+    near = Q(pk__in=[])
+    for side in Side.objects.order_by("code"):
+        if sides is None or side.pk in sides:
+            days = get_setting(EXPIRY_ALERT_DAYS, shop, side, on=today)
+            near |= Q(location__side_id=side.pk, batch__expiry_date__lte=today + dt.timedelta(days=days))
+    nearest = list(
+        StockBalance.objects.filter(near, quantity__gt=0)
+        # How many there are in all, on each line, counted before the cut to MOST_EXPIRING. In the same question as the
+        # lines: asked by itself, a sale posted between the two could leave three lines under a count of four.
+        .annotate(in_all=Window(Count("id")))
+        .select_related("batch", "product", "location__side")
+        # Then by name as Bidhaa orders names (SORT_NAME there), the lot's number, and the total's id: the page asks
+        # again every minute, and lines of one date must not change places.
+        .order_by("batch__expiry_date", Collate(Lower("product__name"), "C"), "batch__lot_number", "id")[:MOST_EXPIRING]
+    )
+    units = _units_in_use({total.product_id for total in nearest})
+    rows = [
+        ExpiringLot(
+            id=total.pk,
+            product=total.product_id,
+            name=total.product.name,
+            side=total.location.side.name,
+            lot_number=total.batch.lot_number,
+            expiry_date=total.batch.expiry_date,
+            days_left=(total.batch.expiry_date - today).days,
+            quantity=total.quantity,
+            base_unit=total.product.base_unit_id,
+            units=units[total.product_id],
+        )
+        for total in nearest
+        # Always so, by the filter above; said again for mypy, as both may be empty on other rows.
+        if total.batch is not None and total.batch.expiry_date is not None
+    ]
+    return ExpiringLots(rows=rows, count=nearest[0].in_all if nearest else 0)
 
 
 def _units_in_use(products: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[SellingUnit]]:

@@ -1,6 +1,6 @@
 // stock.ts — made-up answers of GET /api/v1/inventory/stock/ for Mzigo's tests (STK-10): a line of the list, a page of
-// it, and one product whole, side by side with its lots. Tests only. Fake data: the made-up MPC of devices.ts, with
-// made-up products and lots.
+// it, and one product whole, side by side with its lots; and of what expires soon (STK-11). Tests only. Fake data: the
+// made-up MPC of devices.ts, with made-up products and lots.
 import type { components } from "@/api/schema";
 
 import { DAWA } from "./devices";
@@ -10,11 +10,16 @@ type SideStock = components["schemas"]["SideStock"];
 type LotLeft = components["schemas"]["LotLeft"];
 type StockRow = components["schemas"]["StockRow"];
 type StockAnswer = components["schemas"]["StockAnswer"];
+type ExpiringLot = components["schemas"]["ExpiringLot"];
+type ExpiringAnswer = components["schemas"]["ExpiringAnswer"];
 
 /** The list's address, as the tests answer it. */
 export const STOCK_ROUTE = "/api/v1/inventory/stock/";
 /** One product's. */
 export const stockRouteOf = (id: string) => `${STOCK_ROUTE}${id}/`;
+
+/** What expires soon. */
+export const EXPIRING_ROUTE = `${STOCK_ROUTE}expiring/`;
 
 /** A bottle, counted whole: Dawa's own word for most of its shelf. `factor`: how much of the base unit is in one. */
 export const bottleOf = (factor: string) => ({
@@ -100,4 +105,30 @@ export function productStock(fields: Partial<ProductStock> = {}): ProductStock {
     sides: [sideStock()],
     ...fields,
   };
+}
+
+/** One lot near its date: Ivermectin's IVM-014 on Dawa's shelf, 8 bottles of 50 ml, 25 days left, unless told otherwise.
+ * Each its own ids. */
+export function expiringLot(fields: Partial<ExpiringLot> = {}): ExpiringLot {
+  return {
+    id: newId(),
+    product: newId(),
+    name: "Ivermectin 1% 50 ml",
+    side: DAWA.name,
+    lot_number: "IVM-014",
+    expiry_date: "2027-01-18",
+    days_left: 25,
+    quantity: "0.400",
+    base_unit: "L",
+    units: [bottleOf("0.050")],
+    ...fields,
+  };
+}
+
+/** What expires soon, on 24 Dec 2026: these lots and no more, unless told otherwise. */
+export function expiringAnswer(
+  rows: ExpiringLot[],
+  fields: Partial<ExpiringAnswer> = {},
+): ExpiringAnswer {
+  return { today: "2026-12-24", count: rows.length, rows, ...fields };
 }

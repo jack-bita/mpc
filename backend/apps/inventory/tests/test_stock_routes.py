@@ -8,13 +8,13 @@
     MFANO     Dawa (D), Vyakula (F)    Baba, the owner; Asha, a seller on Dawa; Baraka, a seller on Vyakula
 
 Whoever works on a side sees that side's stock, a seller too (Jack, STK-10: A), as *Uza* shows it to them one product at
-a time. Each number is the stock book's own (S1): the tests post to the book, never to a total. Fake data only: the repo
-is public (03 §10).
+a time. Each number is the stock book's own (S1): the tests post to the book, never to a total. What expires soon, the
+route's third read, has its own file, test_expiring_route.py. Who asks is in conftest.py, and the goods in shelves.py.
+Fake data only: the repo is public (03 §10).
 """
 
 import datetime as dt
 import uuid
-from collections.abc import Callable, Iterable
 from decimal import Decimal
 from typing import Any
 
@@ -22,143 +22,25 @@ import pytest
 from django.db import connection
 from django.db.models import Sum
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
-from rest_framework.test import APIClient
 
-from apps.catalog.models import Product, ProductSide, TagGroup
+from apps.catalog.models import Product, ProductSide
 from apps.catalog.services import (
-    StartingSide,
-    add_product,
-    add_selling_unit,
-    add_tag,
     archive_product,
     change_product_side,
 )
-from apps.core.permissions import RoleTemplate
 from apps.core.tenancy import shop_context
-from apps.inventory.models import MovementType, StockMovement
-from apps.inventory.services import StockLine, find_or_add_batch, post_movements
-from apps.people.models import StaffMember, User
-from apps.people.services import add_staff, suspend
-from apps.shops.models import Shop, Side, StockLocation
+from apps.inventory.models import StockMovement
+from apps.inventory.tests.shelves import client_for, moves, product, sold
+from apps.people.models import StaffMember
+from apps.people.services import suspend
+from apps.shops.models import Shop, Side
 from apps.shops.selectors import shop_today
-from apps.shops.services import add_side
 
 pytestmark = pytest.mark.django_db
-
-GiveRole = Callable[[StaffMember, RoleTemplate, Side | None], None]
 
 STOCK = "/api/v1/inventory/stock/"
 SOON = dt.date(2027, 1, 18)
 LATER = dt.date(2028, 1, 28)
-
-
-def client_for(staff: StaffMember) -> APIClient:
-    # The office, logged in as `staff` with the roles they hold, and no more: the shared staff clients hold every key,
-    # so they can't show who is refused.
-    client = APIClient()
-    client.force_authenticate(user=staff.user, token=staff)  # type: ignore[arg-type]
-    return client
-
-
-@pytest.fixture
-def foods(shop_a: Shop) -> Side:
-    with shop_context(shop_a):
-        return add_side(shop=shop_a, code="F", name="Vyakula", by=None)
-
-
-@pytest.fixture
-def baba(staff_a2: StaffMember, give_role: GiveRole) -> StaffMember:
-    give_role(staff_a2, RoleTemplate.OWNER, None)
-    return staff_a2
-
-
-@pytest.fixture
-def asha(staff_a: StaffMember, side_a: Side, give_role: GiveRole) -> StaffMember:
-    give_role(staff_a, RoleTemplate.SELLER, side_a)
-    return staff_a
-
-
-@pytest.fixture
-def baraka(shop_a: Shop, foods: Side, give_role: GiveRole) -> StaffMember:
-    user = User.objects.create_user(full_name="Baraka Mfano")
-    with shop_context(shop_a):
-        staff = add_staff(shop=shop_a, user=user, display_name="Baraka", by=None)
-    give_role(staff, RoleTemplate.SELLER, foods)
-    return staff
-
-
-def product(
-    name: str,
-    *sides: Side,
-    unit: str = "kg",
-    sold_as: Iterable[tuple[str, str, str]] = (),
-    lots: bool = False,
-    tag: str | None = None,
-) -> Product:
-    # A product of the sides' shop, with its vipimo as (size, word for one, word for many), the first its default.
-    with shop_context(sides[0].shop_id):
-        shop = sides[0].shop
-        tags = [] if tag is None else [add_tag(shop, tag_id=uuid.uuid7(), group=TagGroup.USE, name=tag, by=None)]
-        item = add_product(
-            shop,
-            product_id=uuid.uuid7(),
-            name=name,
-            base_unit=unit,
-            sides=[StartingSide(side) for side in sides],
-            tags=tags,
-            tracks_batches=lots,
-            by=None,
-        )
-        for factor, one, many in sold_as:
-            add_selling_unit(
-                item,
-                unit_id=uuid.uuid7(),
-                name=f"{one} {factor}",
-                word_one=one,
-                word_many=many,
-                factor=Decimal(factor),
-                is_weighed=one == "kilo",
-                by=None,
-            )
-        return item
-
-
-def moves(
-    item: Product,
-    side: Side,
-    quantity: str,
-    *,
-    lot: str | None = None,
-    ends: dt.date | None = None,
-    type: MovementType = MovementType.RECEIPT,
-) -> None:
-    # Goods in, or out, through the stock's own service, so the book and its totals move together.
-    with shop_context(item.shop_id):
-        batch = (
-            None
-            if lot is None
-            else find_or_add_batch(
-                item,
-                lot_number=lot,
-                expiry_date=ends,
-                received_at=timezone.now(),
-                by=None,
-                unit_cost=Decimal(98765),
-            )
-        )
-        post_movements(
-            type=type,
-            lines=[StockLine(StockLocation.objects.get(side=side, is_default=True), item, Decimal(quantity), batch)],
-            source_type="test_document",
-            source_id=uuid.uuid7(),
-            occurred_at=timezone.now(),
-            by=None,
-        )
-
-
-def sold(item: Product, side: Side, quantity: str, *, lot: str | None = None, ends: dt.date | None = None) -> None:
-    moves(item, side, f"-{quantity}", lot=lot, ends=ends, type=MovementType.SALE)
 
 
 def asked(staff: StaffMember, side: Side, **query: Any) -> Any:

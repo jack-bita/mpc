@@ -16,6 +16,9 @@ import { answer, refusal, sent } from "@/test/fake-server";
 import { render } from "@/test/render";
 import { laptop, LAPTOPS_ROUTE } from "@/test/sales";
 import {
+  EXPIRING_ROUTE,
+  expiringAnswer,
+  expiringLot,
   productStock,
   STOCK_ROUTE,
   stockAnswer,
@@ -55,6 +58,7 @@ beforeEach(() => {
     ]),
   });
   answer("GET", LAPTOPS_ROUTE, { status: 200, body: [DAWAS, VYAKULAS] });
+  answer("GET", EXPIRING_ROUTE, { status: 200, body: expiringAnswer([]) });
   bottlesLeft("4.100");
 });
 
@@ -159,6 +163,50 @@ describe("a page left open", () => {
 
     expect(await screen.findByText("chupa 40")).toBeTruthy();
     expect(await sentLines()).toEqual(["Laptop ya Dawa: imetuma 12:11"]);
+  });
+
+  it("counts again what expires soon, with the shelf", async () => {
+    render(<StockScreen />);
+    expect(
+      await screen.findByRole("link", {
+        name: "Zinazokaribia kuisha muda: 0",
+      }),
+    ).toBeTruthy();
+
+    answer("GET", EXPIRING_ROUTE, {
+      status: 200,
+      body: expiringAnswer([expiringLot()]),
+    });
+    await aMinutePasses();
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Zinazokaribia kuisha muda: 1",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("keeps the last number of what expires soon when a later minute's question fails", async () => {
+    // The last answer is still the best one known, as the list itself keeps its lines: no number would say that nobody
+    // looked, and 0 that nothing expires.
+    answer("GET", EXPIRING_ROUTE, {
+      status: 200,
+      body: expiringAnswer([expiringLot()]),
+    });
+    render(<StockScreen />);
+    const button = { name: /^Zinazokaribia kuisha muda/ };
+    await waitFor(() =>
+      expect(screen.getByRole("link", button).textContent).toMatch(/: 1$/),
+    );
+
+    answer("GET", EXPIRING_ROUTE, FAILED);
+    await aMinutePasses();
+    await waitFor(() => expect(times(EXPIRING_ROUTE)).toBe(2));
+    // A second minute, so the first one's refusal has surely reached the page.
+    await aMinutePasses();
+    await waitFor(() => expect(times(EXPIRING_ROUTE)).toBe(3));
+
+    expect(screen.getByRole("link", button).textContent).toMatch(/: 1$/);
   });
 
   it("keeps one product's own page true too", async () => {

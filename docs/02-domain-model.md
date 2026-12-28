@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.85 · 24 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.86 · 27 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.86** (27 Dec 2026, STK-11): §15, item 12, which batches the expiry alert lists; §21, its words, *Zinazokaribia kuisha muda*. Marked **(v1.86)**.
 
 **Changes in v1.85** (24 Dec 2026, STK-10): §21, the words for a side's stock (*Mzigo*, *Kilichobaki*), for nothing left (*Hakuna*, never *Imeisha*) and for a lot (*Bechi*). Marked **(v1.85)**.
 
@@ -770,7 +772,7 @@ stateDiagram-v2
 9. **Line profit** = line total − base qty × unit cost (unknown if the cost is unknown). A period's profit also shows "unknown on N lines worth TZS X".
 10. **Open-bag difference** = loose kg sold between two openings − bag kg.
 11. **Loss %** (production, jobs) = (input kg − output kg) ÷ input kg.
-12. **Expiry:** days left = expiry − today; alert when ≤ `expiry.alert_days`.
+12. **Expiry:** days left = expiry − today; alert when ≤ `expiry.alert_days`. By the shop's today and the side's own number of days; an expired batch stays in the alert, on top, until nothing is left of it (Jack, STK-11). A batch with nothing left, or with no date, is in none **(v1.86)**.
 13. **Shopping list:** on hand ≤ reorder level, or an open restock request.
 14. **Meal share** **(v1.29)** (worker, day) = the day's meal money ÷ the workers who came that day (on time, late or half, by the decision where there is one; not office duty, as they eat away (Jack: A, WAGE-7) **(v1.63)**) and share meals, by a rate in force that day **(v1.63)**, rounded with the shared function (ADR-0024) to the shop's rounding step that day **(v1.63)**. Nobody else pays for that day, so a worker who came 10 days pays 10 days' shares. The rounded shares may add up to a few shillings off the day's money. A day still waiting for a decision has no share, and deciding it splits its whole date again; a date's money with nobody to share it is paid by nobody **(v1.63)**. A person is counted once, however many of their jobs they came under that date: one who left and was hired again the same day has two days and ate once (Jack: A), so their share is on the job they had first, and the other's is 0. An off day never shares, whatever was decided on it **(v1.65)**.
 
@@ -911,6 +913,7 @@ One word per idea, the same in code, docs and UI. The Swahili is a draft — Jac
 | Contact | Mteja · Msambazaji · Mshirika | Customer · supplier · partner |
 | Stock | Mzigo · Kilichobaki | What is left on a side's shelf, in the shop's own words: *mifuko 26 + kilo 35.5*, *chupa 20*. Nothing left is *Hakuna*, never *Imeisha*, which beside a medicine could be read as an expired one **(v1.85)** |
 | Batch | Bechi | One lot of a medicine, with the number and the expiry date on its box: *inaisha 18/01/2027*, and once that day is past *muda umeisha tangu 18/01/2027* **(v1.85)** |
+| Expiring soon | Zinazokaribia kuisha muda | The batches near their date or past it, the nearest on top: *inaisha 21/01/2027 · siku 25 zimebaki* **(v1.86)** |
 | Delivery | Mzigo umefika | Goods arriving from a supplier |
 | Loss | Upotevu | Stock spilled, damaged or expired |
 | StockCount | Kuhesabu mzigo | Counting the real stock |
