@@ -60,7 +60,7 @@ jobs:
       # for the release branch, the tag and the GitHub release; pull requests for the release PR;
       # issues for the `autorelease:` labels it puts on that PR.
       # Each action is pinned to the exact commit of a release, as in ci.yml; Dependabot updates both.
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app-token
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -70,7 +70,7 @@ jobs:
           permission-pull-requests: write
 
       # No checkout: release-please reads and writes the repo through GitHub's API.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
