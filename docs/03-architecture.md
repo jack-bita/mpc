@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.132 · 30 Dec 2026 · Portion 3 of the planning pack
+**Version:** 1.133 · 30 Dec 2026 · Portion 3 of the planning pack
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.0; updated by `04-build-plan.md` v1.0 (v1.1)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. Key decisions are in §2 (AD3, AD14 and AD16 confirmed with Jack) and are recorded as ADRs 0015–0032 in `docs/adr/`; AD1 is now ADR-0035 **(v1.4)**, then ADR-0041 **(v1.36)**, then ADR-0043 **(v1.57)**, AD3 ADR-0038 **(v1.16)**, and AD18 ADR-0040 **(v1.30)**. Small open items are in the parking lot (§18). The changes this doc made to the domain model are listed in Appendix B and applied in `02-domain-model.md` v1.1.
+
+**Changes in v1.133** (30 Dec 2026, CASH-1's card): §5.5 and §9: a drawer has one session per date, held by a unique rule, in place of one open session at a time (02 M9, v1.87; 04 v1.330). Marked **(v1.133)**.
 
 **Changes in v1.132** (30 Dec 2026): the build order in §16: the rest of R1 is built on the laptop and the demo, the drawer first, while the production server waits for the owner's yes; the server still comes before any real data, and attendance still goes live first (04 v1.329, BP14). Marked **(v1.132)**.
 
@@ -550,8 +552,8 @@ Confirming a one-screen sale:
 **Locks, so two devices at once can't corrupt the numbers:**
 - Balances use atomic increments (`quantity = quantity + change`, insert-or-update), so no update is lost. Stock's: the total's row made at 0 if it is new (`INSERT … ON CONFLICT DO NOTHING`), then the line added by PostgreSQL, never read first (`_add_to_total`, STK-1) **(v1.124)**.
 - Posting stock locks each product it names (`select_for_update(no_key=True)`, in the order of their ids), the lock `change_product` takes too, so a product's batches and base unit can't change while its first line posts (S2, S3, STK-1). Every posting of that product, from any shelf or lot, then takes turns with it until the document commits **(v1.124)**.
-- A document takes its locks in the order it posts, so two documents never each hold what the other needs: the drawer's open session, then the products, then the contact's open debts, then the change-log numbers last **(v1.124)**.
-- Cash posting locks the drawer's open session row, so cash can't land in a session being approved (M8, M9).
+- A document takes its locks in the order it posts, so two documents never each hold what the other needs: the drawer and its session of the day **(v1.133)**, then the products, then the contact's open debts, then the change-log numbers last **(v1.124)**.
+- Cash posting locks the drawer, then its session of the cash's date, so cash can't land in a session being approved (M8, M9) **(v1.133)**.
 - Repayment allocation locks the contact's open debts, so two repayments can't clear the same debt (B1).
 - Change-log numbers are taken last, from the shop's counter row (§6.4).
 - An office row other rows link to is locked with `select_for_update(no_key=True)` **(v1.25)**. Two edits of it still take turns, but a new row that only links to it doesn't wait. A link is checked at its commit with a light lock, which a full lock would block, so two managers acting on each other's devices or jobs would each wait for the other (`editing()`, `_locked`, AUTH-8). One exception: a save that changes a plain unique column takes the full lock anyway, as PostgreSQL counts it as part of the row's key. No service does that today **(v1.26)**.
@@ -965,7 +967,7 @@ frontend/src/
 
 - **Types:** money `numeric(14,2)`, quantities `numeric(14,3)` (a flag's `expected` and `actual` are `numeric(15,3)`, wide enough for either, and its `difference` `numeric(16,3)` **(v1.10)**), times `timestamptz` in UTC, IDs UUIDv7 (`uuid.uuid7()` in Python 3.14, `uuid` v7 in TypeScript).
 - **Indexes lead with `shop`:** stock movements on (shop, location, product, occurred_at); balance entries on (shop, contact, side, occurred_at); the change log on (shop, seq). A trigram index (GIN) for a search is the one exception **(v1.121)**: only one more extension (`btree_gin`) could put `shop` first, and a key every row of a shop shares narrows nothing a word doesn't (CAT-3).
-- **Rules in the database where possible:** `factor > 0`, and a selling unit's factor and product kept as first written (a trigger) **(v1.120)**; floor ≤ jumla ≤ retail *(default)*, in whole shillings **(v1.120)**; no rule of one price row per selling unit and date: of two rows on one day, the one written last counts, so a same-day typo is fixed with a new row, as a setting is (CAT-2) **(v1.120)**; one open session per drawer (partial unique index, M9); the transaction-code index (§5.5); the append-only triggers (§5.6).
+- **Rules in the database where possible:** `factor > 0`, and a selling unit's factor and product kept as first written (a trigger) **(v1.120)**; floor ≤ jumla ≤ retail *(default)*, in whole shillings **(v1.120)**; no rule of one price row per selling unit and date: of two rows on one day, the one written last counts, so a same-day typo is fixed with a new row, as a setting is (CAT-2) **(v1.120)**; one session per drawer and date (a unique rule, M9) **(v1.133)**; the transaction-code index (§5.5); the append-only triggers (§5.6).
 - **Migrations** are reviewed by hand and never edited once applied. Seeds for global tables (units) are data migrations; role templates live in code and are copied into each shop as it is made (§5.8) **(v1.1)**, by `set_up_shop` in `people` **(v1.12)**. Changes that old devices may still rely on go "add the new → move over → remove the old", across releases.
 - **Growth path:** indexes and time-ordered IDs carry us to millions of rows; then BRIN indexes on time columns; then ledgers partitioned by shop or month; a read replica for reports; more app containers behind a load balancer (the app keeps no state of its own).
 

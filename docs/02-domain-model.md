@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.86 · 27 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.87 · 30 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.87** (30 Dec 2026, CASH-1's card): §10 and M9 (§16): a drawer has one day per date, and a day nobody counted never stops the next one's opening (Jack), where M9 said one open session per drawer; a day's opening, and cash for a day nobody opened (04 v1.330). Marked **(v1.87)**.
 
 **Changes in v1.86** (27 Dec 2026, STK-11): §15, item 12, which batches the expiry alert lists; §21, its words, *Zinazokaribia kuisha muda*. Marked **(v1.86)**.
 
@@ -576,12 +578,14 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 `PaymentAllocation` lives in module `sales` (§9) since v1.1.
 
 **DrawerSession** [R1] → Side, PaymentAccount (cash drawer) — one drawer's day. Approving it approves the side's day.
-- `business_date`, `opened_by`, `opening_cash`
+- `business_date`, `opened_by`, `opened_at`, `opening_cash`: the money counted in the drawer before the first sale. One per drawer and date (M9). A day nobody counted stays `open`, and the next day's drawer opens all the same **(v1.87)**
+- Cash taken on a day nobody opened makes the day, with no opening, which a later opening fills: money already taken is never refused **(v1.87)**
 - `status`: `open` → `counted` → `confirmed` → `approved` (the owner can reopen, with a reason)
 - `counted_cash` (blind), `counted_by`, `cash_breakdown` (notes and coins, optional), `expected_cash` (worked out at count time), `difference`, `explanation`, `confirmed_by`, `approved_by`
 - `report_snapshot` ✚ — the day's numbers, frozen at approval. "Send to boss" uses it.
 - `mobile_money_check` (optional): the system's Lipa Namba total vs the phone's statement
-- Opening the drawer works offline ✚; two openings of one drawer → a `drawer_conflict` flag **(v1.1)**
+- Opening the drawer works offline ✚; two openings of one drawer → a `drawer_conflict` flag **(v1.1)**: the first to reach the server counts **(v1.87)**
+- A wrong opening is put right by a manager alone, with a reason, both numbers kept (CASH-4) **(v1.87)**
 
 **MoneyMovement** [R1] → PaymentAccount (+ DrawerSession for cash) — every other money in or out.
 - `kind`: `expense` | `staff_advance` | `withdrawal` (owner takes cash, bank deposit) | `float_in` | `refund` | `supplier_payment` (R1: paying for a delivery; R2: also clears supplier credit) | `salary_payment` (R1b: money handed out from a drawer for a payslip, beside its `PayslipPayment`, §12, WAGE-6 **(v1.72)**) | `side_transfer` (R2: cash handed from one side's drawer to the other's)
@@ -804,7 +808,7 @@ These become database constraints and automated tests.
 - **M6** Slips print only for confirmed sales; reprints say COPY and are logged.
 - **M7** The count is blind: the expected cash is hidden until the count is submitted.
 - **M8** A drawer can't be approved while a device that used it still has unsent records; records arriving after approval raise a `late_record` flag.
-- **M9** One open session per drawer.
+- **M9** One session per drawer and date; one not counted yet never stops the next day's **(v1.87)**.
 - **M10** Expenses, advances and withdrawals need a category or reason and a name; advances name the worker.
 
 **Balances**
