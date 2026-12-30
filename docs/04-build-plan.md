@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.328 · 28 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
+**Version:** 1.329 · 30 Dec 2026 · Portion 4 of the planning pack, updated in portion 5
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.1, `03-architecture.md` v1.0 — now v1.1, v1.2 and v1.1, with Appendix A applied
 **Status:** living document. Everything here is decided unless marked *(default)* — our best guess, safe to change at a stage review. Small open items are in the parking lot (§20). The changes this plan made to the other docs are listed in Appendix A (applied). BP7 and BP16 are ADRs in `docs/adr/`; the working rules for Claude Code are in `CLAUDE.md`.
+
+**Changes in v1.329** (30 Dec 2026, the end of stage 5's cards): Jack's choice: stage 6, the Drugs side, is built before stage 3, on the laptop and the free demo. Why: the server waits for the owner's yes to the budget (OWN-4), and of stage 6's build cards only STK-8 and STK-9 need the server, for OPS-7's scheduler; BP14 already says no rent for an idle server. The server is no longer tied to the end of a stage: it starts between two cards, as soon as the owner says yes, once the card in hand is merged. The cash drawer comes first in stage 6: CASH-1, CASH-2, CTRL-7 and CASH-3, then CASH-4 and CASH-5, which leave the group *Fixing mistakes and closing the day*. Why first: money on paper that doesn't match the cash is problem #1 (01 §4), these six wait for no other card of stage 6, and they end in the daily report the owner reads on his phone. Attendance still goes live first, and no real data exists before stage 3 is done, as before. Stage numbers and card IDs stay as they are (03 v1.132). §1's diagram now shows this order; it still had stage 5 after the server. Marked **(v1.329)**.
 
 **Changes in v1.328** (28 Dec 2026, STK-11 ticked): merged as #475 (Hours 1.5), its issue #474 under the STK epic, closed by the merge; the STK-11 card's eight boxes are ticked, and what was checked is written on it, with the live demo seen as Meneja and as Asha. Marked **(v1.328)**.
 
@@ -680,8 +682,8 @@
 ```mermaid
 flowchart LR
     S0["0 · Groundwork"] --> S1["1 · Foundation"] --> S2["2 · Offline engine"] --> S4["4 · Attendance<br/>built"]
-    S4 --> S3["3 · Ready for real data"] --> L1["Attendance live<br/>R1b"]
-    L1 --> S5["5 · Catalog +<br/>sale skeleton"] --> S6["6 · Drugs side live<br/>R1"] --> S7["7 · R1 follow-ups<br/>R1+"]
+    S4 --> S5["5 · Catalog +<br/>sale skeleton"] --> S6["6 · Drugs side<br/>built"] --> L2["Drugs side live<br/>R1"] --> S7["7 · R1 follow-ups<br/>R1+"]
+    S5 -. "when the owner says yes" .-> S3["3 · Ready for real data"] --> L1["Attendance live<br/>R1b"] --> L2
     S7 --> R2["R2 · Foods side"] --> R3["R3 · Customers"]
 ```
 
@@ -696,7 +698,7 @@ flowchart LR
 | 6 Drugs side live (R1) | The Drugs side runs on it; SmartMauzo and the paper books stop | R1 · Drugs | 100–140 |
 | 7 R1 follow-ups (R1+) | Returns, daily counts, shopping list, exports — the weeks after go-live | R1+ | 25–35 |
 
-Stage 4's build cards run before stage 3: the server is rented only once attendance works on the demo, right before its go-live (BP14) **(v1.74)**. Stage 5 runs before stage 3 too, so the owner sees a sale with products on the demo before the rent starts **(v1.229)**.
+Stage 4's build cards run before stage 3: the server is rented only once attendance works on the demo, right before its go-live (BP14) **(v1.74)**. Stage 5 runs before stage 3 too, so the owner sees a sale with products on the demo before the rent starts **(v1.229)**. Stage 6 is built meanwhile too: stage 3 starts between two of its cards, as soon as the owner says yes to the budget (OWN-4) **(v1.329)**.
 
 Hours = task sizes plus up to 40% for learning, debugging and review: about **350–490 hours** to the Drugs go-live. They are replaced by real numbers after the first ten tasks (§19).
 
@@ -770,8 +772,8 @@ The product, customer, debt and staff sheets (Appendix B) are fixed today, so th
 *Why:* entering hundreds of products with selling units often takes longer than building the import, and the "before" numbers vanish at go-live.
 
 **BP14 — The production server is rented just before the first go-live.** ✚
-Stage 3 always sits right before it: after stage 4's build cards, before ATT-7 and LIVE-1 **(v1.74)**; and after stage 5, built on the laptop and the free demo **(v1.229)**.
-*Why:* no rent for an idle server; the demo covers everything before that, and the owner sees attendance working on it before paying **(v1.74)**, and a shop with products and a sale **(v1.229)**.
+Stage 3 always sits right before it: after stage 4's build cards, before ATT-7 and LIVE-1 **(v1.74)**; and after stage 5, built on the laptop and the free demo **(v1.229)**. It starts as soon as the owner says yes to the budget (OWN-4): the card in hand is finished and merged, and OPS-4 is next. Until then stage 6 is built, on the laptop and the free demo **(v1.329)**.
+*Why:* no rent for an idle server; the demo covers everything before that, and the owner sees attendance working on it before paying **(v1.74)**, and a shop with products and a sale **(v1.229)**. Waiting for his yes must not stop the building, and a card that needs no server is the same work before it or after it **(v1.329)**.
 
 **BP15 — The demo opens without pairing.** ✚
 On the demo only, *Jaribu demo* registers the visitor's browser as a device and shows the demo staff with their PINs (OPS-3).
@@ -1686,7 +1688,7 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Done when:** a release deploys to production after approval; the weekly restore test passes; an alert reaches Jack's phone.
 **You'll learn:** a Linux server and its security; Docker in production; HTTPS with Caddy; backups you can trust; monitoring.
 **Needs:** OWN-3 (name and web address), OWN-4 (budget sign-off).
-**Order:** top to bottom. The stage starts after stage 4's build cards and stage 5, once the owner has seen attendance and a sale with products on the demo and said yes to the budget (OWN-4), and ends before ATT-7 and LIVE-1 (BP14) **(v1.74, v1.229)**.
+**Order:** top to bottom. The stage starts after stage 4's build cards and stage 5, once the owner has seen attendance and a sale with products on the demo and said yes to the budget (OWN-4), and ends before ATT-7 and LIVE-1 (BP14) **(v1.74, v1.229)**. It starts between two cards of stage 6, whichever is in hand on that day **(v1.329)**.
 
 | ID | Task | Size | After | Done when |
 |---|---|---|---|---|
@@ -1706,7 +1708,7 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Done when:** the first full month runs in production, and the system's payslips match the hand-calculated ones — or every difference is explained.
 **You'll learn:** business rules written test-first; time and clocks; dated rules; photos taken offline; office screens and forms.
 **Needs:** OWN-5 (PDPC), OWN-6 (emails), OWN-7 (attendance rules; answered 16 Nov 2026, #55 **(v1.86)**), OWN-8 (workers and daily rates, and who the cook is **(v1.78)**).
-**Order:** top to bottom, before stage 3. ATT-7 and LIVE-1 wait for stage 3: ATT-7 needs OPS-7's scheduler, and no real data exists before the server, its backups and a tested restore **(v1.74)**. Stage 5 is built in between, so ATT-7, LIVE-1 and FOLIO-3 come after stage 5 and stage 3 **(v1.229)**.
+**Order:** top to bottom, before stage 3. ATT-7 and LIVE-1 wait for stage 3: ATT-7 needs OPS-7's scheduler, and no real data exists before the server, its backups and a tested restore **(v1.74)**. Stage 5 is built in between, so ATT-7, LIVE-1 and FOLIO-3 come after stage 5 and stage 3 **(v1.229)**, and before the rest of stage 6 when stage 3 starts in the middle of it **(v1.329)**.
 
 ### SHOP-3 · Settings: the server
 `M` · Claude-led · after CORE-4, PPL-5, SYNC-15 · branch `feat/shop-3-settings-server` **(v1.75)**
@@ -2757,7 +2759,7 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Goal:** products and prices are managed online and found instantly offline; one cash sale travels from the device to the ledgers and back (03 §16, step 8) **(v1.229)**.
 **Done when:** the Playwright test *offline sale → online → stock reduced on the server → pending effect dropped on the device* passes, and the same sale made online; the demo shows it.
 **You'll learn:** search indexes; ledgers with running totals; property-based tests; posting several ledgers in one transaction.
-**Order:** top to bottom. Built before stage 3, on the laptop and the free demo: the owner sees a shop with products and a sale there before the server is rented (BP14) **(v1.229)**.
+**Order:** top to bottom. Built before stage 3, on the laptop and the free demo: the owner sees a shop with products and a sale there before the server is rented (BP14) **(v1.229)**. Stage 6 follows at once, if the owner hasn't said yes yet **(v1.329)**.
 
 ### CORE-8 · Every code the server sends has its sentences
 `S` · Claude-led · after UI-2 · branch `test/core-8-every-code-has-sentences` **(v1.230)**
@@ -3493,7 +3495,18 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 **Done when:** two weeks of real use with paper alongside, the drawer difference explained every day, and the owner agrees to stop the paper.
 **You'll learn:** money flows; approvals; allocation algorithms; imports; reports.
 **Needs:** OWN-9 (product sheet), OWN-10 (madeni book transcribed), OWN-11 (tolerances, credit and discount rules), OWN-12 (SmartMauzo), OWN-13 (backup phone and power bank).
-**Order:** top to bottom, through the groups.
+**Order:** top to bottom, through the groups: the drawer first, as it is problem #1 (01 §4) and waits for no other card here **(v1.329)**. Built on the laptop and the free demo while the server waits for the owner's yes; the day he says it, the card in hand is finished and stage 3 comes next (BP14). STK-8 and STK-9 wait for OPS-7's scheduler, and LIVE-2 for stage 3 and LIVE-1 (BP7) **(v1.329)**.
+
+**The drawer and the day's close** **(v1.329)**
+
+| ID | Task | Size | After | Done when |
+|---|---|---|---|---|
+| CASH-1 | Open the drawer | M | MONEY-1, SYNC-8 | `DrawerSession` opened offline too; one open session per drawer (M9); two openings → `drawer_conflict` flag; cash payments link to the open session |
+| CASH-2 | Money in and out | M | CASH-1 | `MoneyMovement` documents, offline too: expenses (categories), advances (name the worker), withdrawals, float, supplier payments and refunds, each with a reason and a name (M10); the void stamp as CORE-3's *Watch out* says **(v1.16)**; from WAGE-8 **(v1.203)**: `money.advance` is now asked on the whole shop, and one's own is refused, while a drawer is one side's and works offline: decide what the key asks at a drawer, and whether one's own is refused there |
+| CTRL-7 | Say your own side of a flag | M | CTRL-4, SYNC-10 | A worker a flag names writes why, in their own words, after their PIN login on a shop laptop, online: Asha says why her drawer is 3,000 short. Their own flags only, waiting ones, on a page, with the note in a sheet; explaining never closes one (02 §13). Until then Meneja types what they said (Jack, CTRL-4: A). Decide where the laptop says one waits for them **(v1.189)** |
+| CASH-3 | Blind count and expected cash *(Jack-led)* | M | CASH-2, SHOP-3, CTRL-7 **(v1.189)** | The expected cash stays hidden until the count is submitted (M7); E4 as a shared vector; `test_e4_cash_up_expected_163000`; a `cash_difference` flag beyond the tolerance, with its two words, its sentence and its numbers as money on *Tofauti* (CTRL-4) **(v1.189)**; `e2e/blind-cash-up.spec.ts` |
+| CASH-4 | Confirm and approve the day | M | CASH-3, SYNC-5, CTRL-4 | Confirmed by a manager, approved by the owner; blocked while a device holds unsent records (M8); the owner can reopen with a reason; the report snapshot is frozen |
+| CASH-5 | Daily report and *Send to boss* | M | CASH-4, STK-11 | The report per side from the snapshot: sales by method, credit given, debts collected, expenses, expected vs counted cash, items expiring soon; a `wa.me` text to the owner's number; a worker sees their own cash-ups (A4) |
 
 **Selling**
 
@@ -3512,15 +3525,6 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 | MONEY-2 | Payment accounts screen | S | SHOP-2, UI-2 | Lipa Namba numbers and bank accounts, assigned to sides; from SYNC-15: accounts travel to devices with the sides they serve (`payment_account`), so each service that adds, edits, archives or re-links one saves inside `recording_changes(shop)` and names the account, `archive` when it leaves use, as `add_side` names its drawer **(v1.54)** |
 | MONEY-3 | Mobile money and bank payments | M | MONEY-2, SALE-4 | Transaction code required, stored in capitals without spaces; a used code is refused online; an offline duplicate is stored with `duplicate_of` and flagged (M2) |
 | MONEY-4 | Split payments and cash change | M | MONEY-3 | Several payments per sale; cash change for a mobile-money overpay; E3 as a shared vector; `test_e3_lipa_namba_overpay_cash_change` (M3) |
-
-**The drawer**
-
-| ID | Task | Size | After | Done when |
-|---|---|---|---|---|
-| CASH-1 | Open the drawer | M | MONEY-1, SYNC-8 | `DrawerSession` opened offline too; one open session per drawer (M9); two openings → `drawer_conflict` flag; cash payments link to the open session |
-| CASH-2 | Money in and out | M | CASH-1 | `MoneyMovement` documents, offline too: expenses (categories), advances (name the worker), withdrawals, float, supplier payments and refunds, each with a reason and a name (M10); the void stamp as CORE-3's *Watch out* says **(v1.16)**; from WAGE-8 **(v1.203)**: `money.advance` is now asked on the whole shop, and one's own is refused, while a drawer is one side's and works offline: decide what the key asks at a drawer, and whether one's own is refused there |
-| CTRL-7 | Say your own side of a flag | M | CTRL-4, SYNC-10 | A worker a flag names writes why, in their own words, after their PIN login on a shop laptop, online: Asha says why her drawer is 3,000 short. Their own flags only, waiting ones, on a page, with the note in a sheet; explaining never closes one (02 §13). Until then Meneja types what they said (Jack, CTRL-4: A). Decide where the laptop says one waits for them **(v1.189)** |
-| CASH-3 | Blind count and expected cash *(Jack-led)* | M | CASH-2, SHOP-3, CTRL-7 **(v1.189)** | The expected cash stays hidden until the count is submitted (M7); E4 as a shared vector; `test_e4_cash_up_expected_163000`; a `cash_difference` flag beyond the tolerance, with its two words, its sentence and its numbers as money on *Tofauti* (CTRL-4) **(v1.189)**; `e2e/blind-cash-up.spec.ts` |
 
 **Customers and credit**
 
@@ -3547,13 +3551,11 @@ Fonts: Source Sans 3 by default and Atkinson Hyperlegible Next as the second, bo
 | STK-8 | Negative stock | S | SALE-4, OPS-7 | A warning on the sale screen at once; a flag if still negative at day close (D10) |
 | STK-9 | Nightly cache checks | S | STK-1, DEBT-2, OPS-7 | `StockBalance` and `ContactBalance` checked against their ledgers → `balance_mismatch` flag; a `rebuild_balances` command |
 
-**Fixing mistakes and closing the day**
+**Fixing mistakes**
 
 | ID | Task | Size | After | Done when |
 |---|---|---|---|---|
 | SALE-11 | Cancel a sale | M | SALE-6, DEBT-5, CASH-2 | With a reason and an approval; works as a full return, reversing stock, money (a refund from the drawer) and debt; from SALE-2: grow `void_payment` (MONEY-1) to undo the payment's allocations in its transaction, so a voided payment pays no sale **(v1.293)** |
-| CASH-4 | Confirm and approve the day | M | CASH-3, SYNC-5, CTRL-4 | Confirmed by a manager, approved by the owner; blocked while a device holds unsent records (M8); the owner can reopen with a reason; the report snapshot is frozen |
-| CASH-5 | Daily report and *Send to boss* | M | CASH-4, STK-11 | The report per side from the snapshot: sales by method, credit given, debts collected, expenses, expected vs counted cash, items expiring soon; a `wa.me` text to the owner's number; a worker sees their own cash-ups (A4) |
 | SALE-12 | Late sales from the paper book | S | SALE-6, CASH-4 | Entered with the book number and the real time, approved by a manager; a `late_record` flag if the day is already approved |
 | WAGE-6 | Advances and salaries from the drawer | S | CASH-2, WAGE-9 **(v1.205)** | Advances given from the drawer are deducted in the pay, replacing the ones typed by hand on *Advansi* (WAGE-8), never both for one gift of money **(v1.201)**; paying a payslip from a drawer records a `salary_payment`; settle 02 §20, item 14: the cash given to the cook, as the drawer's expense, could fill the day's meal money **(v1.78)** |
 | CTRL-5 | Audit coverage | S | CTRL-2, SALE-11 | Cancels, approvals, price changes and voids write audit events; an audit trail view per record for the owner, from both of CTRL-2's books: `AuditEvent` (what a person did, and why) and `EditEvent` (what changed) **(v1.23)**. Merging them by time, allow a small gap: an audit line's time comes from the app server's clock, a history line's from the database's, two machines on the demo (CTRL-2's review) **(v1.23)** |
