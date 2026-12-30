@@ -2,9 +2,11 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.131 · 27 Dec 2026 · Portion 3 of the planning pack
+**Version:** 1.132 · 30 Dec 2026 · Portion 3 of the planning pack
 **Built from:** `01-product-spec.md` v1.0, `02-domain-model.md` v1.0; updated by `04-build-plan.md` v1.0 (v1.1)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. Key decisions are in §2 (AD3, AD14 and AD16 confirmed with Jack) and are recorded as ADRs 0015–0032 in `docs/adr/`; AD1 is now ADR-0035 **(v1.4)**, then ADR-0041 **(v1.36)**, then ADR-0043 **(v1.57)**, AD3 ADR-0038 **(v1.16)**, and AD18 ADR-0040 **(v1.30)**. Small open items are in the parking lot (§18). The changes this doc made to the domain model are listed in Appendix B and applied in `02-domain-model.md` v1.1.
+
+**Changes in v1.132** (30 Dec 2026): the build order in §16: the rest of R1 is built on the laptop and the demo, the drawer first, while the production server waits for the owner's yes; the server still comes before any real data, and attendance still goes live first (04 v1.329, BP14). Marked **(v1.132)**.
 
 **Changes in v1.131** (27 Dec 2026, STK-11): §5.15, the page of what expires soon, opened from *Mzigo*, and its read; the nightly jobs no longer prepare expiry alerts, as the list is worked out when someone opens it. Marked **(v1.131)**.
 
@@ -1089,9 +1091,8 @@ Planned in detail in `04-build-plan.md`, where stages 0–2 have full task cards
 6. **The walking skeleton, first with the clock-in:** device → outbox → push → posting → ledger → pull, proven end to end on the smallest real document — one table, no money, no stock (04 BP6, SYNC-11).
 7. Attendance is built on the laptop and the demo (stage 4) **(v1.58)**.
 8. Catalog and prices with bootstrap and pull, then **the walking skeleton again, with the sale** (04 stage 5, SALE-4), still on the laptop and the demo, so the owner sees a shop with products before the server's rent starts **(v1.119)**.
-9. The production server, tested backups and alerts, before any real data (stage 3); then attendance goes live (R1b) **(v1.58, v1.119)**.
-
-Then payments, the drawer and cash-up, and the rest of R1.
+9. The rest of R1, still on the laptop and the demo: the drawer and its count first, then payments, credit, deliveries and imports (04 stage 6) **(v1.132)**.
+10. The production server, tested backups and alerts, before any real data (stage 3); then attendance goes live (R1b) **(v1.58, v1.119)**. It starts as soon as the owner says yes to its budget, between two cards of step 9 **(v1.132)**.
 
 ## 17. Code rules ✚
 
