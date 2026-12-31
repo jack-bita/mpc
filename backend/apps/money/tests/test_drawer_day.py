@@ -151,7 +151,8 @@ def test_opening_past_the_column_refused(shop_a: Shop, side_a: Side, staff_a: St
 def test_whole_opening_with_extra_zeros_kept(
     shop_a: Shop, side_a: Side, staff_a: StaffMember, device_a: Device
 ) -> None:
-    # A laptop's document may carry "20000.000": still 20,000, so it is kept, never refused for its places.
+    # Code that calls the service may hand it 20000.000: still 20,000, so it is kept, never refused for its places. A
+    # laptop's document can't carry it: its shape takes two places at most (documents.py).
     _open(side_a, staff_a, device_a, opening_cash=Decimal("20000.000"))
     [day] = _days(shop_a)
     assert day.opening_cash == MORNING_CASH
