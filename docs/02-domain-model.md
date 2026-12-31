@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.87 · 30 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.88 · 31 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.88** (31 Dec 2026, CASH-1): §10, the most a drawer's opening may be on the screen (Jack); §21, *Droo* and *Fungua droo* (04 v1.331). Marked **(v1.88)**.
 
 **Changes in v1.87** (30 Dec 2026, CASH-1's card): §10 and M9 (§16): a drawer has one day per date, and a day nobody counted never stops the next one's opening (Jack), where M9 said one open session per drawer; a day's opening, and cash for a day nobody opened (04 v1.330). Marked **(v1.87)**.
 
@@ -585,6 +587,7 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 - `report_snapshot` ✚ — the day's numbers, frozen at approval. "Send to boss" uses it.
 - `mobile_money_check` (optional): the system's Lipa Namba total vs the phone's statement
 - Opening the drawer works offline ✚; two openings of one drawer → a `drawer_conflict` flag **(v1.1)**: the first to reach the server counts **(v1.87)**
+- The screen refuses an opening of 10,000,000 or more: a packet's code scanned into the box, or a zero too many **(v1.88)**
 - A wrong opening is put right by a manager alone, with a reason, both numbers kept (CASH-4) **(v1.87)**
 
 **MoneyMovement** [R1] → PaymentAccount (+ DrawerSession for cash) — every other money in or out.
@@ -922,6 +925,8 @@ One word per idea, the same in code, docs and UI. The Swahili is a draft — Jac
 | Loss | Upotevu | Stock spilled, damaged or expired |
 | StockCount | Kuhesabu mzigo | Counting the real stock |
 | DrawerSession | Hesabu ya droo | One drawer's day |
+| The cash drawer | Droo | Where a side's cash is kept; *Droo* at the counter is its page **(v1.88)** |
+| Opening the drawer | Fungua droo | The money counted in it each morning, before the first sale: *Pesa zilizomo* **(v1.88)** |
 | Expense | Matumizi | Money paid out for the shop |
 | Advance | Advansi | Money a worker takes before payday |
 | MealMoney | Hela ya chakula | The day's money for the workers' meals, which they pay for out of their pay **(v1.29)** |
