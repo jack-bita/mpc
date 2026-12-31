@@ -12,8 +12,9 @@ and its own days, or the shop as the demo makes it, takes `from_last_month`, and
 browser tests (make check-e2e) always run it whole.
 
 And without its past sales (DATA-9), for the same reason: up to some 500 more pushes on the whole span, each with more
-rows than a tap. The demo's two laptops are paired all the same. A test about the sales takes `with_past_sales`, beside
-the span it needs; the rules they keep are proven with no database (test_past_sales.py).
+rows than a tap. Nor the mornings its drawers were opened (CASH-1), some 100 more, which only a day's sales give a
+meaning. The demo's two laptops are paired all the same. A test about either takes `with_past_sales`, beside the span it
+needs, and gets both; the rules they keep are proven with no database (test_past_sales.py, test_past_openings.py).
 """
 
 from datetime import date, timedelta
@@ -24,8 +25,9 @@ from apps.demo import services
 
 # The demo's own first day, read once as the module is loaded, before any test replaces it.
 HISTORY_STARTS = services._history_starts
-# And what the seed sends as its sales, read the same way.
+# And what the seed sends as its sales, and as its drawers' openings, read the same way.
 PAST_SALES = services._past_sales
+PAST_OPENINGS = services._past_openings
 
 # DATA-8's span, which holds every newest day: the odd days, the forgotten meal money and the advances counted back
 # from yesterday reach 13 working days back, and 21 days hold 18.
@@ -55,9 +57,12 @@ def from_last_month(monkeypatch: pytest.MonkeyPatch, no_days_before_today: None)
 @pytest.fixture(autouse=True)
 def no_past_sales(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(services, "_past_sales", lambda today, zone: [])
+    monkeypatch.setattr(services, "_past_openings", lambda today, zone: [])
 
 
 @pytest.fixture
 def with_past_sales(monkeypatch: pytest.MonkeyPatch, no_past_sales: None) -> None:
-    # After the autouse fixture, which it names so it runs first: the demo's own sales again.
+    # After the autouse fixture, which it names so it runs first: the demo's own sales again, and the openings before
+    # them.
     monkeypatch.setattr(services, "_past_sales", PAST_SALES)
+    monkeypatch.setattr(services, "_past_openings", PAST_OPENINGS)

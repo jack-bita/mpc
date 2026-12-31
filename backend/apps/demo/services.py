@@ -39,6 +39,11 @@ laptop's sales do (apps/demo/sending.py, which sends the taps as well): Dawa's f
 Vyakula's from a second one, Laptop ya Vyakula, as a sale is of the side of the laptop that made it (SALE-15). None is
 dated the day the demo is made: that day's sales are its visitors'.
 
+And each of those days starts with its two drawers opened (CASH-1), as a shop's does since Uza waits for the drawer: by
+whoever came first of those who may count it, with made-up change, before the side's first sale
+(apps/demo/past_openings.py), sent as the sales are. Today's two are left closed, so a visitor meets Uza's question,
+and answers it.
+
 And three flags for Meneja's Tofauti (CTRL-4), made by Laptop ya Dawa's pushes: one of its taps is sent last, after the
 later records, so its missing number is flagged and then closed by the system, as a late record's is; and after its last
 record it sends one the server doesn't know, one number too far, so a missing number and a refused record both wait.
@@ -80,9 +85,9 @@ Once a day, not on every start (DATA-1's plan, 8 Nov 2026): the free demo sleeps
 and every wake-up runs its start again. A visitor back from a break should find the PIN screen with their work still
 there (the idle lock, UI-4), so a start keeps a demo shop made today, in the shop's own time, and makes it again only
 when it was made on an earlier day, or lacks a rule, a closure, a person's extra key or rate, the taps, the meal money
-or the advances or the sales of the days before today, or the flags this seed sets, or its products or their goods, as a
-demo an older seed made that morning does on a deploy's day (ATT-2, ATT-8, #275, WAGE-1, DATA-8, WAGE-7, WAGE-8, CTRL-4,
-CAT-3, DATA-9). `fresh=True` makes it again whatever its day.
+or the advances or the sales or the drawers' openings of the days before today, or the flags this seed sets, or its
+products or their goods, as a demo an older seed made that morning does on a deploy's day (ATT-2, ATT-8, #275, WAGE-1,
+DATA-8, WAGE-7, WAGE-8, CTRL-4, CAT-3, DATA-9, CASH-1). `fresh=True` makes it again whatever its day.
 
 Made through the services, as a real shop is set up (set_up_shop, add_staff, assign_role, set_pin), never by writing
 rows: the demo can't hold anything a real shop couldn't, and a service that changes its rules changes the demo too.
@@ -122,9 +127,11 @@ from apps.core.permissions import Permission, RoleTemplate
 from apps.core.settings_registry import ATTENDANCE_ON, LATE_FINE, SECOND_FINE, SettingKey
 from apps.core.tenancy import shop_context
 from apps.demo.goods import goods_arrivals, holds_its_goods, put_goods_on_the_shelves
+from apps.demo.past_openings import PastOpening, past_openings
 from apps.demo.past_sales import PastSale, Shift, past_sales
 from apps.demo.products import holds_its_products, picture_the_products, stock_the_shop
 from apps.demo.sending import CLOCK_LAPTOP_SIDE, DEMO_UNKNOWN_TYPE, send_the_records, tap_record
+from apps.money.models import DrawerSession
 from apps.people.models import Device, PermissionGrant, Role, StaffMember, User
 from apps.people.services import (
     add_staff,
@@ -412,6 +419,7 @@ def seed_demo(*, fresh: bool = False) -> Seeded:
         and _holds_its_rates(shop)
         and _holds_its_taps(shop)
         and _holds_its_sales(shop)
+        and _holds_its_openings(shop)
         and _holds_its_meals(shop)
         and _holds_its_advances(shop)
         and _holds_its_flags(shop)
@@ -561,6 +569,16 @@ def _holds_its_sales(shop: Shop) -> bool:
     with shop_context(shop):
         held = Sale.objects.filter(business_date__lt=today).count()
     return held >= len(_past_sales(today, ZoneInfo(shop.timezone)))
+
+
+def _holds_its_openings(shop: Shop) -> bool:
+    # Whether today's demo holds the drawers' openings of the days before today (CASH-1): as for its sales, whose cash a
+    # demo an older seed made keeps in no drawer's day. Counted, the opened days alone: a visitor opens today's, and a
+    # day opened is never deleted (rule 7).
+    today = shop_today(shop)
+    with shop_context(shop):
+        held = DrawerSession.objects.filter(business_date__lt=today, opened_at__isnull=False).count()
+    return held >= len(_past_openings(today, ZoneInfo(shop.timezone)))
 
 
 def _holds_its_meals(shop: Shop) -> bool:
@@ -798,6 +816,12 @@ def _past_sales(today: date, zone: ZoneInfo) -> list[PastSale]:
     return past_sales(_shifts(_demo_taps(today, zone)), goods_arrivals(_history_starts(today), today))
 
 
+def _past_openings(today: date, zone: ZoneInfo) -> list[PastOpening]:
+    # The mornings the drawers were opened on the days before `today` (CASH-1), by who came. From the date and the zone
+    # alone, as the sales are, so the seed's check counts them (_holds_its_openings) without reading the shop's rows.
+    return past_openings(_shifts(_demo_taps(today, zone)))
+
+
 def _odd_day(person: DemoPerson, back: int, day: date, last_month: list[date]) -> OddDay | LastMonthDay | None:
     # The person's odd day on `day`, the `back`-th working day before today, if it is one: one of the newest, counted
     # back (OddDay, DATA-8), or one of last month's own, counted forward among its working days, `last_month`
@@ -812,8 +836,8 @@ def _odd_day(person: DemoPerson, back: int, day: date, last_month: list[date]) -
 
 
 def _send_the_days_before(shop: Shop, laptops: dict[str, Device], people: dict[str, StaffMember], today: date) -> None:
-    # The taps and the sales of the days before `today`, the shop's day it was made from, sent by the demo's two laptops
-    # (apps/demo/sending.py). `people`: everyone's job in this shop, by nickname.
+    # The taps, the drawers' openings and the sales of the days before `today`, the shop's day it was made from, sent by
+    # the demo's two laptops (apps/demo/sending.py). `people`: everyone's job in this shop, by nickname.
     zone = ZoneInfo(shop.timezone)
     last_heard = datetime.combine(_history_starts(today), LAST_HEARD, tzinfo=zone)
     taps = [
@@ -823,7 +847,14 @@ def _send_the_days_before(shop: Shop, laptops: dict[str, Device], people: dict[s
     # Whose record the server refuses (CTRL-4): Asha's, who sells on the side of the laptop that sends it.
     seller = next(person for person in PEOPLE if person.side == CLOCK_LAPTOP_SIDE)
     send_the_records(
-        shop, laptops, people, taps, _past_sales(today, zone), refused_of=people[seller.display_name], today=today
+        shop,
+        laptops,
+        people,
+        taps,
+        _past_openings(today, zone),
+        _past_sales(today, zone),
+        refused_of=people[seller.display_name],
+        today=today,
     )
 
 
