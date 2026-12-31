@@ -1196,6 +1196,46 @@ describe("the way to Uza (SALE-3)", () => {
   });
 });
 
+describe("the way to Droo (CASH-1)", () => {
+  const droo = () => screen.queryByRole("link", { name: "Droo" });
+  /** Neema's row on the laptop, holding `permissions` on Dawa, this laptop's side. */
+  const neemaMay = (permissions: string[]) =>
+    theLaptopKnows({
+      ...rowOf(NEEMA),
+      permissions: {
+        every_side: [],
+        sides: [{ side: DAWA.id, permissions }],
+      },
+    });
+
+  it("is on the welcome of whoever may count the drawer, between Uza and Mahudhurio", async () => {
+    await neemaMay([...SELLING_KEYS, "drawer.count"]);
+    await attendanceSwitchedOn();
+    theLaptop(NEEMA);
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await screen.findByRole("heading", { name: "Karibu, Neema" });
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("link")
+          .slice(0, 3)
+          .map((link) => link.textContent),
+      ).toEqual(["Uza", "Droo", "Mahudhurio"]),
+    );
+    expect(droo()?.getAttribute("href")).toMatch(/^\/drawer\/?$/);
+  });
+
+  it("isn't on the welcome of a seller who may not count it", async () => {
+    await neemaMay([...SELLING_KEYS]);
+    theLaptop(NEEMA);
+    render(<AtTheDevice device={DAWA_LAPTOP} />);
+    await screen.findByRole("link", { name: "Uza" });
+
+    expect(droo()).toBeNull();
+  });
+});
+
 describe("records not sent yet, at Toka (SYNC-12)", () => {
   /** Puts `count` clock-ins in the laptop's outbox, waiting to be sent. */
   async function waitingOnTheLaptop(count: number) {

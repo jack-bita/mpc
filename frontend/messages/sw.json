@@ -567,7 +567,7 @@
         "withdraw": "Kutoa pesa kwenye droo"
       },
       "drawer": {
-        "count": "Kuhesabu droo",
+        "count": "Kufungua na kuhesabu droo",
         "confirm": "Kuthibitisha droo iliyohesabiwa",
         "approve": "Kuidhinisha siku"
       },
@@ -1588,12 +1588,34 @@
       }
     }
   },
+  "drawer": {
+    "title": "Droo",
+    "notAllowed": "Huna ruhusa ya kufungua droo ya upande huu. Mwenye duka anaweza kukupa ruhusa hiyo.",
+    "noDrawer": "Upande huu hauna droo ya pesa kwenye kompyuta hii. Mwambie meneja.",
+    "closed": "Droo ya {side} bado haijafunguliwa leo.",
+    "open": "Fungua droo",
+    "opened": "Droo ya {side} imefunguliwa.",
+    "openedBy": "Leo saa {time} · {name} · {amount}",
+    "unknownPerson": "Mfanyakazi asiyejulikana",
+    "sheet": {
+      "title": "Fungua droo",
+      "count": "Hesabu pesa zilizomo kwenye droo sasa, kisha andika jumla yake.",
+      "amount": "Pesa zilizomo",
+      "save": "Fungua",
+      "empty": "Andika kiasi cha pesa. Kama droo haina kitu, andika 0.",
+      "notWhole": "Andika shilingi nzima kwa tarakimu, mfano 20,000.",
+      "firstSync": "Subiri kidogo: kompyuta hii bado inaleta data za duka kwa mara ya kwanza. Jaribu tena baada ya muda mfupi.",
+      "failed": "Droo haikufunguliwa. Jaribu tena; ikishindikana tena, mwambie meneja."
+    }
+  },
   "needsAttention": {
     "title": "Kumbukumbu zilizokataliwa na seva",
     "clock": "{name}: {action}, saa {time}",
     "clockOnDay": "{name}: {action}, {date} saa {time}",
     "sale": "{name}: Mauzo, risiti {number}, {total}, saa {time}",
     "saleOnDay": "{name}: Mauzo, risiti {number}, {total}, {date} saa {time}",
+    "opening": "{name}: Kufungua droo, {amount}, saa {time}",
+    "openingOnDay": "{name}: Kufungua droo, {amount}, {date} saa {time}",
     "other": "Kumbukumbu namba {number}",
     "otherOnDay": "Kumbukumbu namba {number}, {date}",
     "unknownPerson": "Mfanyakazi asiyejulikana",

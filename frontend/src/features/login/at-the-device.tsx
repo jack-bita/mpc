@@ -8,9 +8,10 @@
 //                       being ended
 // Either way: "Karibu, Asha", her name and the side she works on in the bar, all in her own language and
 // font (UI-9), Toka and Badilisha mtu, and the idle lock. The counter's screens either way: Uza, for whoever may
-// sell on this laptop's side (SALE-3), Mahudhurio and Kompyuta hii. Mzigo, what is left on the person's sides
-// (STK-10), Siku na malipo yangu, a worker's own days and pay (WAGE-4), Mipangilio yangu, and Hela ya chakula for
-// whoever the owner gave its key (WAGE-7), only by the server: the office screens need its session.
+// sell on this laptop's side (SALE-3), Droo, for whoever may count its drawer (CASH-1), Mahudhurio and Kompyuta
+// hii. Mzigo, what is left on the person's sides (STK-10), Siku na malipo yangu, a worker's own days and pay
+// (WAGE-4), Mipangilio yangu, and Hela ya chakula for whoever the owner gave its key (WAGE-7), only by the server:
+// the office screens need its session.
 //
 // Nobody here, the PIN login shows, with its tiles from the laptop's own copy (SYNC-10):
 //   `me` refused, under 500        nobody here, or a session the server ended, with why
@@ -47,6 +48,7 @@ import { AppFrame } from "@/components/app-frame";
 import { Button, ButtonLink } from "@/components/design/button";
 import { OfflineBanner } from "@/components/offline-banner";
 import type { ThisDevice } from "@/features/devices/this-device";
+import { DRAWER_PAGE, mayOpenDrawer } from "@/features/drawer/may-open-drawer";
 import { MEAL_MONEY_PAGE, mayRecordMeals } from "@/features/meals/meal-money";
 import { MY_DAYS_AND_PAY_PAGE } from "@/features/mine/mine";
 import { useFollowThePerson } from "@/features/people/follow-the-person";
@@ -104,6 +106,7 @@ export function AtTheDevice({
   const mealMoney = useTranslations("mealMoney");
   const mine = useTranslations("mine");
   const attendance = useTranslations("attendance");
+  const drawer = useTranslations("drawer");
   const sale = useTranslations("sale");
   const stock = useTranslations("stockPage");
   const thisLaptop = useTranslations("thisLaptop");
@@ -364,6 +367,14 @@ export function AtTheDevice({
             {rowHere && maySell(rowHere, device.homeSide.id) && (
               <ButtonLink href={SALE_PAGE} size="normal">
                 {sale("title")}
+              </ButtonLink>
+            )}
+            {/* The side's cash drawer (CASH-1), beside Uza, as Jack drew it: opened each morning before the first sale. A
+                counter screen, so by the counter's note as Uza; and only for whoever may count this laptop's side's
+                drawer. */}
+            {rowHere && mayOpenDrawer(rowHere, device.homeSide.id) && (
+              <ButtonLink href={DRAWER_PAGE} size="normal">
+                {drawer("title")}
               </ButtonLink>
             )}
             {/* The counter's first screen (SYNC-11): clocking in and out. Online or offline alike, as the

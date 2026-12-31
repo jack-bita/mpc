@@ -10,9 +10,7 @@
 import type { Big } from "big.js";
 
 import { Decimal } from "@/lib/decimal";
-
-/** The longest amount the box takes: twelve digits of shillings, which a money column holds with its two places. */
-export const CASH_DIGITS = 12;
+import { CASH_DIGITS } from "@/lib/typed-amount";
 
 /** Change this big is no customer's: the largest note is 10,000, so nobody hands over 100,000 more than they owe. It is
  * a zero too many, or a product scanned while the keyboard is in this box: a scanner types its code here and presses

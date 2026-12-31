@@ -12,12 +12,13 @@ import { useCallback, useRef, useState } from "react";
 
 import { useThisDevice } from "@/features/devices/this-device";
 import { usePersonAtCounter } from "@/features/login/at-the-counter";
+import { drawerOf } from "@/offline/drawer";
 import { NeverFilled, saveWithReceipt } from "@/offline/outbox";
 import { usePaymentAccounts } from "@/offline/reference";
 import { useShopDatabase } from "@/offline/this-shop";
 
 import { cashBack } from "./cash";
-import { drawerOf, type Held, saleDocument, whyHeld } from "./confirm";
+import { type Held, saleDocument, whyHeld } from "./confirm";
 import type { SaleLine } from "./lines";
 import type { LineStocks } from "./stock-warning";
 

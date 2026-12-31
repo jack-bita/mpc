@@ -10,15 +10,13 @@ import { useTranslations } from "use-intl";
 
 import { Field } from "@/components/design/field";
 import { formatMoney } from "@/lib/format";
+import { CASH_LETTERS } from "@/lib/typed-amount";
 
-import { CASH_DIGITS, cashBack } from "./cash";
+import { cashBack } from "./cash";
 
 /** How soon after the keyboard comes to an empty box an Enter is still the last box's: a seller who presses twice.
  * Longer than two quick presses, shorter than looking at the *Jumla* and choosing to confirm. */
 const SECOND_PRESS_MS = 500;
-
-/** A comma between each three digits: twelve digits written as 999,999,999,999. */
-const CASH_LETTERS = CASH_DIGITS + 3;
 
 export function CashBox({
   typed,

@@ -7,10 +7,10 @@
 // never reached the attendance book. So someone must see it, and the manager decide: the counter lists each,
 // read live (useNeedsAttention, outbox.ts), with what it was, why, and "tell the manager".
 //
-// Here, beside the counter's frame, for every counter screen: the clock-in screen shows it (SYNC-11), and the sale
-// screen (SALE-4); the payment screens can show it the same way. A record is named by its kind when the counter
-// knows it (a clock-in: who, which tap, when; a sale: who, its receipt, its total, when), else by its number on
-// this laptop.
+// Here, beside the counter's frame, for every counter screen: the clock-in screen shows it (SYNC-11), the sale
+// screen (SALE-4) and the Droo page (CASH-1); the payment screens can show it the same way. A record is named by its
+// kind when the counter knows it (a clock-in: who, which tap, when; a sale: who, its receipt, its total, when; a
+// drawer's opening: who, how much, when), else by its number on this laptop.
 //
 // "use client": it asks use-intl for words, and reads the laptop's database, in the browser only.
 "use client";
@@ -24,6 +24,7 @@ import { useRefusedRecordWords } from "@/i18n/refused-record";
 import { Decimal } from "@/lib/decimal";
 import { dayPart, formatDate, formatMoney, formatTime } from "@/lib/format";
 import { CLOCK, useClockDay } from "@/offline/clock-today";
+import { DRAWER_OPENING, openingIn } from "@/offline/drawer";
 import { type SetAside, useNeedsAttention } from "@/offline/outbox";
 import { SALE } from "@/offline/receipts";
 import { useStaff } from "@/offline/reference";
@@ -73,9 +74,9 @@ export function NeedsAttention() {
     staff.find((row) => row.id === staffId)?.display_name ?? t("unknownPerson");
 
   /** What the record was: a clock-in by who, which tap and when; a sale by who, the number on the customer's paper, its
-   * total and when, so the manager finds it by that paper; any other kind by its number. Made on another day, with its
-   * date: a record set aside stays on the laptop until someone clears it (04 §20), so Monday's must not read as today's
-   * on Friday. */
+   * total and when, so the manager finds it by that paper; a drawer's opening by who, how much and when, so he can ask
+   * whoever counted it; any other kind by its number. Made on another day, with its date: a record set aside stays on
+   * the laptop until someone clears it (04 §20), so Monday's must not read as today's on Friday. */
   function whatItWas({ document, device_seq }: SetAside): string {
     const day = shopToday(zone, Date.parse(document.client_time));
     const date = day === today ? null : formatDate(document.client_time, zone);
@@ -101,6 +102,18 @@ export function NeedsAttention() {
         time,
       };
       return date ? t("saleOnDay", { ...sale, date }) : t("sale", sale);
+    }
+    const opened =
+      document.type === DRAWER_OPENING ? openingIn(document.payload) : null;
+    if (opened !== null) {
+      const opening = {
+        name: nameOf(document.created_by),
+        amount: formatMoney(new Decimal(opened.cash)),
+        time,
+      };
+      return date
+        ? t("openingOnDay", { ...opening, date })
+        : t("opening", opening);
     }
     return date
       ? t("otherOnDay", { number: device_seq, date })

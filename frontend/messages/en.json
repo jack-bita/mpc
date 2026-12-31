@@ -567,7 +567,7 @@
         "withdraw": "Take money out of a drawer"
       },
       "drawer": {
-        "count": "Count a drawer",
+        "count": "Open and count a drawer",
         "confirm": "Confirm a counted drawer",
         "approve": "Approve the day"
       },
@@ -1588,12 +1588,34 @@
       }
     }
   },
+  "drawer": {
+    "title": "Drawer",
+    "notAllowed": "You may not open this side's drawer. The shop's owner can give you that permission.",
+    "noDrawer": "This side has no cash drawer on this laptop. Tell the manager.",
+    "closed": "{side}'s drawer hasn't been opened yet today.",
+    "open": "Open the drawer",
+    "opened": "{side}'s drawer is open.",
+    "openedBy": "Today at {time} · {name} · {amount}",
+    "unknownPerson": "Unknown worker",
+    "sheet": {
+      "title": "Open the drawer",
+      "count": "Count the money in the drawer now, then type the total.",
+      "amount": "Money in the drawer",
+      "save": "Open",
+      "empty": "Type the amount. If there is nothing in the drawer, type 0.",
+      "notWhole": "Type whole shillings in digits, for example 20,000.",
+      "firstSync": "Wait a moment: this laptop is still getting the shop's data for the first time. Try again shortly.",
+      "failed": "The drawer was not opened. Try again; if it fails again, tell the manager."
+    }
+  },
   "needsAttention": {
     "title": "Records the server refused",
     "clock": "{name}: {action}, at {time}",
     "clockOnDay": "{name}: {action}, {date} at {time}",
     "sale": "{name}: Sale, receipt {number}, {total}, at {time}",
     "saleOnDay": "{name}: Sale, receipt {number}, {total}, {date} at {time}",
+    "opening": "{name}: Opening the drawer, {amount}, at {time}",
+    "openingOnDay": "{name}: Opening the drawer, {amount}, {date} at {time}",
     "other": "Record number {number}",
     "otherOnDay": "Record number {number}, {date}",
     "unknownPerson": "Unknown worker",

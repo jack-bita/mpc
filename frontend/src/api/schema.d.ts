@@ -3616,7 +3616,7 @@ export interface components {
          *     * `money.expense` - Pay an expense
          *     * `money.advance` - Give a worker an advance
          *     * `money.withdraw` - Take money out of a drawer
-         *     * `drawer.count` - Count a drawer
+         *     * `drawer.count` - Open and count a drawer
          *     * `drawer.confirm` - Confirm a counted drawer
          *     * `drawer.approve` - Approve the day
          *     * `staff.manage` - Add workers and give them roles
