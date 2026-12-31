@@ -8,11 +8,13 @@
 //
 // Someone who sells but may not count this side's drawer (mayOpenDrawer) has no button, and reads whom to ask.
 //
-// When it shows is the sale's to say (sale.tsx): between two sales, never over one.
+// When it shows is the sale's to say (sale.tsx): between two sales, never over one. It takes the search's place, so it
+// takes the keyboard too: to the button, so Enter opens the drawer, or to the words for someone with no button.
 //
 // "use client": it asks use-intl for words, in the browser.
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
 
 import { useThisDevice } from "@/features/devices/this-device";
@@ -31,13 +33,27 @@ export function DrawerFirst({
   const drawer = useTranslations("drawer");
   const device = useThisDevice();
   const row = usePersonAtCounter()?.row;
-  // Never missing here, as the sale shows only to someone who may sell at this laptop; asked for the type checker.
-  if (!row || !device) return null;
+  // Undefined for the moment her row takes to be read again here: nothing is drawn until then.
+  const may =
+    row && device ? mayOpenDrawer(row, device.homeSide.id) : undefined;
 
-  const may = mayOpenDrawer(row, device.homeSide.id);
+  const place = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The search or the cash box she stood in went as this came, and the browser then gives the keyboard to the page
+    // itself, where Enter does nothing. Only then: someone on *Toka* as midnight passes stays there.
+    if (may === undefined || document.activeElement !== document.body) return;
+    (place.current?.querySelector("button") ?? words.current)?.focus();
+  }, [may]);
+
+  if (!row || !device) return null;
   return (
-    <div className="grid max-w-md gap-6">
-      <div className="grid gap-2 text-lg">
+    <div ref={place} className="grid max-w-md gap-6">
+      <div
+        ref={words}
+        tabIndex={-1}
+        className="grid gap-2 text-lg outline-none"
+      >
         <p>{drawer("closed", { side: device.homeSide.name })}</p>
         <p>{t(may ? "openFirst" : "askManager")}</p>
       </div>

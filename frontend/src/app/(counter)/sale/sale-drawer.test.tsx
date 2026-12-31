@@ -204,6 +204,12 @@ describe("the drawer's day ending with a customer at the counter", () => {
   });
   const midnightPasses = () =>
     act(() => vi.advanceTimersByTimeAsync(DAY_CHECK_EVERY));
+  /** A bag on the sale, still there past midnight. */
+  const aSaleOverMidnight = async () => {
+    await waitFor(() => expect(search()).not.toBeNull());
+    await addsABag();
+    await midnightPasses();
+  };
 
   it("never takes away a sale on the screen, and asks once it is kept", async () => {
     await uza();
@@ -236,6 +242,75 @@ describe("the drawer's day ending with a customer at the counter", () => {
 
     expect(await screen.findByText(CLOSED)).toBeDefined();
     expect(search()).toBeNull();
+    // The search she stood in is gone: Enter opens the drawer, with no hunt for the mouse (keyboard first, 03 §14).
+    await waitFor(() => expect(document.activeElement).toBe(openButton()));
+  });
+
+  it.each([
+    ["confirmed", confirms],
+    [
+      "emptied by its line's ✕",
+      () => {
+        fireEvent.click(screen.getByRole("button", { name: /^Ondoa/ }));
+      },
+    ],
+    [
+      "cleared from its sheet",
+      async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Futa mauzo yote" }),
+        );
+        const sheet = await screen.findByRole("dialog", undefined, {
+          timeout: 5000,
+        });
+        fireEvent.click(within(sheet).getByRole("button", { name: "Futa" }));
+      },
+    ],
+  ])(
+    "hands the keyboard to Fungua droo once the sale is %s",
+    async (_how, ends) => {
+      await uza();
+      await aSaleOverMidnight();
+
+      await ends();
+
+      await screen.findByText(CLOSED);
+      await waitFor(() => expect(document.activeElement).toBe(openButton()));
+      // And it stays: a sheet moves the keyboard a moment after it goes.
+      await act(() => new Promise((done) => setTimeout(done, 100)));
+      expect(document.activeElement).toBe(openButton());
+    },
+  );
+
+  it("hands it to the words for a seller with no button, so a screen reader reads whom to ask", async () => {
+    await theLaptopKnows(SELLS_ONLY);
+    await uza(SELLS_ONLY);
+    await aSaleOverMidnight();
+
+    await confirms();
+
+    await screen.findByText(ASK);
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(CLOSED + ASK),
+    );
+  });
+
+  it("never takes the keyboard from where she put it", async () => {
+    await uza();
+    // The search has taken the keyboard first, or it would take it from Toka after.
+    await waitFor(() => {
+      expect(search()).not.toBeNull();
+      expect(document.activeElement).toBe(search());
+    });
+    const leave = screen.getByRole("button", { name: "Toka" });
+    leave.focus();
+
+    await midnightPasses();
+
+    await waitFor(() => expect(openButton()).not.toBeNull());
+    // Time for the button to take it, were it to.
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(document.activeElement).toBe(leave);
   });
 });
 
