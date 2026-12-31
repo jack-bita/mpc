@@ -12,6 +12,7 @@ Made on 23 December 2026 as the clock-in's below was, with these differences:
 2. *Mahudhurio* shows the camera, so Chromium was given a drawn face as its pretend one: `--use-fake-device-for-media-stream` with `--use-file-for-fake-video-capture=<file>.y4m`. Its own test picture is a green frame with a moving circle.
 3. The product is one nobody had sold on the demo that day. The demo had received no goods then, so every product started at 0, and one already sold showed a stock below 0; since DATA-9 its shelves hold goods, and the stock beside a product is above 0. With the search's list open, as here, the sale's line and its stock warning are out of the picture's window.
 4. The first three pictures stay 2.6 s each, then 3.2 s and 3.8 s.
+5. The drawer came later (CASH-1): *Uza* now asks for it before the first sale of the day. To make the GIF again, open it after *Uza* and before the first picture: *Fungua droo*, an amount such as 20,000, *Fungua*. Then go on with "pampu".
 
 Make it again when *Uza* or *Mahudhurio* changes its look.
 
