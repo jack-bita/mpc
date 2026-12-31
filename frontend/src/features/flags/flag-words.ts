@@ -128,7 +128,7 @@ export function useWhatHappened(timezone: string): (flag: Flag) => {
       case "drawer_conflict": {
         // The first opening to reach the server stands (expected), the second changed nothing (actual); the flag names
         // the first opener first. One person who opened it on two laptops is named once, and gets a sentence of their
-        // own. A drawer's flag has its day; "—" stands in should an older server send none.
+        // own. A drawer's flag always has its day: "—" is for the type alone, as a flag about anything else has none.
         const words = {
           day: flag.drawer_day === null ? "—" : dayWords(flag.drawer_day),
           expected: formatMoney(new Decimal(flag.expected ?? "0")),
