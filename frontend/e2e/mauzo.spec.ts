@@ -94,7 +94,10 @@ test("a sale made at the counter is on the manager's Mauzo, and opens to its pri
       const kept = counter.getByText(KEPT);
       await expect(kept).toBeVisible();
       const { answers } = (await (await taken).json()) as PushAnswer;
-      expect(answers.map((answer) => answer.status)).toEqual(["accepted"]);
+      // Everything it sent: the sale, and with it the drawer's opening, if that was still on the laptop.
+      expect(new Set(answers.map((answer) => answer.status))).toEqual(
+        new Set(["accepted"]),
+      );
       const shown = KEPT.exec(await kept.innerText())?.[1];
       expect(shown).toBeDefined();
       return shown ?? "";

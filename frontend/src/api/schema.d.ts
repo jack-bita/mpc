@@ -2117,6 +2117,7 @@ export interface components {
             price: components["schemas"]["PriceRecord"][];
             batch: components["schemas"]["BatchRecord"][];
             stock_balance: components["schemas"]["StockBalanceRecord"][];
+            drawer_session: components["schemas"]["DrawerSessionRecord"][];
             setting_keys: components["schemas"]["SettingKeyRecord"][];
         };
         Buying: {
@@ -2142,7 +2143,7 @@ export interface components {
              */
             loaded_by: string;
         };
-        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"] | components["schemas"]["TagChange"] | components["schemas"]["ProductChange"] | components["schemas"]["ProductSideChange"] | components["schemas"]["ProductTagChange"] | components["schemas"]["SellingUnitChange"] | components["schemas"]["PriceChange"] | components["schemas"]["BatchChange"] | components["schemas"]["StockBalanceChange"];
+        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"] | components["schemas"]["TagChange"] | components["schemas"]["ProductChange"] | components["schemas"]["ProductSideChange"] | components["schemas"]["ProductTagChange"] | components["schemas"]["SellingUnitChange"] | components["schemas"]["PriceChange"] | components["schemas"]["BatchChange"] | components["schemas"]["StockBalanceChange"] | components["schemas"]["DrawerSessionChange"];
         /**
          * @description * `upsert` - Added or changed
          *     * `archive` - Archived
@@ -2499,6 +2500,32 @@ export interface components {
          * @enum {string}
          */
         DeviceStatusEnum: "active" | "blocked";
+        DrawerSessionChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "drawer_session";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["DrawerSessionRecord"] | null;
+        };
+        DrawerSessionRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly account: string;
+            /** Format: date */
+            readonly business_date: string;
+            /** Format: decimal */
+            readonly opening_cash: string;
+            /** Format: uuid */
+            readonly opened_by: string;
+            /** Format: date-time */
+            readonly opened_at: string;
+        };
         EndKeyRequest: {
             reason: string;
             /** Format: uuid */
@@ -2584,6 +2611,11 @@ export interface components {
             loaded_by: string | null;
             /** @description A sale's receipt number, for a flag about a sale. */
             receipt: string | null;
+            /**
+             * Format: date
+             * @description A drawer's day, for a flag about one.
+             */
+            drawer_day: string | null;
             /** @description Whether it is about loading that rescue file, not about the record in it. */
             about_loading: boolean;
             notes: components["schemas"]["FlagNote"][];
@@ -3584,7 +3616,7 @@ export interface components {
          *     * `money.expense` - Pay an expense
          *     * `money.advance` - Give a worker an advance
          *     * `money.withdraw` - Take money out of a drawer
-         *     * `drawer.count` - Count a drawer
+         *     * `drawer.count` - Open and count a drawer
          *     * `drawer.confirm` - Confirm a counted drawer
          *     * `drawer.approve` - Approve the day
          *     * `staff.manage` - Add workers and give them roles

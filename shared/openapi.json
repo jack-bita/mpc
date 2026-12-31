@@ -6260,6 +6260,12 @@
                             "$ref": "#/components/schemas/StockBalanceRecord"
                         }
                     },
+                    "drawer_session": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerSessionRecord"
+                        }
+                    },
                     "setting_keys": {
                         "type": "array",
                         "items": {
@@ -6270,6 +6276,7 @@
                 "required": [
                     "batch",
                     "cursor",
+                    "drawer_session",
                     "last_device_seq",
                     "last_receipt_number",
                     "min_app_version",
@@ -6377,6 +6384,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/StockBalanceChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/DrawerSessionChange"
                     }
                 ],
                 "discriminator": {
@@ -6393,7 +6403,8 @@
                         "selling_unit": "#/components/schemas/SellingUnitChange",
                         "price": "#/components/schemas/PriceChange",
                         "batch": "#/components/schemas/BatchChange",
-                        "stock_balance": "#/components/schemas/StockBalanceChange"
+                        "stock_balance": "#/components/schemas/StockBalanceChange",
+                        "drawer_session": "#/components/schemas/DrawerSessionChange"
                     }
                 }
             },
@@ -7373,6 +7384,84 @@
                 "type": "string",
                 "description": "* `active` - Active\n* `blocked` - Blocked"
             },
+            "DrawerSessionChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DrawerSessionRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "DrawerSessionRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "account": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "business_date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "opening_cash": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "opened_by": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "opened_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "account",
+                    "business_date",
+                    "id",
+                    "opened_at",
+                    "opened_by",
+                    "opening_cash"
+                ]
+            },
             "EndKeyRequest": {
                 "type": "object",
                 "properties": {
@@ -7582,6 +7671,12 @@
                         "nullable": true,
                         "description": "A sale's receipt number, for a flag about a sale."
                     },
+                    "drawer_day": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "A drawer's day, for a flag about one."
+                    },
                     "about_loading": {
                         "type": "boolean",
                         "description": "Whether it is about loading that rescue file, not about the record in it."
@@ -7610,6 +7705,7 @@
                     "brought_from",
                     "device",
                     "difference",
+                    "drawer_day",
                     "expected",
                     "id",
                     "kind",
@@ -10107,7 +10203,7 @@
                     "production.run"
                 ],
                 "type": "string",
-                "description": "* `sale.write` - Write a sale or an order\n* `sale.take_payment` - Take a payment\n* `sale.hand_over` - Hand the goods over\n* `sale.bargain` - Lower a price, down to the floor\n* `sale.below_floor_approve` - Approve a price below the floor\n* `sale.jumla_switch` - Switch a sale to the jumla price\n* `sale.cancel` - Cancel a sale\n* `sale.refund` - Refund a sale\n* `credit.give` - Sell on credit\n* `credit.approve` - Approve credit over a limit\n* `debt.view` - See the debts\n* `debt.adjust` - Adjust or write off a debt\n* `price.change` - Change a price\n* `cost.view` - See buying prices and profit\n* `product.manage` - Add and change products\n* `contact.manage` - Add and change customers, suppliers and partners\n* `stock.receive` - Complete a delivery, with its buying prices\n* `stock.weigh` - Weigh goods as they arrive\n* `stock.loss` - Record a loss\n* `stock.count` - Count the stock\n* `stock.count_approve` - Approve a stock count\n* `stock.transfer` - Move stock from one place to another\n* `money.expense` - Pay an expense\n* `money.advance` - Give a worker an advance\n* `money.withdraw` - Take money out of a drawer\n* `drawer.count` - Count a drawer\n* `drawer.confirm` - Confirm a counted drawer\n* `drawer.approve` - Approve the day\n* `staff.manage` - Add workers and give them roles\n* `attendance.manage` - Fix attendance\n* `meals.record` - Record the day's meal money\n* `pay.run` - Prepare the month's pay\n* `pay.approve` - Approve the month's pay\n* `settings.manage` - Change the shop's rules and rates\n* `device.manage` - Register and block devices\n* `flag.review` - Resolve or dismiss a side's flags\n* `report.view` - See the reports\n* `job.manage` - Run machine jobs\n* `production.run` - Record a production run"
+                "description": "* `sale.write` - Write a sale or an order\n* `sale.take_payment` - Take a payment\n* `sale.hand_over` - Hand the goods over\n* `sale.bargain` - Lower a price, down to the floor\n* `sale.below_floor_approve` - Approve a price below the floor\n* `sale.jumla_switch` - Switch a sale to the jumla price\n* `sale.cancel` - Cancel a sale\n* `sale.refund` - Refund a sale\n* `credit.give` - Sell on credit\n* `credit.approve` - Approve credit over a limit\n* `debt.view` - See the debts\n* `debt.adjust` - Adjust or write off a debt\n* `price.change` - Change a price\n* `cost.view` - See buying prices and profit\n* `product.manage` - Add and change products\n* `contact.manage` - Add and change customers, suppliers and partners\n* `stock.receive` - Complete a delivery, with its buying prices\n* `stock.weigh` - Weigh goods as they arrive\n* `stock.loss` - Record a loss\n* `stock.count` - Count the stock\n* `stock.count_approve` - Approve a stock count\n* `stock.transfer` - Move stock from one place to another\n* `money.expense` - Pay an expense\n* `money.advance` - Give a worker an advance\n* `money.withdraw` - Take money out of a drawer\n* `drawer.count` - Open and count a drawer\n* `drawer.confirm` - Confirm a counted drawer\n* `drawer.approve` - Approve the day\n* `staff.manage` - Add workers and give them roles\n* `attendance.manage` - Fix attendance\n* `meals.record` - Record the day's meal money\n* `pay.run` - Prepare the month's pay\n* `pay.approve` - Approve the month's pay\n* `settings.manage` - Change the shop's rules and rates\n* `device.manage` - Register and block devices\n* `flag.review` - Resolve or dismiss a side's flags\n* `report.view` - See the reports\n* `job.manage` - Run machine jobs\n* `production.run` - Record a production run"
             },
             "PhotoStateEnum": {
                 "enum": [

@@ -7,8 +7,9 @@ says, for each pair, what a correct one looks like, which code saves it, and the
     ("ticket", 1)   kept while some laptops still send the old shape (03 §6.8)
 
 A pair that isn't listed is refused, with a code that says which half is unknown. The real list holds the clock-in in
-two versions (ATT-1, ATT-3) and the sale in one (SALE-15), so most of these tests list pretend ones, two versions of a
-"ticket", for as long as each test runs (monkeypatch puts the list back after it). The last ones read the real list.
+two versions (ATT-1, ATT-3), and the sale (SALE-15) and a drawer's opening (CASH-1) in one each, so most of these tests
+list pretend ones, two versions of a "ticket", for as long as each test runs (monkeypatch puts the list back after it).
+The last ones read the real list.
 """
 
 from typing import Any
@@ -81,8 +82,8 @@ def test_an_unknown_version_of_a_known_type_is_refused() -> None:
 
 def test_every_type_is_listed_under_its_own_name_and_version() -> None:
     # A typo in the list, ("sale", 2) holding the clock-in's entry, would send every sale to the wrong saving code. Each
-    # entry says its own name and version, and must be listed under them. The real list: the clock-in and the sale
-    # (SALE-15), and every type that joins them.
+    # entry says its own name and version, and must be listed under them. The real list: the clock-in, the sale
+    # (SALE-15), a drawer's opening (CASH-1), and every type that joins them.
     for (name, schema_version), entry in DOCUMENT_TYPES.items():
         assert (entry.name, entry.schema_version) == (name, schema_version)
 

@@ -407,5 +407,6 @@ APP_VERSION = env("APP_VERSION", "dev")
 # ships. 2 since ATT-3: its apps write the clock-in's version 2, with its photo, so older ones, with no camera, update;
 # the server still takes version 1 from what they send first (apps/sync/document_types.py). 3 since CAT-6: the registry
 # gains the product list's six tables, which an app below 3 has no drawer for. 4 since STK-2: the registry gains the
-# batches and the stock totals, which an app below 4 has no drawer for.
-MIN_APP_VERSION = 4
+# batches and the stock totals, which an app below 4 has no drawer for. 5 since CASH-1: the registry gains the shop's
+# open cash drawers (drawer_session), which an app below 5 has no place for.
+MIN_APP_VERSION = 5

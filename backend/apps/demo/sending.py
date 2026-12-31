@@ -1,9 +1,9 @@
-"""apps/demo/sending.py — how the demo's two laptops send the days before today: the taps (DATA-8), the past sales
-(DATA-9) and the record the server refuses (CTRL-4). The seed says what was tapped and sold (apps/demo/services.py);
-this sends it.
+"""apps/demo/sending.py — how the demo's two laptops send the days before today: the taps (DATA-8), the drawers'
+openings (CASH-1), the past sales (DATA-9) and the record the server refuses (CTRL-4). The seed says what was tapped,
+opened and sold (apps/demo/services.py); this sends it.
 
-    Laptop ya Dawa      1 Asha's Ingia · 2 Meneja's Ingia · 3 sale D1-0001 · …   one row of numbers, by time
-    Laptop ya Vyakula   1 sale F2-0001 · 2 sale F2-0002 · …
+    Laptop ya Dawa      1 Asha's Ingia · 2 the drawer opened · 3 Meneja's Ingia · 4 sale D1-0001 · …   by time
+    Laptop ya Vyakula   1 the drawer opened · 2 sale F2-0001 · 3 sale F2-0002 · …
 
 Through the push, as a real laptop sends its outbox (SYNC-4), never by writing rows: so the demo holds nothing the
 server would not have taken from a shop. Anything it refuses, or flags beyond what *Tofauti* is given to try, is a bug
@@ -22,6 +22,7 @@ from django.utils import timezone
 from apps.catalog.models import Price, SellingUnit
 from apps.control.models import Flag, FlagKind
 from apps.core.settings_registry import ROUNDING_STEP
+from apps.demo.past_openings import PastOpening
 from apps.demo.past_sales import PastSale
 from apps.people.models import Device, StaffMember
 from apps.sales.calculations import line_sums
@@ -55,28 +56,35 @@ def send_the_records(
     laptops: dict[str, Device],
     people: dict[str, StaffMember],
     taps: list[Record],
+    openings: list[PastOpening],
     sales: list[PastSale],
     *,
     refused_of: StaffMember,
     today: date,
 ) -> None:
-    """The days before `today`, as the demo's two laptops send them: the taps on Dawa's, and each side's sales on its
-    own, among the taps, in the order they were made. Then Dawa's sends the record that is refused (CTRL-4), made by
-    `refused_of`. `laptops`: by the letter of their side. `people`: by the nickname a sale names its seller by. The
-    caller opens the shop, and the whole of it is in the reset's one transaction."""
+    """The days before `today`, as the demo's two laptops send them: the taps on Dawa's, and each side's openings and
+    sales on its own, all in the order they were made. Then Dawa's sends the record that is refused (CTRL-4), made by
+    `refused_of`. `laptops`: by the letter of their side. `people`: by the nickname a sale names its seller by, and an
+    opening its opener. The caller opens the shop, and the whole of it is in the reset's one transaction."""
     for code, laptop in laptops.items():
-        records = _sale_records(shop, laptop, people, [sale for sale in sales if sale.side == code], today)
+        # Everyone clocks in on Dawa's laptop, so its records are the taps too. A laptop numbers its records in the
+        # order they were made, so a later one never has an earlier time: that would say its clock moved (ATT-1's
+        # sign 1). sort() keeps two taps of one minute in their order. A morning's opening is earlier than its sales,
+        # so their cash joins a day already open, as at a shop (CASH-1).
+        records = [
+            *(taps if code == CLOCK_LAPTOP_SIDE else []),
+            *_opening_records(laptop, people, [opening for opening in openings if opening.side == code]),
+            *_sale_records(shop, laptop, people, [sale for sale in sales if sale.side == code], today),
+        ]
+        records.sort(key=lambda record: record.at)
         if code != CLOCK_LAPTOP_SIDE:
             _send_from(laptop, records)
             continue
         # One tap waits on the laptop until the others are in, so its number is missing, then late (CTRL-4): the flag
-        # the server raises for it closes itself as it comes (SYNC-5). A tap, never a sale, as a sale that comes late
-        # would be one more thing for the visitor to wonder at. Its time is later than the record before it, as each
-        # record's is, so no sign says the laptop's clock moved.
+        # the server raises for it closes itself as it comes (SYNC-5). A tap, never a sale or an opening, as one that
+        # comes late would be one more thing for the visitor to wonder at. Its time is later than the record before it,
+        # as each record's is, so no sign says the laptop's clock moved.
         late = taps[len(taps) // 2] if taps else None
-        # The laptop numbers its records in the order they were made, so a later one never has an earlier time: that
-        # would say its clock moved (ATT-1's sign 1). sorted() keeps two taps of one minute in their order.
-        records = sorted([*taps, *records], key=lambda record: record.at)
         _send_from(laptop, records, late=late)
         _send_a_refused_record(laptop, refused_of, records)
     _check_no_flag_but_those_to_try()
@@ -105,6 +113,29 @@ def tap_record(made_by: StaffMember, kind: ClockKind, at: datetime, *, last_hear
     )
 
 
+def _drawer_of(laptop: Device) -> PaymentAccount:
+    # The one cash drawer of the laptop's side, as the laptop finds it (drawerOf, frontend/src/offline/drawer.ts).
+    return PaymentAccount.objects.get(sides=laptop.home_side, kind=PaymentAccountKind.CASH_DRAWER)
+
+
+def _opening_records(laptop: Device, people: dict[str, StaffMember], openings: list[PastOpening]) -> list[Record]:
+    # Each morning one side's drawer was opened, as a drawer_opening document, version 1 (apps/money/documents.py), as
+    # its laptop would send it: the drawer, and the money counted in it.
+    if not openings:
+        return []
+    drawer = _drawer_of(laptop)
+    return [
+        Record(
+            at=opening.at,
+            type="drawer_opening",
+            schema_version=1,
+            made_by=people[opening.opener],
+            payload={"account": str(drawer.pk), "opening_cash": str(opening.cash)},
+        )
+        for opening in openings
+    ]
+
+
 def _sale_records(
     shop: Shop, laptop: Device, people: dict[str, StaffMember], sales: list[PastSale], today: date
 ) -> list[Record]:
@@ -115,7 +146,7 @@ def _sale_records(
     if not sales:
         return []
     side = laptop.home_side
-    drawer = PaymentAccount.objects.get(sides=side, kind=PaymentAccountKind.CASH_DRAWER)
+    drawer = _drawer_of(laptop)
     step = get_setting(ROUNDING_STEP, shop, on=today)
     units = {(unit.product.name, unit.name): unit for unit in SellingUnit.objects.select_related("product")}
     # Each kipimo's one price: the seed sets one, from today, and a visitor's come later.

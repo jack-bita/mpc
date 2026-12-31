@@ -4,13 +4,8 @@
 import { describe, expect, it } from "vitest";
 
 import { Decimal } from "@/lib/decimal";
-import type {
-  PaymentAccountRow,
-  PriceRow,
-  ProductRow,
-  SellingUnitRow,
-} from "@/offline/db";
-import { DAWA, VYAKULA } from "@/test/devices";
+import type { PriceRow, ProductRow, SellingUnitRow } from "@/offline/db";
+import { DAWA } from "@/test/devices";
 import {
   ASHA,
   DAWA_DRAWER,
@@ -19,7 +14,7 @@ import {
   PUMBA_KILO,
 } from "@/test/shop-lists";
 
-import { type Checked, drawerOf, saleDocument, whyHeld } from "./confirm";
+import { type Checked, saleDocument, whyHeld } from "./confirm";
 import type { SaleLine } from "./lines";
 import type { LineStock } from "./stock-warning";
 
@@ -168,29 +163,6 @@ describe("the document", () => {
         side: DAWA.id,
       }),
     ).toThrow(RangeError);
-  });
-});
-
-describe("the drawer", () => {
-  const MPESA: PaymentAccountRow = {
-    ...DAWA_DRAWER,
-    id: "019a5e00-0000-7000-8000-000000000421",
-    kind: "mobile_money",
-  };
-  const VYAKULA_DRAWER: PaymentAccountRow = {
-    ...DAWA_DRAWER,
-    id: "019a5e00-0000-7000-8000-000000000422",
-    sides: [VYAKULA.id],
-  };
-
-  it("is this side's cash drawer, never its mobile money or the other side's drawer", () => {
-    expect(drawerOf([MPESA, VYAKULA_DRAWER, DAWA_DRAWER], DAWA.id)).toBe(
-      DAWA_DRAWER.id,
-    );
-  });
-
-  it("is none where the side has no drawer", () => {
-    expect(drawerOf([MPESA, VYAKULA_DRAWER], DAWA.id)).toBeNull();
   });
 });
 

@@ -109,6 +109,7 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       db.price,
       db.batch,
       db.stock_balance,
+      db.drawer_session,
       db.meta,
       db.pending_effects,
       db.pin_checks,
@@ -146,6 +147,9 @@ export async function bootstrap(db: ShopDatabase): Promise<void> {
       await db.batch.bulkPut(copy.batch);
       await db.stock_balance.clear();
       await db.stock_balance.bulkPut(copy.stock_balance);
+      // The open cash drawers (CASH-1).
+      await db.drawer_session.clear();
+      await db.drawer_session.bulkPut(copy.drawer_session);
       // The laptop's own count: the server's, unless this laptop is ahead of it. Filled again (SYNC-13)
       // with records still waiting in its outbox, it has numbered past what the server has seen, and the
       // server's number would hand one of them out a second time.

@@ -15,8 +15,8 @@
 // Honest limit: as the clock-in's story, the test can't look inside the server's database. It reads the server's word:
 // its answer to each push, and the stock it hands a laptop that asks for everything (the bootstrap).
 //
-// The shop, the people, the two browsers, and the steps that join a laptop and look a product up are shared
-// (the-shop.ts).
+// The shop, the people, the two browsers, and the steps that join a laptop, open the day's drawer if *Uza* asks for it,
+// and look a product up are shared (the-shop.ts).
 import type { Page } from "@playwright/test";
 
 import sw from "../messages/sw.json";
@@ -31,6 +31,7 @@ import {
   KEPT,
   logsIn,
   opensUza,
+  rowsIn,
   test,
   words,
 } from "./the-shop";
@@ -115,35 +116,6 @@ function soldAllMonth(counter: Page, count: number): Promise<void> {
       };
     });
   }, count);
-}
-
-/** How many rows a drawer of the laptop's own database holds: the PIN checks it keeps (SYNC-10), or the stock notes
- * that wait for the server's count (pending effects). */
-function rowsIn(
-  counter: Page,
-  drawer: "pin_checks" | "pending_effects",
-): Promise<number> {
-  return counter.evaluate(async (name) => {
-    // The shop's database is named by the shop's id, from the device's saved copy (this-device.ts, db.ts).
-    const saved = JSON.parse(localStorage.getItem("mpc.device") ?? "null") as {
-      device?: { shop?: { id?: string } };
-    } | null;
-    const shopId = saved?.device?.shop?.id;
-    if (shopId === undefined) throw new Error("this laptop has no shop");
-    return new Promise<number>((done, failed) => {
-      const opening = indexedDB.open(`mpc-shop-${shopId}`);
-      opening.onerror = () => failed(opening.error);
-      opening.onsuccess = () => {
-        const db = opening.result;
-        const counting = db.transaction(name).objectStore(name).count();
-        counting.onsuccess = () => {
-          db.close();
-          done(counting.result);
-        };
-        counting.onerror = () => failed(counting.error);
-      };
-    });
-  }, drawer);
 }
 
 /** Looks Amitraz up on *Uza*: its box in the list, with its stock and its sizes. */

@@ -29,7 +29,9 @@
 //   - as it closes, the keyboard goes back to the button that opened it, Base UI's own way, unless the screen names
 //     another place (`finalFocus`): once a change is done, the button may be gone (Simamisha becomes Rudisha) or the
 //     news is elsewhere, so the screen names its done line (UI-10). Base UI moves it a moment after the sheet goes
-//     (a microtask), so a screen that moves the keyboard itself would see it taken back to the button.
+//     (a microtask), so a screen that moves the keyboard itself would see it taken back to the button; one whose next
+//     part takes the keyboard as it is drawn, as the sale's search once the drawer is open, answers undefined, and Base
+//     UI leaves the keyboard alone (CASH-1).
 //
 // A screen gives the words: the title, what it's about, the main button's words, and the form. Ghairi's word is the
 // sheet's own (sheet.cancel).
@@ -100,8 +102,9 @@ export function Sheet({
   actionDisabled?: boolean;
   /** Red for an action that is for good (Ameondoka); else the main green. */
   actionKind?: "main" | "danger";
-  /** Where the keyboard goes as it closes, asked at that moment: an element, or null for the button that opened it. */
-  finalFocus?: () => HTMLElement | null;
+  /** Where the keyboard goes as it closes, asked at that moment: an element, null for the button that opened it, or
+   * undefined to leave the keyboard to the screen. */
+  finalFocus?: () => HTMLElement | null | undefined;
   /** The form's boxes and choices, and a failure to show inside the sheet. */
   children: ReactNode;
 }) {

@@ -1,7 +1,7 @@
 """apps/control/facts.py — what a flag's page says about the record the flag is about (CTRL-4).
 
-A flag's subject is a row of one of several tables: a tap of Ingia, a pushed record's line, a sale, later a drawer's
-day. Each table knows its own facts, and `control` is layer 0, which may not import them (ADR-0043). So `control` says
+A flag's subject is a row of one of several tables: a tap of Ingia, a pushed record's line, a sale, a drawer's day.
+Each table knows its own facts, and `control` is layer 0, which may not import them (ADR-0043). So `control` says
 what an answer looks like, and each such table's model answers with `flag_facts()`: it imports this file, never the
 other way round. A table that answers none still shows, with the flag's own facts alone.
 """
@@ -40,6 +40,9 @@ class FlagFacts:
     # The receipt's number, for a flag about a sale (SALE-15): "D1-0012", as printed on the paper in the customer's
     # hand, so the manager can find it again. None for any other record.
     receipt: str | None = None
+    # The drawer's day, for a flag about one (drawer_conflict, CASH-1), on the shop's calendar: the morning to ask
+    # about, which may be days before the flag, as a laptop may send late. None for any other record.
+    drawer_day: date | None = None
 
 
 @runtime_checkable

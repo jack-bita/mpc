@@ -119,6 +119,7 @@ def test_bootstrap_has_reference_data(
         "price",
         "batch",
         "stock_balance",
+        "drawer_session",
         "setting_keys",
     ]
     assert [side["id"] for side in answer["side"]] == [str(dawa.pk)]

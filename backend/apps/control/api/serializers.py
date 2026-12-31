@@ -84,6 +84,9 @@ class FlagSerializer(FlagLineSerializer):
     receipt = serializers.CharField(
         allow_null=True, source="facts.receipt", help_text="A sale's receipt number, for a flag about a sale."
     )
+    drawer_day = serializers.DateField(
+        allow_null=True, source="facts.drawer_day", help_text="A drawer's day, for a flag about one."
+    )
     about_loading = serializers.BooleanField(
         help_text="Whether it is about loading that rescue file, not about the record in it."
     )

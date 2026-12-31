@@ -567,7 +567,7 @@
         "withdraw": "Kutoa pesa kwenye droo"
       },
       "drawer": {
-        "count": "Kuhesabu droo",
+        "count": "Kufungua na kuhesabu droo",
         "confirm": "Kuthibitisha droo iliyohesabiwa",
         "approve": "Kuidhinisha siku"
       },
@@ -1252,6 +1252,7 @@
       "total_mismatch": "Jumla ya kompyuta si ya seva",
       "not_for_sale": "Bidhaa isiyouzwa imeuzwa",
       "below_floor": "Imeuzwa chini ya bei ya chini kabisa",
+      "drawer_conflict": "Droo imefunguliwa mara mbili",
       "another": "Tofauti nyingine"
     },
     "status": {
@@ -1312,6 +1313,8 @@
       "totalMismatch": "Kompyuta ilihesabu risiti {receipt} kuwa {actual}, lakini seva ilihesabu {expected}: tofauti ya {difference}. Mauzo yamehifadhiwa kama kompyuta ilivyohesabu, kwa sababu ndiyo pesa aliyolipa mteja.",
       "notForSale": "{name} aliuza, kwenye risiti {receipt}, bidhaa isiyouzwa tena, au isiyouzwa upande huu. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
       "belowFloor": "{name} aliuza, kwenye risiti {receipt}, kwa bei chini ya bei ya chini kabisa, bila meneja kukubali. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
+      "drawerOpenedTwice": "Droo ilifunguliwa mara mbili {day}: {first} aliandika {expected}, na {second} aliandika {actual}. Imehifadhiwa {expected}, kwa sababu ilifika kwanza.",
+      "drawerOpenedTwiceAlone": "{name} alifungua droo mara mbili {day}: aliandika {expected}, kisha {actual}. Imehifadhiwa {expected}, kwa sababu ilifika kwanza.",
       "another": "Mfumo umeona tofauti ambayo toleo hili la programu halijui kuieleza."
     },
     "systemNote": {
@@ -1585,12 +1588,36 @@
       }
     }
   },
+  "drawer": {
+    "title": "Droo",
+    "notAllowed": "Huna ruhusa ya kufungua droo ya upande huu. Mwenye duka anaweza kukupa ruhusa hiyo.",
+    "noDrawer": "Upande huu hauna droo ya pesa kwenye kompyuta hii. Mwambie meneja.",
+    "closed": "Droo ya {side} bado haijafunguliwa leo.",
+    "open": "Fungua droo",
+    "opened": "Droo ya {side} imefunguliwa.",
+    "openedBy": "Leo saa {time} · {name} · {amount}",
+    "unknownPerson": "Mfanyakazi asiyejulikana",
+    "sheet": {
+      "title": "Fungua droo",
+      "count": "Hesabu pesa zilizomo kwenye droo sasa, kisha andika jumla yake.",
+      "amount": "Pesa zilizomo",
+      "save": "Fungua",
+      "empty": "Andika kiasi cha pesa. Kama droo haina kitu, andika 0.",
+      "notWhole": "Andika shilingi nzima kwa tarakimu, mfano 20,000.",
+      "tooBig": "Kiasi hiki ni kikubwa mno. Hesabu tena.",
+      "startsWithZero": "Kiasi hakianzi na 0. Andika tena, mfano 20,000.",
+      "firstSync": "Subiri kidogo: kompyuta hii bado inaleta data za duka kwa mara ya kwanza. Jaribu tena baada ya muda mfupi.",
+      "failed": "Droo haikufunguliwa. Jaribu tena; ikishindikana tena, mwambie meneja."
+    }
+  },
   "needsAttention": {
     "title": "Kumbukumbu zilizokataliwa na seva",
     "clock": "{name}: {action}, saa {time}",
     "clockOnDay": "{name}: {action}, {date} saa {time}",
     "sale": "{name}: Mauzo, risiti {number}, {total}, saa {time}",
     "saleOnDay": "{name}: Mauzo, risiti {number}, {total}, {date} saa {time}",
+    "opening": "{name}: Kufungua droo, {amount}, saa {time}",
+    "openingOnDay": "{name}: Kufungua droo, {amount}, {date} saa {time}",
     "other": "Kumbukumbu namba {number}",
     "otherOnDay": "Kumbukumbu namba {number}, {date}",
     "unknownPerson": "Mfanyakazi asiyejulikana",
@@ -1703,6 +1730,10 @@
   "sale": {
     "title": "Uza",
     "notAllowed": "Huna ruhusa ya kuuza kwenye upande huu. Mwenye duka anaweza kukupa ruhusa hiyo.",
+    "drawer": {
+      "openFirst": "Fungua droo kwanza, kisha uuze.",
+      "askManager": "Mwambie meneja aifungue kwanza, kisha uuze."
+    },
     "find": {
       "search": "Tafuta bidhaa",
       "preparing": "Inaandaa orodha ya bidhaa…",

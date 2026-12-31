@@ -87,6 +87,10 @@ LINK_TYPES: dict[str, str] = {
     # pull, so the counter knows what is on the shelf offline (STK-2). It keeps no edit history: the stock book is its
     # history (STK-1).
     "stock_balance": "inventory.StockBalance",
+    # One drawer's day (02 §10): the history of its edits, such as an opening that fills a day a payment made, the
+    # drawer_conflict flag about it, and the change log's lines the laptops pull, so each knows the drawer is open
+    # (CASH-1).
+    "drawer_session": "money.DrawerSession",
     # A sale: the stock book's lines it posts name it as their source, and the history of its edits, such as its
     # cancel (SALE-2, SALE-11). No change-log line: no laptop keeps another laptop's sales (03 §6.1).
     "sale": "sales.Sale",

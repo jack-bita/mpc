@@ -20,7 +20,7 @@ import {
 } from "./sync/meta";
 
 import type { components } from "@/api/schema";
-import { PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
+import { DAWA_OPENED, PUMBA, PUMBA_STOCK } from "@/test/shop-lists";
 
 const MPC = "0192f000-0000-7000-8000-000000000001";
 
@@ -144,6 +144,14 @@ describe("the device database's versions", () => {
       stores: {
         pending_effects: "id, document_id, posted_seq, [product+side]",
       },
+    });
+  });
+
+  it("keeps version 8's drawer as it is: the open cash drawers", () => {
+    // CASH-1. Its upgrade is checked by what it does, below.
+    expect(VERSIONS[7]?.version).toBe(8);
+    expect(VERSIONS[7]?.stores).toEqual({
+      drawer_session: "id, [account+business_date]",
     });
   });
 
@@ -335,6 +343,63 @@ describe("the device database's versions", () => {
     expect(await after.outbox.count()).toBe(1);
     expect((await after.meta.get(LAST_DEVICE_SEQ))?.value).toBe(58);
     expect(await after.pending_effects.count()).toBe(0);
+  });
+
+  it("moves a laptop at version 7 up to version 8 with its unsent work and cursor kept, and fills it again", async () => {
+    // The Dawa laptop before CASH-1, with Pumba's stock and a clock-in still waiting. The side's other laptop may
+    // have opened the drawer already, on a line this one passed over: the note again, and the next sync brings it.
+    // The cursor stays, so the PIN tiles still show meanwhile.
+    const before = open(VERSIONS.slice(0, 7));
+    await before.staff.put(ASHA);
+    await before.stock_balance.put(PUMBA_STOCK);
+    await before.meta.bulkPut([
+      { key: CURSOR, value: 120 },
+      { key: LAST_DEVICE_SEQ, value: 58 },
+    ]);
+    await before.outbox.add({
+      id: "0192f000-0000-7000-8000-0000000000d1",
+      type: "clock",
+      device_seq: 58,
+      status: "waiting",
+      attempts: 0,
+      last_error: null,
+    });
+    before.close();
+
+    const after = open(VERSIONS.slice(0, 8));
+    await after.open();
+
+    expect(after.verno).toBe(8);
+    expect(await readCursor(after)).toBe(120);
+    expect(await after.meta.get(REFILL_NEEDED)).toEqual({
+      key: REFILL_NEEDED,
+      value: 8,
+    });
+    expect(await needsBootstrap(after)).toBe(true);
+    expect(await after.staff.get(ASHA.id)).toEqual(ASHA);
+    expect(await after.stock_balance.get(PUMBA_STOCK.id)).toEqual(PUMBA_STOCK);
+    expect(await after.outbox.count()).toBe(1);
+    expect((await after.meta.get(LAST_DEVICE_SEQ))?.value).toBe(58);
+    expect(await after.drawer_session.count()).toBe(0);
+  });
+
+  it("finds a drawer's day by the drawer and the date", async () => {
+    // CASH-1: *Uza* asks "is Dawa's drawer open today?". Yesterday's day, never counted, is still on the laptop, and
+    // is not the answer.
+    const db = open(VERSIONS);
+    const yesterday = {
+      ...DAWA_OPENED,
+      id: "019a5e00-0000-7000-8000-00000000020c",
+      business_date: "2026-12-18",
+    };
+    await db.drawer_session.bulkPut([yesterday, DAWA_OPENED]);
+
+    const today = await db.drawer_session
+      .where("[account+business_date]")
+      .equals([DAWA_OPENED.account, "2026-12-19"])
+      .toArray();
+
+    expect(today).toEqual([DAWA_OPENED]);
   });
 
   it("runs a later version's upgrade on a laptop at the version before, and keeps its rows", async () => {

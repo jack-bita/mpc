@@ -3,13 +3,14 @@ copy is valid at (SYNC-2; 03 §6.1, §6.4).
 
 One function per table the registry sends (apps/sync/registry.py), each answering "which of this shop's rows does a
 device hold?": every side; the payment accounts in use; the people at work there; each rule's row in force today and
-every later one; the shop's product list, in six tables, for the counter (CAT-6); and its stock, the drugs' batches
-and every total, so the counter knows what is on the shelf offline (STK-2). The bootstrap sends all of them
-(SYNC-2); the pull finds a changed record among them, or learns that it left the lists (SYNC-3). What each row may show
-is the registry's fields, not this file's. And the one photo a person's row may name, staff_photo, which a laptop asks
-for by its id (PPL-14). And the change log's two reads: last_change_number, the cursor a copy is valid at, and
-changes_after, the lines a pull sends. And where a laptop's own count stands, last_device_number, which the bootstrap
-sends so a laptop filled again counts on (SYNC-8).
+every later one; the shop's product list, in six tables, for the counter (CAT-6); its stock, the drugs' batches and
+every total, so the counter knows what is on the shelf offline (STK-2); and the drawers' days that are open, so a drawer
+opened on one laptop is open on the others (CASH-1). The bootstrap sends all of them (SYNC-2); the pull finds a changed
+record among them, or learns that it left the lists (SYNC-3). What each row may show is the registry's fields, not this
+file's. And the one photo a person's row may name, staff_photo, which a laptop asks for by its id (PPL-14). And the
+change log's two reads: last_change_number, the cursor a copy is valid at, and changes_after, the lines a pull sends.
+And where a laptop's own count stands, last_device_number, which the bootstrap sends so a laptop filled again counts on
+(SYNC-8).
 
 Each reads inside the shop it is given, which must be the one open (T1), and names it in its query too: under
 system_context() the guard shows every shop's rows (03 §5.11).
@@ -35,6 +36,7 @@ from apps.core import settings_registry
 from apps.core.models import Change
 from apps.core.tenancy import ALL_SHOPS, ShopMismatch, current_shop
 from apps.inventory.models import Batch, StockBalance
+from apps.money.models import DrawerSession, DrawerSessionStatus
 from apps.people.models import Device, StaffMember, StaffStatus
 from apps.shops.models import PaymentAccount, PaymentAccountStatus, Setting, Shop, Side
 from apps.shops.selectors import shop_today
@@ -246,6 +248,20 @@ def stock_balance_rows(shop: Shop) -> QuerySet[StockBalance]:
         StockBalance.objects.filter(shop=shop)
         .annotate(side=F("location__side"))
         .order_by("product_id", "location_id", "batch_id", "pk")
+    )
+
+
+def drawer_session_rows(shop: Shop) -> QuerySet[DrawerSession]:
+    """Every drawer's day somebody opened that is still open, the oldest first (CASH-1): a laptop finds today's by its
+    drawer and its date, and knows the drawer is open though another laptop opened it.
+
+    A day of an earlier date nobody counted stays, whatever today is, so the list never depends on a clock, and a pull
+    and a bootstrap can't disagree about it. It leaves once it is counted, so CASH-3, which adds that status, must keep
+    today's counted day on the laptops some way: one that found none would ask to open the drawer again. A day a payment
+    made, which nobody has opened, isn't sent: the laptop then asks for its opening, which is right."""
+    _check_open(shop)
+    return DrawerSession.objects.filter(shop=shop, status=DrawerSessionStatus.OPEN, opened_at__isnull=False).order_by(
+        "business_date", "account_id"
     )
 
 

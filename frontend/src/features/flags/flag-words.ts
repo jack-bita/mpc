@@ -6,7 +6,8 @@
 // tap that came after its day's pay was approved (WAGE-10) is said with its day, its time and the day it was sent, each
 // on the shop's own clock, so the sentence takes the shop's zone. A sale whose laptop total isn't the server's (SALE-15)
 // is said with its receipt's number and both totals, in whole shillings, and the gap between them, never below 0; one
-// that broke the catalog's rules (an archived product, a price below the floor), with its seller and its receipt.
+// that broke the catalog's rules (an archived product, a price below the floor), with its seller and its receipt. A
+// drawer opened twice (CASH-1) is said with its day and both amounts, each with whose it is.
 //
 // "use client": it asks use-intl for words (use-client.test.ts).
 "use client";
@@ -124,6 +125,22 @@ export function useWhatHappened(timezone: string): (flag: Flag) => {
         return said(t("notForSale", { name, receipt: flag.receipt ?? "—" }));
       case "below_floor":
         return said(t("belowFloor", { name, receipt: flag.receipt ?? "—" }));
+      case "drawer_conflict": {
+        // The first opening to reach the server stands (expected), the second changed nothing (actual); the flag names
+        // the first opener first. One person who opened it on two laptops is named once, and gets a sentence of their
+        // own. A drawer's flag always has its day: "—" is for the type alone, as a flag about anything else has none.
+        const words = {
+          day: flag.drawer_day === null ? "—" : dayWords(flag.drawer_day),
+          expected: formatMoney(new Decimal(flag.expected ?? "0")),
+          actual: formatMoney(new Decimal(flag.actual ?? "0")),
+        };
+        const second = flag.people[1];
+        return said(
+          second === undefined
+            ? t("drawerOpenedTwiceAlone", { ...words, name })
+            : t("drawerOpenedTwice", { ...words, first: name, second }),
+        );
+      }
       case "late_record": {
         // Asha's Ingia of Monday 30/11 at 07:20, its day and minute by the time the server trusts, on the shop's clock,
         // never the laptop's own beside it, as the two may disagree (WAGE-10's review); sent on Wednesday 2/12, when the

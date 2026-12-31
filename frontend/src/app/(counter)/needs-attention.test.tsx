@@ -223,6 +223,35 @@ describe("the records the server refused", () => {
     ]);
   });
 
+  it("names a refused opening of the drawer by who, how much and when (CASH-1)", async () => {
+    // One of this morning, one of Monday's: the manager finds whose count never reached the drawer's day.
+    const opening = (cash: string) => ({
+      type: "drawer_opening",
+      payload: {
+        account: "019a5e00-0000-7000-8000-0000000000e1",
+        opening_cash: cash,
+      },
+    });
+    await refused("document.maker_unknown", {
+      draft: opening("15000"),
+      at: "2026-11-10T04:12:00Z",
+    });
+    await refused("document.maker_unknown", { draft: opening("20000") });
+    // A damaged one, whose amount can't be written, still shows, by its number.
+    const damaged = await refused("invalid", { draft: opening("elfu") });
+
+    render(<NeedsAttention />);
+
+    const rows = within(await theWarning())
+      .getAllByRole("listitem")
+      .map((row) => row.firstChild?.textContent?.replace(/\s+/g, " "));
+    expect(rows).toEqual([
+      "Asha: Kufungua droo, TSh 15,000, 10/11/2026 saa 07:12 asubuhi",
+      "Asha: Kufungua droo, TSh 20,000, saa 07:55 asubuhi",
+      `Kumbukumbu namba ${damaged.device_seq}`,
+    ]);
+  });
+
   it.each([
     ["no number", { total: "67800.00" }],
     ["a total that is no amount", { number: "D1-0012", total: "elfu" }],

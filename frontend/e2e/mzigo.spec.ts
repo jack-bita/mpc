@@ -135,7 +135,10 @@ test("what Asha sells is off the manager's Mzigo once her laptop has sent it", a
       .click();
     await expect(counter.getByText(KEPT)).toBeVisible();
     const { answers } = (await (await taken).json()) as PushAnswer;
-    expect(answers.map((answer) => answer.status)).toEqual(["accepted"]);
+    // Everything it sent: the sale, and with it the drawer's opening, if that was still on the laptop.
+    expect(new Set(answers.map((answer) => answer.status))).toEqual(
+      new Set(["accepted"]),
+    );
   });
 
   await test.step("the manager's Mzigo has two packets fewer, and says when the laptop sent", async () => {

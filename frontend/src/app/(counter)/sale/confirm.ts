@@ -13,7 +13,6 @@ import type { Big } from "big.js";
 import { Decimal, moneyText, quantityText } from "@/lib/decimal";
 import { newId } from "@/lib/ids";
 import { lineSums, saleTotals } from "@/lib/sale";
-import type { PaymentAccountRow } from "@/offline/db";
 import type { Draft, EffectDraft } from "@/offline/outbox";
 import { SALE } from "@/offline/receipts";
 
@@ -107,20 +106,6 @@ export function saleDocument({
       ),
     })),
   };
-}
-
-/** The cash drawer that takes `side`'s money, or null where the laptop holds none: the server refuses cash put
- * anywhere else (payment.not_cash_drawer, payment.account_not_for_side). */
-export function drawerOf(
-  accounts: readonly PaymentAccountRow[],
-  side: string,
-): string | null {
-  return (
-    accounts.find(
-      (account) =>
-        account.kind === "cash_drawer" && account.sides.includes(side),
-    )?.id ?? null
-  );
 }
 
 /** Why *Thibitisha* won't save yet. `reading`: the laptop's own rows are still on their way, for a moment, so there

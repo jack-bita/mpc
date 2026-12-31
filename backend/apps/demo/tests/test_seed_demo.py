@@ -18,7 +18,8 @@ the same on any day it runs.
 
 And what the shop sold on those days (DATA-9): only the tests that take `with_past_sales`, beside a span of days, get
 the sales, which cost the seed more than the taps do. Their rules are proven with no database, for years of mornings
-(test_past_sales.py); here, that the shop holds those very sales, on Mauzo and on its shelves.
+(test_past_sales.py); here, that the shop holds those very sales, on Mauzo and on its shelves. And the morning each
+drawer was opened before them (CASH-1), whose rules are proven the same way (test_past_openings.py).
 
 The logins are written here as the visitors read them (README, docs/runbooks/demo.md, 04's notes, the browser test),
 never imported from the seed: a changed PIN must turn a test red, not pass quietly while the README says another.
@@ -70,7 +71,7 @@ from apps.demo.services import (
     seed_demo,
 )
 from apps.inventory.models import Batch, MovementType, StockBalance, StockMovement
-from apps.money.models import Payment, PaymentMethod
+from apps.money.models import DrawerSession, Payment, PaymentMethod
 from apps.people.models import Device, PermissionGrant, RoleAssignment, StaffMember, User
 from apps.people.permissions import effective_permissions
 from apps.people.pins import pin_matches
@@ -78,7 +79,7 @@ from apps.people.services import add_worker, end_permission, mark_left, suspend
 from apps.sales.models import Sale, SaleLine
 from apps.sales.selectors import RowsBy, last_receipt_number, sales_totals
 from apps.shops.models import Closure, ClosureStatus, PaymentAccountKind, Setting, Shop, ShopKind, Side
-from apps.shops.selectors import get_setting, shop_today
+from apps.shops.selectors import get_setting, shop_day, shop_today
 from apps.shops.services import NewSide, create_shop
 from apps.staffpay.calculations import PaidAs
 from apps.staffpay.models import (
@@ -838,12 +839,14 @@ def test_seed_demo_sales_come_from_a_laptop_on_each_side(three_weeks: None, with
             # So the next sale on that laptop would carry on from there (a laptop filled again asks for this).
             assert last_receipt_number(laptop) == len(sales) > 0
 
-            # Its records are numbered from 1 too, taps and sales in one row, in the order of the clock on the wall: a
-            # later number with an earlier time would say its clock moved (ATT-1). Dawa's also holds the taps.
+            # Its records are numbered from 1 too, taps, openings and sales in one row, in the order of the clock on the
+            # wall: a later number with an earlier time would say its clock moved (ATT-1). Dawa's also holds the taps.
             accepted = PushedDocument.objects.filter(device=laptop, status=PushedStatus.ACCEPTED).order_by("device_seq")
             times = [line.client_time for line in accepted]
             taps = AttendanceEvent.objects.filter(device=laptop).count()
-            assert [line.device_seq for line in accepted] == list(range(1, len(sales) + taps + 1))
+            openings = DrawerSession.objects.filter(opening_device=laptop).count()
+            assert openings > 0
+            assert [line.device_seq for line in accepted] == list(range(1, len(sales) + openings + taps + 1))
             assert times == sorted(times)
             assert (taps > 0) == (code == "D")
 
@@ -873,6 +876,62 @@ def test_seed_demo_makes_todays_shop_again_without_its_sales(
     assert shop != made
     with shop_context(shop):
         assert Sale.objects.exists()
+    # Then kept, as it holds them now.
+    assert seed_demo() == Seeded.KEPT
+
+
+def test_seed_demo_opens_each_drawer_before_its_first_sale(three_weeks: None, with_past_sales: None) -> None:
+    # The start of a drawer's day (CASH-1), on every working day before today and on both sides: the very openings the
+    # seed works out from the dates alone, so the rules proven of those with no database (test_past_openings.py) hold of
+    # the shop's too. Every cash sale is in its own day's session, and today's drawer waits for the visitor.
+    seed_demo(fresh=True)
+
+    shop = the_demo_shop()
+    today = shop_today(shop)
+    worked_out = services._past_openings(today, ZoneInfo(shop.timezone))
+    with shop_context(shop):
+        days = DrawerSession.objects.select_related("side", "opened_by", "opening_device__home_side", "account")
+        assert sorted(
+            (day.business_date, day.side.code, day.opened_by and day.opened_by.display_name, day.opened_at)
+            for day in days
+        ) == sorted((opening.at.date(), opening.side, opening.opener, opening.at) for opening in worked_out)
+        # Exact, and in the side's own drawer, typed on the side's own laptop.
+        amounts = {(opening.at.date(), opening.side): opening.cash for opening in worked_out}
+        for day in days:
+            assert day.opening_cash == amounts[day.business_date, day.side.code]
+            assert day.opening_device is not None
+            assert day.opening_device.home_side == day.side
+            assert day.account.kind == PaymentAccountKind.CASH_DRAWER
+        assert not days.filter(business_date__gte=today).exists()
+
+        # Each payment in the day of its own drawer and date (M9), after that drawer was opened.
+        payments = Payment.objects.select_related("drawer_session")
+        assert payments
+        for payment in payments:
+            its_day = payment.drawer_session
+            assert its_day is not None
+            assert its_day.opened_at is not None
+            assert its_day.account_id == payment.account_id
+            assert its_day.business_date == shop_day(shop, payment.received_at)
+            assert its_day.opened_at < payment.received_at
+
+
+def test_seed_demo_makes_todays_shop_again_without_its_openings(
+    monkeypatch: pytest.MonkeyPatch, with_past_sales: None
+) -> None:
+    # As for its sales: CASH-1's deploy finds the demo an older seed made that morning, whose cash is in no drawer's
+    # day, and makes the shop again at once. A week of days is enough to ask.
+    monkeypatch.setattr(services, "_history_starts", lambda today: today - timedelta(days=7))
+    with monkeypatch.context() as older_seed:
+        older_seed.setattr(services, "_past_openings", lambda today, zone: [])
+        seed_demo(fresh=True)
+    made = the_demo_shop()
+
+    assert seed_demo() == Seeded.MADE
+    shop = the_demo_shop()
+    assert shop != made
+    with shop_context(shop):
+        assert DrawerSession.objects.filter(opened_at__isnull=False).exists()
     # Then kept, as it holds them now.
     assert seed_demo() == Seeded.KEPT
 

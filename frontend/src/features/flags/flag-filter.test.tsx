@@ -191,8 +191,9 @@ describe("Chuja", () => {
     expect(
       within(sheet).queryByRole("radiogroup", { name: "Upande" }),
     ).toBeNull();
-    // "Aina zote" and the nine kinds, a late tap's (WAGE-10) and a sale's three (SALE-15) among them.
-    expect(rows(sheet, "Aina").getAllByRole("radio")).toHaveLength(10);
+    // "Aina zote" and the ten kinds, a late tap's (WAGE-10), a sale's three (SALE-15) and a drawer's (CASH-1) among
+    // them.
+    expect(rows(sheet, "Aina").getAllByRole("radio")).toHaveLength(11);
     // A sale's catalog flags by the names Jack chose, each with its subject (SALE-15's review).
     for (const name of [
       "Bidhaa isiyouzwa imeuzwa",

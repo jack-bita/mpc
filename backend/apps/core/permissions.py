@@ -68,7 +68,7 @@ class Permission(models.TextChoices):
     MONEY_EXPENSE = "money.expense", "Pay an expense"
     MONEY_ADVANCE = "money.advance", "Give a worker an advance"
     MONEY_WITHDRAW = "money.withdraw", "Take money out of a drawer"
-    DRAWER_COUNT = "drawer.count", "Count a drawer"
+    DRAWER_COUNT = "drawer.count", "Open and count a drawer"
     DRAWER_CONFIRM = "drawer.confirm", "Confirm a counted drawer"
     DRAWER_APPROVE = "drawer.approve", "Approve the day"
     # Staff, attendance and pay (02 §5, §12).

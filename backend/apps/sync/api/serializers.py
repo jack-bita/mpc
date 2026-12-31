@@ -3,14 +3,14 @@ bootstrap's answer (SYNC-2; 03 §6.1, §6.4), and the pull's question and answer
 
 One serializer per table the registry sends (apps/sync/registry.py): a side, a payment account, a person at work, a
 dated rule's row; the product list's six: a tag, a product, where it is sold, its tags, a kipimo and its price (CAT-6);
-and the stock's two: a drug's batch and a stock total (STK-2). Each names its fields one by one, never `__all__`, so a
-column a later card adds stays on the server until someone decides it travels. What must never travel, buying prices,
-PIN hashes and passwords above all (03 §6.1, the sync rules), is checked against these lists by
-test_bootstrap_secrets.py. Read-only: devices never write through them; what a device makes travels as a document
-(SYNC-4). Then the bootstrap's answer, and the pull's question and answer, as the API schema describes them. A pull's
-change carries the same records, and test_bootstrap_secrets.py checks what it adds around them too, field by field and
-as sent. Last, the push's question and answer (SYNC-4): each document's envelope, checked here, and each document's
-answer.
+and the stock's two: a drug's batch and a stock total (STK-2); and a drawer's day that is open (CASH-1). Each names its
+fields one by one, never `__all__`, so a column a later card adds stays on the server until someone decides it travels.
+What must never travel, buying prices, PIN hashes and passwords above all (03 §6.1, the sync rules), is checked against
+these lists by test_bootstrap_secrets.py. Read-only: devices never write through them; what a device makes travels as a
+document (SYNC-4). Then the bootstrap's answer, and the pull's question and answer, as the API schema describes them. A
+pull's change carries the same records, and test_bootstrap_secrets.py checks what it adds around them too, field by
+field and as sent. Last, the push's question and answer (SYNC-4): each document's envelope, checked here, and each
+document's answer.
 """
 
 from collections.abc import Mapping
@@ -27,6 +27,7 @@ from apps.core.languages import Language
 from apps.core.models import ChangeOp
 from apps.core.settings_registry import KINDS, Scope
 from apps.inventory.models import Batch, StockBalance
+from apps.money.models import DrawerSession
 from apps.people.models import APP_VERSION_LENGTH, Font, StaffMember
 from apps.people.permissions import held_permissions
 from apps.shops.models import PaymentAccount, Setting, Side
@@ -213,6 +214,23 @@ class StockBalanceRecord(serializers.ModelSerializer[StockBalance]):
         read_only_fields = fields
 
 
+class DrawerSessionRecord(serializers.ModelSerializer[DrawerSession]):
+    # A drawer's day somebody opened (CASH-1): which drawer and which date, so *Uza* knows today's is open; and how
+    # much, who and when, which *Droo* says. Not what came in since, nor what should be in the drawer now: nobody is
+    # told that before the count (M7). Not its side: the drawer's own record names the sides it serves.
+    class Meta:
+        model = DrawerSession
+        fields = ["id", "account", "business_date", "opening_cash", "opened_by", "opened_at"]
+        read_only_fields = fields
+        # The columns may be empty, for a day nobody has opened, but no such day is sent (drawer_session_rows): the
+        # app's types say so, and no screen asks what to show for an opening with no amount.
+        extra_kwargs = {
+            "opening_cash": {"allow_null": False},
+            "opened_by": {"allow_null": False},
+            "opened_at": {"allow_null": False},
+        }
+
+
 # A rule's scopes, as the choices of its `scope` below: by value alone, as Scope is a plain enum, not Django's choices.
 # The schema names this very list (SettingScopeEnum, ENUM_NAME_OVERRIDES in config/settings/base.py), as it matches a
 # name by each choice's value and label: Scope itself would give the labels "SHOP" and "SIDE", and match nothing.
@@ -265,6 +283,7 @@ class BootstrapAnswer(serializers.Serializer[Any]):
     price = PriceRecord(many=True)
     batch = BatchRecord(many=True)
     stock_balance = StockBalanceRecord(many=True)
+    drawer_session = DrawerSessionRecord(many=True)
     setting_keys = SettingKeyRecord(many=True)
 
 
@@ -367,6 +386,10 @@ class StockBalanceChange(ChangeRecord):
     record = StockBalanceRecord
 
 
+class DrawerSessionChange(ChangeRecord):
+    record = DrawerSessionRecord
+
+
 # Each table's change, by its code, in the registry's order: the schema then says which record a change of each table
 # carries, so the app's types know a "staff" change holds a person.
 CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
@@ -382,6 +405,7 @@ CHANGE_RECORDS: dict[str, type[ChangeRecord]] = {
     "price": PriceChange,
     "batch": BatchChange,
     "stock_balance": StockBalanceChange,
+    "drawer_session": DrawerSessionChange,
 }
 
 

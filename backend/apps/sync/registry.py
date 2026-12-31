@@ -16,6 +16,7 @@ A shared laptop works offline from its own copy of the shop's lists. This file i
     price             price_rows                       PriceRecord
     batch             batch_rows                       BatchRecord
     stock_balance     stock_balance_rows               StockBalanceRecord
+    drawer_session    drawer_session_rows              DrawerSessionRecord
 
 The bootstrap sends every entry at once (SYNC-2). The pull sends the records that changed (SYNC-3): a line of the
 change log names its table by the same code (apps/core/links.py), so the pull finds the line's rows and fields here, and
@@ -23,12 +24,13 @@ a record no longer among an entry's rows has left the device's lists. A table mi
 field missing from its serializer never leaves the server.
 
 The order is the bootstrap's: sides first, as the other tables name them; the product list after the shop's own lists,
-each of its tables after the ones it names (CAT-6); the stock last, as it names products (STK-2). A later card that
-sends a new table adds its entry here, with a code in LINK_TYPES, and the services that change it record each change
-(SYNC-15). Until then the pull passes over that table's lines, so a device already past them never pulls them: the
-release that adds the entry raises the app's number and the server's minimum, which apps/sync/tests/test_app_number.py
-holds to the registry, and its database version leaves a note to fill again, so each device gets the table by a fresh
-bootstrap at its next sync (SYNC-13), as CAT-6's product list did.
+each of its tables after the ones it names (CAT-6); the stock after them, as it names products (STK-2); the open drawers
+last, as they name accounts and people (CASH-1). A later card that sends a new table adds its entry here, with a code in
+LINK_TYPES, and the services that change it record each change (SYNC-15). Until then the pull passes over that table's
+lines, so a device already past them never pulls them: the release that adds the entry raises the app's number and the
+server's minimum, which apps/sync/tests/test_app_number.py holds to the registry, and its database version leaves a note
+to fill again, so each device gets the table by a fresh bootstrap at its next sync (SYNC-13), as CAT-6's product list
+did.
 """
 
 from collections.abc import Callable
@@ -41,6 +43,7 @@ from rest_framework import serializers
 from apps.shops.models import Shop
 from apps.sync.api.serializers import (
     BatchRecord,
+    DrawerSessionRecord,
     PaymentAccountRecord,
     PriceRecord,
     ProductRecord,
@@ -55,6 +58,7 @@ from apps.sync.api.serializers import (
 )
 from apps.sync.selectors import (
     batch_rows,
+    drawer_session_rows,
     payment_account_rows,
     price_rows,
     product_rows,
@@ -100,5 +104,7 @@ REGISTRY: dict[str, Syncable[Any]] = {
         # bring it.
         Syncable("batch", batch_rows, BatchRecord),
         Syncable("stock_balance", stock_balance_rows, StockBalanceRecord),
+        # The drawers' days that are open (CASH-1). App number 5 and database version 8 bring it.
+        Syncable("drawer_session", drawer_session_rows, DrawerSessionRecord),
     )
 }

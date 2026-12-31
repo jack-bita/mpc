@@ -136,8 +136,10 @@ def flag_detail(flag: Flag, *, viewer: Actor) -> FlagDetail:
     """`flag` whole, for its page, as `viewer` sees it: the person looking. Its side is read if it isn't loaded."""
     record = _records([flag]).get(flag.subject_id)
     named = people_named([flag])[flag.pk]
-    # A record of a table that says nothing of itself, or none at all: the flag's own facts alone.
-    facts = record.flag_facts() if isinstance(record, SaysItsFacts) else FlagFacts()
+    # What it is about says its facts: the laptop's record, or a row no laptop made alone, as a drawer's day (CASH-1). A
+    # table that says nothing of itself leaves the flag's own facts alone.
+    about = record if record is not None else _row_that_says_its_facts(flag)
+    facts = about.flag_facts() if isinstance(about, SaysItsFacts) else FlagFacts()
     if facts.tap is not None and facts.tap.staff not in named:
         # The record is a tap of someone the flag doesn't name, so the flag is not about it: missing numbers, whose line
         # is whatever record came after them (SYNC-5), or a rescue file's loading, which names whoever loaded it
@@ -168,6 +170,16 @@ def flag_detail(flag: Flag, *, viewer: Actor) -> FlagDetail:
         names_you=flag_names(flag, viewer),
         ready_notes=list(DEMO_NOTES) if settings.DEMO_SEED else [],
     )
+
+
+def _row_that_says_its_facts(flag: Flag) -> Any | None:
+    # The row a flag is about, when it is no counter record (_records reads those) and its table says facts of itself.
+    # Asked for one flag's page alone, never for the list, whose lines show none of these facts. Read through the
+    # table's guard, so only this shop's row is ever found.
+    table = table_of(flag.subject_type)
+    if issubclass(table, CounterRecord) or not issubclass(table, SaysItsFacts):
+        return None
+    return table._default_manager.filter(pk=flag.subject_id).first()
 
 
 def people_named(flags: Sequence[Flag]) -> dict[uuid.UUID, dict[uuid.UUID, str]]:
