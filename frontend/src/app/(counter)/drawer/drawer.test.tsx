@@ -14,6 +14,7 @@ import { saveDevice } from "@/features/devices/this-device";
 import { arriveAtCounter } from "@/features/login/at-the-counter";
 import { setLanguage } from "@/i18n/language";
 import { counterIsQuiet } from "@/offline/busy";
+import { DAY_CHECK_EVERY } from "@/offline/clock-today";
 import { LAST_DEVICE_SEQ } from "@/offline/sync/meta";
 import { shopDatabase } from "@/offline/this-shop";
 import { DAWA, DAWA_LAPTOP } from "@/test/devices";
@@ -307,6 +308,42 @@ describe("opening the drawer in the morning", () => {
       ),
     ).toBeDefined();
     expect(said).toHaveBeenCalled();
+  });
+});
+
+describe("midnight passing in the very moment of the save", () => {
+  it("lets go of the sheet, so the new day's drawer can be opened with it", async () => {
+    // The day is worked out again every minute, on a clock the test moves: it has to pass midnight.
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ["Date", "setInterval", "clearInterval"],
+    });
+    vi.setSystemTime(new Date("2026-12-19T20:59:59Z"));
+    // The document has its moment, 23:59:59, and is being written as the day turns: it opens the day just gone.
+    const { documents } = db();
+    const add = documents.add.bind(documents);
+    vi.spyOn(documents, "add").mockImplementationOnce((document) => {
+      vi.setSystemTime(new Date("2026-12-19T21:00:01Z"));
+      return add(document);
+    });
+    const page = await thePage();
+    const { type, open, box, sheet } = await theSheet();
+    type("20000");
+    open();
+    await waitFor(async () => expect(await documents.count()).toBe(1));
+
+    await act(() => vi.advanceTimersByTimeAsync(DAY_CHECK_EVERY));
+    // Still closed, as the opening was yesterday's; what she typed is there, and both buttons work again.
+    const save = within(sheet).getByRole("button", { name: "Fungua" });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect((box() as HTMLInputElement).value).toBe("20000");
+    open();
+
+    await screen.findByText("Droo ya Dawa imefunguliwa.");
+    await says(page, "Asha · TSh 20,000");
+    expect(await documents.count()).toBe(2);
   });
 });
 

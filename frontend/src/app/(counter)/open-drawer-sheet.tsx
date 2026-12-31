@@ -16,7 +16,8 @@
 //
 // After a save it stays, held, for the moment the laptop takes to read its own opening back: the screen under it then
 // turns to "open" and takes the button and this sheet away together (open-drawer.tsx). Closing it itself, first, would
-// hand the keyboard to a button about to vanish.
+// hand the keyboard to a button about to vanish. Midnight can pass in that moment: the opening is then the day's just
+// gone, and the new day's drawer is closed, so the sheet lets go as the day turns, and she opens it with the same amount.
 //
 // A file of its own, loaded at the tap (open-drawer.tsx says why).
 //
@@ -34,8 +35,10 @@ import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import { CASH_LETTERS, typedCash } from "@/lib/typed-amount";
 import { useCounterBusy } from "@/offline/busy";
+import { useClockDay } from "@/offline/clock-today";
 import { openDrawer } from "@/offline/drawer";
 import { NeverFilled } from "@/offline/outbox";
+import { shopToday } from "@/offline/rules";
 import { useShopDatabase } from "@/offline/this-shop";
 
 /** This much and more is no morning's cash: a scanned code, or a zero too many (the top). This screen's rule alone: the
@@ -68,6 +71,12 @@ export default function OpenDrawerSheet({
   const [saving, setSaving] = useState(false);
   // Beside the state: two taps quicker than a draw both see `saving` as it was, and would open the drawer twice.
   const running = useRef(false);
+  // The day the opening just saved is of: held until the screen reads it, but never into another day (the top). Without
+  // this, a save caught by midnight would hold both buttons, and an update, until the page was loaded again.
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
+  const day = useClockDay();
+  const held =
+    saving || (openedOn !== null && (day === undefined || day <= openedOn));
   // A counted drawer half typed: no update may reload the page under it (SYNC-13).
   useCounterBusy(true);
 
@@ -76,7 +85,8 @@ export default function OpenDrawerSheet({
   const tooBig = cash !== null && new Decimal(cash).gte(TOO_BIG);
 
   async function save() {
-    if (running.current || db === null || timezone === undefined) return;
+    if (running.current || held || db === null || timezone === undefined)
+      return;
     setProblem(null);
     if (cash === null) {
       setWrong(typed.trim() === "" ? "empty" : "notWhole");
@@ -87,8 +97,8 @@ export default function OpenDrawerSheet({
     running.current = true;
     setSaving(true);
     try {
-      await openDrawer(db, timezone, { account, cash, by });
-      // Still held: the screen takes the sheet away as it reads the drawer open (the top).
+      const opening = await openDrawer(db, timezone, { account, cash, by });
+      setOpenedOn(shopToday(timezone, Date.parse(opening.at)));
     } catch (error) {
       if (error instanceof NeverFilled) setProblem("firstSync");
       else {
@@ -97,6 +107,7 @@ export default function OpenDrawerSheet({
         console.error("a drawer's opening was not saved", error);
         setProblem("failed");
       }
+    } finally {
       running.current = false;
       setSaving(false);
     }
@@ -110,7 +121,7 @@ export default function OpenDrawerSheet({
       description={t("count")}
       actionLabel={t("save")}
       onAction={() => void save()}
-      busy={saving}
+      busy={held}
       finalFocus={finalFocus}
     >
       <Field
