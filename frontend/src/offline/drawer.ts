@@ -82,16 +82,9 @@ export function openingIn(
     : null;
 }
 
-// The tables an opening is read from, for one read transaction: the day's row, the documents, their outbox rows and
-// their sent copies are seen as they stood together, never an opening that has left one and not reached the other.
-const tablesOf = (db: ShopDatabase) => [
-  db.drawer_session,
-  db.documents,
-  db.outbox,
-  db.sent_archive,
-];
-
-/** The opening of `account`'s day, or undefined while nobody opened it. Inside a transaction of tablesOf's tables. */
+/** The opening of `account`'s day, or undefined while nobody opened it. The server's row first, by itself: on most reads
+ * it is the whole answer, and the laptop's own documents are then never asked for. A read of them waits behind any save
+ * under way in another tab, and the sale screen shows nothing until the drawer is known. */
 async function openingOn(
   db: ShopDatabase,
   timezone: string,
@@ -102,18 +95,37 @@ async function openingOn(
     .where("[account+business_date]")
     .equals([account, day])
     .first();
-  if (kept !== undefined)
-    return { cash: kept.opening_cash, by: kept.opened_by, at: kept.opened_at };
+  return kept === undefined
+    ? openedHere(db, timezone, account, day)
+    : { cash: kept.opening_cash, by: kept.opened_by, at: kept.opened_at };
+}
 
-  // This laptop's own openings around that day, then those of the day itself in the shop's zone (clock-today.ts).
+/** This laptop's own opening of `account`'s day, sent or not, but one the server refused. */
+async function openedHere(
+  db: ShopDatabase,
+  timezone: string,
+  account: string,
+  day: string,
+): Promise<Opening | undefined> {
   const [from, to] = dayWindow(day);
-  const documents = await db.documents
-    .where("[type+client_time]")
-    .between([DRAWER_OPENING, from], [DRAWER_OPENING, to], true, true)
-    .toArray();
-  const ids = documents.map((each) => each.id);
-  const waiting = await db.outbox.bulkGet(ids);
-  const sent = await db.sent_archive.bulkGet(ids);
+  // One read transaction, so the openings, their outbox rows and their sent copies are seen as they stood together,
+  // never one that has left the outbox and not reached the sent ones.
+  const { documents, waiting, sent } = await db.transaction(
+    "r",
+    [db.documents, db.outbox, db.sent_archive],
+    async () => {
+      const documents = await db.documents
+        .where("[type+client_time]")
+        .between([DRAWER_OPENING, from], [DRAWER_OPENING, to], true, true)
+        .toArray();
+      const ids = documents.map((each) => each.id);
+      return {
+        documents,
+        waiting: await db.outbox.bulkGet(ids),
+        sent: await db.sent_archive.bulkGet(ids),
+      };
+    },
+  );
   // The first by number, were there ever two: the server keeps the first that reaches it, and they leave in that order.
   // Never by time, as a clock set back would turn them round.
   const [first] = documents
@@ -159,18 +171,12 @@ export function useDrawerToday(): DrawerToday | undefined {
     // The day of this very read: `day` only turns within the minute, and an opening saved in the first seconds after
     // midnight must be read as today's at once.
     const today = shopToday(timezone, Date.now());
-    return db.transaction(
-      "r",
-      [db.payment_account, ...tablesOf(db)],
-      async (): Promise<DrawerToday> => {
-        const account = drawerOf(await db.payment_account.toArray(), side);
-        if (account === null) return { state: "noDrawer" };
-        const opening = await openingOn(db, timezone, account, today);
-        return opening === undefined
-          ? { state: "closed", account }
-          : { state: "open", account, opening };
-      },
-    );
+    const account = drawerOf(await db.payment_account.toArray(), side);
+    if (account === null) return { state: "noDrawer" };
+    const opening = await openingOn(db, timezone, account, today);
+    return opening === undefined
+      ? { state: "closed", account }
+      : { state: "open", account, opening };
     // `day` isn't read inside: it is here so the query runs again as the day turns.
   }, [db, side, timezone, day]);
 }
@@ -192,9 +198,7 @@ export async function openDrawer(
   // The day of this moment, as the server will read it from the document: a sheet left open past midnight opens the new
   // day's drawer.
   const day = shopToday(timezone, Date.now());
-  const already = await db.transaction("r", tablesOf(db), () =>
-    openingOn(db, timezone, account, day),
-  );
+  const already = await openingOn(db, timezone, account, day);
   if (already !== undefined) return already;
   const payload: DrawerOpeningPayload = { account, opening_cash: cash };
   const saved = await saveDocument(db, {

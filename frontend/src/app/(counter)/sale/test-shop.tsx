@@ -10,6 +10,7 @@ import { SELLING_KEYS } from "@/features/sales/may-sell";
 import { Decimal } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import type {
+  DrawerSessionRow,
   PriceRow,
   ProductRow,
   ProductSideRow,
@@ -23,6 +24,7 @@ import { staffRow, theLaptopKnows } from "@/test/laptop";
 import { render } from "@/test/render";
 import {
   DAWA_DRAWER,
+  DAWA_OPENED,
   DAWA_SIDE,
   KILO_1400,
   PUMBA,
@@ -123,6 +125,13 @@ export const CHUMVI_KILO: SellingUnitRow = {
 /** 10:00 in Arusha, 21 December 2026, by the laptop's clock. */
 export const MORNING = new Date("2026-12-21T07:00:00Z");
 
+/** Dawa's drawer, opened at 07:12 that morning with 20,000. */
+export const OPENED_TODAY: DrawerSessionRow = {
+  ...DAWA_OPENED,
+  business_date: "2026-12-21",
+  opened_at: "2026-12-21T04:12:00Z",
+};
+
 export const db = () => shopDatabase(DAWA_LAPTOP.shop.id);
 
 /** Money as the screen writes it, its spaces plain, as Testing Library reads the page's. */
@@ -177,6 +186,8 @@ export async function fillTheLaptop(): Promise<void> {
   await roundingStep("1.00");
   // What a sale is saved with (SALE-4): Dawa's drawer, and where the laptop's two counts stand, as a bootstrap says.
   await db().payment_account.put(DAWA_DRAWER);
+  // Opened this morning (CASH-1), as the sale waits for it: the tests of the waiting itself take it away.
+  await db().drawer_session.put(OPENED_TODAY);
   await db().meta.bulkPut([
     { key: LAST_DEVICE_SEQ, value: 57 },
     { key: LAST_RECEIPT_NUMBER, value: 11 },

@@ -50,7 +50,8 @@ export default function OpenDrawerSheet({
   account: string;
   by: string;
   onClose: () => void;
-  finalFocus: () => HTMLElement | null;
+  /** Where the keyboard goes as it closes (sheet.tsx). */
+  finalFocus: () => HTMLElement | null | undefined;
 }) {
   const t = useTranslations("drawer.sheet");
   const db = useShopDatabase();

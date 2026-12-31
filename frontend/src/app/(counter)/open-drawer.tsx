@@ -29,8 +29,9 @@ export function OpenDrawer({
   /** Who is at the counter: a staff id. The opening is in their name. */
   by: string;
   /** Where the keyboard goes once the drawer is open, as this button goes with the sheet: something on the page already
-   * while the drawer is closed, as the sheet asks before the page has drawn what comes next. */
-  afterOpening: () => HTMLElement | null;
+   * while the drawer is closed, as the sheet asks before the page has drawn what comes next. None where what comes next
+   * takes the keyboard by itself, as the sale's search does. */
+  afterOpening?: () => HTMLElement | null;
 }) {
   const t = useTranslations("drawer");
   const [asking, setAsking] = useState(false);
@@ -60,7 +61,7 @@ export function OpenDrawer({
               setAsking(false);
             }}
             finalFocus={() =>
-              cancelled.current ? button.current : afterOpening()
+              cancelled.current ? button.current : afterOpening?.()
             }
           />
         </Suspense>

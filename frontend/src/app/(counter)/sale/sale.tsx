@@ -12,6 +12,10 @@
 // Only for someone holding both selling keys on this laptop's side (maySell, SALE-15's two keys). The welcome
 // offers *Uza* to them alone; this screen asks again, as anyone at the counter may type its address.
 //
+// While this side's drawer isn't open today, the screen asks for it in place of the sale (drawer-first.tsx, CASH-1):
+// between two sales, never over one, so a sale rung up as midnight passes stays, and is kept, and the drawer is asked for
+// before the next. A side with no cash drawer isn't asked: *Thibitisha* says what is missing (use-confirm.ts).
+//
 // The lines live in this screen's memory only: leaving it, Toka, the idle lock or a reload empties the sale, as
 // nothing is saved before *Thibitisha* (SALE-3's default). So while it has lines, or shows the
 // green line of the sale just kept, the counter is busy, and no update reloads the page under them, in any tab
@@ -29,9 +33,11 @@ import { useThisDevice } from "@/features/devices/this-device";
 import { usePersonAtCounter } from "@/features/login/at-the-counter";
 import { maySell } from "@/features/sales/may-sell";
 import { useCounterBusy } from "@/offline/busy";
+import { useDrawerToday } from "@/offline/drawer";
 import { useRule } from "@/offline/reference";
 
 import { NeedsAttention } from "../needs-attention";
+import { DrawerFirst } from "./drawer-first";
 import { FindProducts, type PickedBy } from "./find";
 import type { FoundProduct, FoundSize } from "./found";
 import { addOne, type SaleLine, stepOf, workOut } from "./lines";
@@ -82,6 +88,16 @@ function TheSale() {
   // did, and take the change with it while the seller counts it out (SALE-4's review). The next product, the idle lock
   // or leaving the screen ends it, so no update waits for good.
   useCounterBusy(lines.length > 0 || kept !== null);
+
+  // This side's drawer, read live. Asked for only with no line on the sale: once she has begun, nothing takes the sale off
+  // the screen, neither midnight nor an opening the server refused. The green line of the sale just kept stays above the
+  // question, as she may still be counting out the change.
+  const drawer = useDrawerToday();
+  const between = lines.length === 0;
+  const closed =
+    between && drawer?.state === "closed" ? drawer.account : undefined;
+  // A moment as the screen opens: neither the sale nor the question yet, or the search would take the keyboard and go.
+  const reading = between && drawer === undefined;
 
   // The step as the laptop holds it today; never a number of the screen's own (SALE-1's note). Undefined while it is
   // read, and for a damaged one (stepOf): the lines show, their totals blank until a good step is read.
@@ -176,53 +192,59 @@ function TheSale() {
   return (
     <div className="grid gap-8">
       <SavedLine sale={kept} />
-      <FindProducts
-        box={box}
-        typed={typed}
-        onTyped={setTyped}
-        onPick={pick}
-        // Enter in the empty search: the products are in, on to the cash. Only with lines, as an empty sale has no
-        // cash box; with none it does nothing.
-        onEnterEmpty={() => cashBox.current?.focus()}
-      />
-      <LinesList
-        lines={lines}
-        worked={worked}
-        quantityBox={quantityBox}
-        onQuantity={(id, typed) =>
-          change(
-            latest.current.map((line) =>
-              line.id === id ? { ...line, quantity: typed } : line,
-            ),
-          )
-        }
-        onRemove={(id) => {
-          change(latest.current.filter((line) => line.id !== id));
-          // Its ✕ goes with it: the keyboard back to the search, never lost on the page.
-          box.current?.focus();
-        }}
-        onDone={() => {
-          // The search's word chosen, so the next product's name replaces it at the first letter.
-          box.current?.focus();
-          box.current?.select();
-        }}
-        onClear={() => change([])}
-        afterClear={() => box.current}
-        stocks={stocks}
-        blocked={blocked}
-      />
-      {lines.length > 0 ? (
-        <SaleFoot
-          total={worked?.total}
-          given={given}
-          onGiven={setGiven}
-          cashBox={cashBox}
-          held={held}
-          saving={saving}
-          problem={problem}
-          onConfirm={() => void finish()}
-        />
-      ) : null}
+      {closed !== undefined ? (
+        <DrawerFirst account={closed} />
+      ) : reading ? null : (
+        <>
+          <FindProducts
+            box={box}
+            typed={typed}
+            onTyped={setTyped}
+            onPick={pick}
+            // Enter in the empty search: the products are in, on to the cash. Only with lines, as an empty sale has no
+            // cash box; with none it does nothing.
+            onEnterEmpty={() => cashBox.current?.focus()}
+          />
+          <LinesList
+            lines={lines}
+            worked={worked}
+            quantityBox={quantityBox}
+            onQuantity={(id, typed) =>
+              change(
+                latest.current.map((line) =>
+                  line.id === id ? { ...line, quantity: typed } : line,
+                ),
+              )
+            }
+            onRemove={(id) => {
+              change(latest.current.filter((line) => line.id !== id));
+              // Its ✕ goes with it: the keyboard back to the search, never lost on the page.
+              box.current?.focus();
+            }}
+            onDone={() => {
+              // The search's word chosen, so the next product's name replaces it at the first letter.
+              box.current?.focus();
+              box.current?.select();
+            }}
+            onClear={() => change([])}
+            afterClear={() => box.current}
+            stocks={stocks}
+            blocked={blocked}
+          />
+          {lines.length > 0 ? (
+            <SaleFoot
+              total={worked?.total}
+              given={given}
+              onGiven={setGiven}
+              cashBox={cashBox}
+              held={held}
+              saving={saving}
+              problem={problem}
+              onConfirm={() => void finish()}
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

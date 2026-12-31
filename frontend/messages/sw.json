@@ -1728,6 +1728,10 @@
   "sale": {
     "title": "Uza",
     "notAllowed": "Huna ruhusa ya kuuza kwenye upande huu. Mwenye duka anaweza kukupa ruhusa hiyo.",
+    "drawer": {
+      "openFirst": "Fungua droo kwanza, kisha uuze.",
+      "askManager": "Mwambie meneja aifungue kwanza, kisha uuze."
+    },
     "find": {
       "search": "Tafuta bidhaa",
       "preparing": "Inaandaa orodha ya bidhaa…",

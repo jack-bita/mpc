@@ -1,6 +1,7 @@
 // drawer.test.ts — whether this side's drawer is open today, as the laptop knows it (CASH-1): from the server's list of
 // open days, or from the opening typed on this laptop, sent or not; and the opening saved as one document, once.
 import { act, renderHook, waitFor } from "@testing-library/react";
+import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { saveDevice } from "@/features/devices/this-device";
@@ -139,6 +140,23 @@ describe("this side's drawer today", () => {
       account: DAWA_DRAWER.id,
       opening: { cash: "20000.00", by: JUMA, at: "2026-12-19T04:12:00Z" },
     });
+  });
+
+  it("is known at once from the server's row, with another tab in the middle of a long save", async () => {
+    // The sale screen shows nothing until the drawer is known: it must not wait for the laptop's own records, which a
+    // save holds, when the server's row already says it is open.
+    await db().drawer_session.put(DAWA_OPENED);
+    let finish = () => {};
+    const writing = db().transaction("rw", db().documents, async () => {
+      await db().documents.count();
+      await Dexie.waitFor(new Promise<void>((done) => (finish = done)), 20_000);
+    });
+    try {
+      expect((await theDrawer()).current?.state).toBe("open");
+    } finally {
+      finish();
+      await writing;
+    }
   });
 
   it("isn't opened by yesterday's day, still not counted, nor by Vyakula's", async () => {
