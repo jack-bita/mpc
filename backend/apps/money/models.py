@@ -68,14 +68,14 @@ class DrawerSession(Editable):
     # The shop's own day (02 §1), never the server's UTC one: shop_day (apps/shops/selectors.py) says which.
     business_date = models.DateField()
     status = models.CharField(max_length=10, choices=DrawerSessionStatus, default=DrawerSessionStatus.OPEN)
-    # The opening: the money counted in the drawer before the first sale. All four filled, or all four empty: a day a
-    # payment made, which nobody has opened (yet). Empty is never 0: 0 is a drawer someone looked into and found empty.
+    # The opening: the money in the drawer when it was counted. All four filled, or all four empty: a day a payment
+    # made, which nobody has opened (yet). Empty is never 0: 0 is a drawer someone looked into and found empty.
     opening_cash = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     opened_by = models.ForeignKey(
         "people.StaffMember", on_delete=models.PROTECT, null=True, blank=True, related_name="+", db_index=False
     )
-    # When it was counted, by the laptop's clock, as a sale's moment is: with no internet, the opening reaches the
-    # server hours later.
+    # When it was counted, by the laptop's clock, as a sale's moment is (offline, it arrives hours later). An evening's
+    # count adds only the cash that moved after it: a sale from before, as over midnight, is in the opening (02 §10).
     opened_at = models.DateTimeField(null=True, blank=True)
     # The laptop it was typed on, so two openings of one day can be told apart (drawer_conflict).
     opening_device = models.ForeignKey(

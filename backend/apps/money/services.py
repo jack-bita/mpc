@@ -51,7 +51,7 @@ def open_drawer(
     device: Device,
 ) -> tuple[DrawerSession, bool]:
     """Open a drawer's day (02 §10, M9): `opening_cash`, the money `opened_by` counted in `account`, `side`'s cash
-    drawer, at `opened_at` on `device`, before the first sale. The day is the shop's own date of `opened_at`. Read
+    drawer, at `opened_at` on `device`, cash taken before it included. The day is the shop's date of `opened_at`. Read
     inside the side's shop. Returns the drawer's day and whether this opening is the one that counts. A day nobody has
     opened yet, made by a payment that came first, is filled by it. A day opened already keeps its first opening,
     unchanged, and answers False: its caller flags the second (drawer_conflict), as money counted is never refused. A

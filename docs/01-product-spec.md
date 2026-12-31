@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.14 · 27 Nov 2026 · Portion 1 of the planning pack
+**Version:** 1.15 · 31 Dec 2026 · Portion 1 of the planning pack
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. Open questions are collected in §14. Key decisions are recorded as ADRs in `docs/adr/`.
 
 **Changes in v1.1** (18 Oct 2026): applies the build plan's Appendix A (`04-build-plan.md`). Attendance (R1b) is built and switched on first, then the Drugs side (R1), then the Foods side (R2); every part lives in the one website and is switched on in settings (§7.8, §10, §11, §14 — 04 BP7, ADR-0033). §6 now states the side decision (02 D1, ADR-0001).
@@ -24,6 +24,8 @@
 **Changes in v1.9** (19 Nov 2026, ATT-11's review): §8.1, a tap the server timed itself, sent at once, is never in doubt for a later tap that disagrees with it, as no laptop's clock can make the server's time wrong (02 v1.47, 04 v1.144). Marked **(v1.9)**.
 
 **Changes in v1.10** (25 Nov 2026, from Jack, WAGE-2): §8.1, a fine never takes a day's pay below 0; half a day's pay is rounded once, by itself; and one who leaves is paid for the day they leave as soon as they clock out, with that day's meals (02 v1.66, 04 v1.197). Marked **(v1.10)**.
+
+**Changes in v1.15** (31 Dec 2026, CASH-1's review): §8.2, the expected cash adds only the money that came or went after the drawer's opening was counted, as the count already holds the rest (02 v1.89). Marked **(v1.15)**.
 
 **Changes in v1.14** (27 Nov 2026, from Jack, WAGE-10): §7.8 and §8.1, a mistake found after a month is approved is put right in a later month's pay, plus or minus, with its reason, a line of its own, typed only by whoever approves pay, never on their own; one who left, whose pay is approved, is paid by hand. A tap a laptop sends after its day's pay was approved is shown on *Tofauti* (02 v1.73, 04 v1.213). Marked **(v1.14)**.
 
@@ -277,7 +279,7 @@ Examples (these become automated tests):
 Payslip example (daily rate 9,000, a first fine of 500 for the example **(v1.3)**): 20 days on time + 3 late = 23 × 9,000 = 207,000; 2 half days × 4,500 = 9,000; 3 fines = −1,500; advance = −20,000 → **194,500**.
 
 ### 8.2 Money
-- **Expected cash** = opening cash + cash sales + cash debt repayments − cash change given for Lipa Namba overpayments − expenses − advances − withdrawals.
+- **Expected cash** = opening cash + cash sales + cash debt repayments − cash change given for Lipa Namba overpayments − expenses − advances − withdrawals, each only from after the opening was counted: what came before is already in it **(v1.15)**.
 - **Difference** = counted − expected, recorded with the names of the person who counted and the person who confirmed.
 - **Blind count:** the counter enters the amount before seeing the expected figure.
 - Credit is not a payment method. The unpaid part of a sale becomes debt in the customer's ledger.

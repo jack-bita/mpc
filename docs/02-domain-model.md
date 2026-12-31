@@ -2,7 +2,7 @@
 
 **Product:** shop system for agro-vet and farm-supply shops (name to be decided)
 **First shop:** MPC — Mabatini Pumba Center, Usa River, Arusha, Tanzania
-**Version:** 1.88 · 31 Dec 2026 · Portion 2 of the planning pack
+**Version:** 1.89 · 31 Dec 2026 · Portion 2 of the planning pack
 **Built from:** `01-product-spec.md` v1.0; updated by `03-architecture.md` v1.0 (v1.1) and `04-build-plan.md` v1.0 (v1.2)
 **Status:** living document. Everything here is decided unless marked *(default)*, which means our best guess and is safe to change while building. The key decisions are in §2 and are recorded as ADRs in `docs/adr/`; small open items are in the parking lot (§20) and are settled while building.
 
@@ -81,6 +81,8 @@
 **Changes in v1.72** (26 Nov 2026, WAGE-9): §12, a new append-only record, `PayslipPayment`, a payslip handed out: the whole amount, at once (Jack: A), in cash with the worker's signature drawn on the screen (Jack: A), or by M-Pesa or a bank with its transaction number; voided only, never one's own. §13, a new kind of attachment, `signature`, never removed. §5 says what `pay.run` opens; §3, §14, §16 (T2, a new A5), §19 and §21 name it. A mistake found after an approval is WAGE-10's now (04 v1.209, 01 v1.13). Marked **(v1.72)**.
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
+
+**Changes in v1.89** (31 Dec 2026, CASH-1's review): §10 and §15: a drawer's opening is the money in it at `opened_at`, which may come after a sale of the same day, so the expected cash adds only what moved after it; adding the whole day's cash would count that sale twice (04 v1.332). Marked **(v1.89)**.
 
 **Changes in v1.88** (31 Dec 2026, CASH-1): §10, the most a drawer's opening may be on the screen (Jack); §21, *Droo* and *Fungua droo* (04 v1.331). Marked **(v1.88)**.
 
@@ -580,7 +582,7 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 `PaymentAllocation` lives in module `sales` (§9) since v1.1.
 
 **DrawerSession** [R1] → Side, PaymentAccount (cash drawer) — one drawer's day. Approving it approves the side's day.
-- `business_date`, `opened_by`, `opened_at`, `opening_cash`: the money counted in the drawer before the first sale. One per drawer and date (M9). A day nobody counted stays `open`, and the next day's drawer opens all the same **(v1.87)**
+- `business_date`, `opened_by`, `opened_at`, `opening_cash`: the money found in the drawer when it was counted, at `opened_at`, in the morning before the first customer. A sale of the same day may still come before it: one just after midnight, or one made before an opening the server refused was typed again. Its cash is then already in the count **(v1.89)**. One per drawer and date (M9). A day nobody counted stays `open`, and the next day's drawer opens all the same **(v1.87)**
 - Cash taken on a day nobody opened makes the day, with no opening, which a later opening fills: money already taken is never refused **(v1.87)**
 - `status`: `open` → `counted` → `confirmed` → `approved` (the owner can reopen, with a reason)
 - `counted_cash` (blind), `counted_by`, `cash_breakdown` (notes and coins, optional), `expected_cash` (worked out at count time), `difference`, `explanation`, `confirmed_by`, `approved_by`
@@ -595,7 +597,7 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 - `amount` (positive; the kind sets the direction), `category` (expenses), `staff` (advances, salaries), `contact`, `description`, `photo`, `recorded_by`, `approval`
 - Expense categories are a shop list.
 
-**Expected cash** (spec §8.2) = opening cash + cash payments − cash change given + money in − money out, for the session.
+**Expected cash** (spec §8.2) = opening cash + cash payments − cash change given + money in − money out, for the session, each only if it moved after `opened_at`: the opening already holds the cash from before it **(v1.89)**. A bag sold for 65,000 just after midnight, then 87,000 counted in the morning: the expected cash starts from 87,000. Adding the bag again would say 152,000, and the drawer would look 65,000 short.
 
 **Inter-side due** [R2] (worked out, not stored) = money one side received for the other side's sales or debts, minus the `side_transfer`s already made.
 
@@ -773,7 +775,7 @@ stateDiagram-v2
 3. **Line total** = quantity × unit price, rounded. **List amount** = quantity × list price, rounded the same way. **Discount** = list amount − line total, so list − discount = total, in whole shillings **(v1.83)**.
 4. **Paid** = the sum of allocations. **Credit** at confirmation = total − paid.
 5. **Balance** = the sum of entries. **Open debt** = amount − allocations. **Age** = days since `occurred_at`.
-6. **Expected cash** = opening + cash payments − cash change given + money in − money out.
+6. **Expected cash** = opening + cash payments − cash change given + money in − money out, each only from after the opening (§10) **(v1.89)**.
 7. **Mobile money expected** (account, day) = the sum of payments into it.
 8. **Pay** (spec §8.1) = (on-time + late + office-duty days) × rate + half days × rate ÷ 2 − each day's fine **(v1.42)** − meal shares **(v1.29)** − advances − a debt carried from an earlier month **(v1.70)** ± corrections, each as typed (`PayCorrection`, WAGE-10) **(v1.73)**. Each day alone, at the rate in force that day, then added up: half a day's pay is rounded once, with the shared function, to the shop's rounding step that day; a fine takes no more than its day pays, so a day stops at 0 (Jack: A); a day that waits for a decision, or has no rate, is not paid and is counted; an off day pays nothing, whatever was decided on it. The total may be below 0 **(v1.66)**: then 0 is paid, and the rest is the next month's debt (Jack: A) **(v1.70)**.
 9. **Line profit** = line total − base qty × unit cost (unknown if the cost is unknown). A period's profit also shows "unknown on N lines worth TZS X".
