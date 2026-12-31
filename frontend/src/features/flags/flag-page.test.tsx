@@ -243,6 +243,35 @@ describe("one flag's page", () => {
       "Asha aliuza, kwenye risiti D1-0012, kwa bei chini ya bei ya chini kabisa, bila meneja kukubali. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
     ],
     [
+      // CASH-1: two laptops of one side, both offline. The first amount to reach the server stands, and each is said
+      // with whose it is, so the manager knows whom to ask about which.
+      "a drawer opened on two laptops by two people",
+      {
+        kind: "drawer_conflict",
+        tap: null,
+        people: ["Asha", "Neema"],
+        drawer_day: "2026-12-19",
+        expected: "20000.000",
+        actual: "25000.000",
+        difference: "5000.000",
+      },
+      "Droo ilifunguliwa mara mbili Jumamosi 19/12: Asha aliandika TSh 20,000, na Neema aliandika TSh 25,000. Imehifadhiwa TSh 20,000, kwa sababu ilifika kwanza.",
+    ],
+    [
+      // The server names her once: said as one person's two amounts, never "Asha … and Asha".
+      "a drawer opened twice by the same person",
+      {
+        kind: "drawer_conflict",
+        tap: null,
+        people: ["Asha"],
+        drawer_day: "2026-12-19",
+        expected: "20000.000",
+        actual: "0.000",
+        difference: "-20000.000",
+      },
+      "Asha alifungua droo mara mbili Jumamosi 19/12: aliandika TSh 20,000, kisha TSh 0. Imehifadhiwa TSh 20,000, kwa sababu ilifika kwanza.",
+    ],
+    [
       "a record by someone with no key",
       { kind: "permission_break", tap: null },
       "Juma aliandika kumbukumbu ambayo hana ruhusa ya kuiandika.",

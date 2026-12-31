@@ -1252,6 +1252,7 @@
       "total_mismatch": "The laptop's total isn't the server's",
       "not_for_sale": "A product not for sale was sold",
       "below_floor": "Sold below the lowest price",
+      "drawer_conflict": "The drawer was opened twice",
       "another": "Another flag"
     },
     "status": {
@@ -1312,6 +1313,8 @@
       "totalMismatch": "The laptop worked out receipt {receipt} as {actual}, but the server worked it out as {expected}: a difference of {difference}. The sale was kept as the laptop worked it out, as that is the money the customer paid.",
       "notForSale": "{name} sold, on receipt {receipt}, a product that is no longer sold, or isn't sold on this side. The sale was kept, as the money was already paid.",
       "belowFloor": "{name} sold, on receipt {receipt}, below the lowest price, with no manager's approval. The sale was kept, as the money was already paid.",
+      "drawerOpenedTwice": "The drawer was opened twice on {day}: {first} typed {expected}, and {second} typed {actual}. {expected} was kept, as it arrived first.",
+      "drawerOpenedTwiceAlone": "{name} opened the drawer twice on {day}: typed {expected}, then {actual}. {expected} was kept, as it arrived first.",
       "another": "The system found something this version of the app can't explain."
     },
     "systemNote": {

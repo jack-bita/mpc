@@ -1252,6 +1252,7 @@
       "total_mismatch": "Jumla ya kompyuta si ya seva",
       "not_for_sale": "Bidhaa isiyouzwa imeuzwa",
       "below_floor": "Imeuzwa chini ya bei ya chini kabisa",
+      "drawer_conflict": "Droo imefunguliwa mara mbili",
       "another": "Tofauti nyingine"
     },
     "status": {
@@ -1312,6 +1313,8 @@
       "totalMismatch": "Kompyuta ilihesabu risiti {receipt} kuwa {actual}, lakini seva ilihesabu {expected}: tofauti ya {difference}. Mauzo yamehifadhiwa kama kompyuta ilivyohesabu, kwa sababu ndiyo pesa aliyolipa mteja.",
       "notForSale": "{name} aliuza, kwenye risiti {receipt}, bidhaa isiyouzwa tena, au isiyouzwa upande huu. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
       "belowFloor": "{name} aliuza, kwenye risiti {receipt}, kwa bei chini ya bei ya chini kabisa, bila meneja kukubali. Mauzo yamehifadhiwa, kwa sababu pesa ilishalipwa.",
+      "drawerOpenedTwice": "Droo ilifunguliwa mara mbili {day}: {first} aliandika {expected}, na {second} aliandika {actual}. Imehifadhiwa {expected}, kwa sababu ilifika kwanza.",
+      "drawerOpenedTwiceAlone": "{name} alifungua droo mara mbili {day}: aliandika {expected}, kisha {actual}. Imehifadhiwa {expected}, kwa sababu ilifika kwanza.",
       "another": "Mfumo umeona tofauti ambayo toleo hili la programu halijui kuieleza."
     },
     "systemNote": {

@@ -67,6 +67,7 @@ export function flag(fields: Partial<Flag> = {}): Flag {
     brought_from: null,
     loaded_by: null,
     receipt: null,
+    drawer_day: null,
     about_loading: false,
     notes: [],
     names_you: false,

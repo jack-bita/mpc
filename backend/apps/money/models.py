@@ -33,6 +33,7 @@ from django.db import models
 from django.db.models.functions import Floor
 
 from apps.catalog.models import MONEY_TOP
+from apps.control.facts import FlagFacts
 from apps.core.models import AppendOnly, Editable
 from apps.shops.models import PaymentAccount, Side
 
@@ -128,6 +129,11 @@ class DrawerSession(Editable):
 
     def __str__(self) -> str:
         return f"{self.business_date}: {self.status}"
+
+    def flag_facts(self) -> FlagFacts:
+        # What a flag about this day says on its page (CTRL-4): which day it was, so the manager knows which morning's
+        # money to ask about (drawer_conflict).
+        return FlagFacts(drawer_day=self.business_date)
 
 
 class Payment(AppendOnly):

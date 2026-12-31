@@ -2584,6 +2584,11 @@ export interface components {
             loaded_by: string | null;
             /** @description A sale's receipt number, for a flag about a sale. */
             receipt: string | null;
+            /**
+             * Format: date
+             * @description A drawer's day, for a flag about one.
+             */
+            drawer_day: string | null;
             /** @description Whether it is about loading that rescue file, not about the record in it. */
             about_loading: boolean;
             notes: components["schemas"]["FlagNote"][];
