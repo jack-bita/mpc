@@ -231,6 +231,42 @@ describe("opening the drawer in the morning", () => {
     },
   );
 
+  it.each([
+    // A packet's short code: read as a number it is 1,234,565, under the most a morning may hold.
+    ["01234565"],
+    ["0012345678905"],
+    // Typed by hand: nobody writes 20,000 this way, and an empty drawer is one 0.
+    ["020000"],
+    ["00"],
+  ])(
+    "never opens the drawer with %s: no amount starts with 0",
+    async (typed) => {
+      await thePage();
+      const { type, box, sheet } = await theSheet();
+      type(typed);
+      const form = box().closest("form");
+      if (form === null) throw new Error("the box is in no form");
+      fireEvent.submit(form);
+
+      expect(
+        within(sheet).getByText(
+          "Kiasi hakianzi na 0. Andika tena, mfano 20,000.",
+        ),
+      ).toBeDefined();
+      expect(box().getAttribute("aria-invalid")).toBe("true");
+      expect(words(sheet)).not.toContain("TSh");
+      // Time for a save to land, were there one.
+      await act(() => new Promise((done) => setTimeout(done, 50)));
+      expect(await db().documents.count()).toBe(0);
+
+      // Put right, it opens.
+      type("20000");
+      expect(within(sheet).queryByText(/^Kiasi hakianzi/)).toBeNull();
+      fireEvent.submit(form);
+      await screen.findByText("Droo ya Dawa imefunguliwa.");
+    },
+  );
+
   it("takes the most a morning may hold, 9,999,999", async () => {
     const page = await thePage();
     const { type, open } = await theSheet();

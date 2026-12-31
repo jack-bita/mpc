@@ -82,7 +82,7 @@
 
 **Changes in v1.73** (27 Nov 2026, WAGE-10): §12, a new append-only record, `PayCorrection`, a mistake found after a month's approval put right in a later month's pay, plus or minus, with its reason, a payslip line of its own; typed and crossed out only by whoever approves pay, never on one's own (Jack: A); none for one who left whose pay is approved (Jack: A), §20 item 15. §12 and §13, a tap a laptop sends after its day's pay was approved raises a `late_record` flag naming its worker. §3, §15 (8), §16 (T2, A3), §19 and §21 name them (04 v1.213, 01 v1.14). Marked **(v1.73)**.
 
-**Changes in v1.89** (31 Dec 2026, CASH-1's review): §10 and §15: a drawer's opening is the money in it at `opened_at`, which may come after a sale of the same day, so the expected cash adds only what moved after it; adding the whole day's cash would count that sale twice (04 v1.332). Marked **(v1.89)**.
+**Changes in v1.89** (31 Dec 2026, CASH-1's review): §10 and §15: a drawer's opening is the money in it at `opened_at`, which may come after a sale of the same day, so the expected cash adds only what moved after it; adding the whole day's cash would count that sale twice; and the screen refuses an opening that starts with 0 (Jack) (04 v1.332). Marked **(v1.89)**.
 
 **Changes in v1.88** (31 Dec 2026, CASH-1): §10, the most a drawer's opening may be on the screen (Jack); §21, *Droo* and *Fungua droo* (04 v1.331). Marked **(v1.88)**.
 
@@ -589,7 +589,7 @@ Balance per side = the sum of its entries; combined = the sum over sides.
 - `report_snapshot` ✚ — the day's numbers, frozen at approval. "Send to boss" uses it.
 - `mobile_money_check` (optional): the system's Lipa Namba total vs the phone's statement
 - Opening the drawer works offline ✚; two openings of one drawer → a `drawer_conflict` flag **(v1.1)**: the first to reach the server counts **(v1.87)**
-- The screen refuses an opening of 10,000,000 or more: a packet's code scanned into the box, or a zero too many **(v1.88)**
+- The screen refuses an opening of 10,000,000 or more: a packet's code scanned into the box, or a zero too many **(v1.88)**; and one that starts with 0 with more digits after it, as a short code does, `01234565`; 0 alone is an empty drawer **(v1.89)**
 - A wrong opening is put right by a manager alone, with a reason, both numbers kept (CASH-4) **(v1.87)**
 
 **MoneyMovement** [R1] → PaymentAccount (+ DrawerSession for cash) — every other money in or out.
