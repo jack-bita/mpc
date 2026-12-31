@@ -25,7 +25,6 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Context, Decimal, localcontext
-from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 
@@ -42,6 +41,7 @@ from apps.people.models import Device, StaffMember
 from apps.sales.calculations import LineSums, line_sums, sale_totals
 from apps.sales.models import PaymentAllocation, PriceTier, Sale, SaleLine, SaleStatus
 from apps.shops.models import PaymentAccount, Shop, Side, StockLocation
+from apps.shops.selectors import shop_day
 
 # Enough digits for a quantity × a size, whatever the caller's thread has set: each has at most 14 digits, so the
 # product has at most 28, and Python's default keeps 28 only if nobody lowered it. The same 40 as SALE-1's sums.
@@ -125,7 +125,8 @@ def post_sale(
     totals = sale_totals(sums, cash.amount)
     shop = Shop.objects.get(pk=side.shop_id)  # the shop's row, for its time zone; not a guarded table
     # 02 §1: the shop's own day, as its drawer and its report count it, not the server's UTC one. Its buying prices too.
-    business_date = occurred_at.astimezone(ZoneInfo(shop.timezone)).date()
+    # Asked where take_cash_payment asks its drawer's day (CASH-1), so the sale and its cash are always of one day.
+    business_date = shop_day(shop, occurred_at)
     with recording_changes(side.shop_id):
         sale = Sale(
             id=sale_id,

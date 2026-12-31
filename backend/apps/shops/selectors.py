@@ -1,11 +1,12 @@
 """apps/shops/selectors.py — reads of the shops tables that other code builds on (03 §5.2).
 
-Six so far. get_setting answers "what is this rule on this day?" for a shop, and for one of its sides
+Seven so far. get_setting answers "what is this rule on this day?" for a shop, and for one of its sides
 when one is given (D13, ADR-0013). Every later card reads its rules through it: the attendance day reads
 the on-time cut-off and the late fine, a drawer count its tolerance, and so on. shop_settings_between answers the
 same for the whole shop on each day of a span, in one read, for the book of days (ATT-10). shop_today answers "which
-day is it at this shop?", the day a rule's new value may start from at the earliest (SHOP-3). It lives
-here, with the shop, so `shops` can ask it too: `shops` sits below `people` and may not import it (ADR-0043).
+day is it at this shop?", the day a rule's new value may start from at the earliest (SHOP-3), and shop_day "which day
+was it at this shop then?", for a sale and its drawer's day (CASH-1). They live here, with the shop, so `shops` can ask
+them too: `shops` sits below `people` and may not import it (ADR-0043).
 shop_rules lists every rule as the settings page shows it (SHOP-3): its value today, and its rows. closed_days answers
 "which days in this span was the shop closed?" (ATT-8), for the attendance days (ATT-10), and coming_closures lists the
 closures the settings page shows (ATT-9).
@@ -109,6 +110,16 @@ def shop_settings_between(
 def shop_today(shop: Shop) -> date:
     # Today in the shop's own time zone (02 §1), not the server's UTC: at 01:00 in Arusha, UTC is still on yesterday.
     return timezone.localdate(timezone=ZoneInfo(shop.timezone))
+
+
+def shop_day(shop: Shop, moment: datetime) -> date:
+    """The shop's own day a moment fell on (02 §1): 21:10 UTC on 19 Dec is 00:10 on 20 Dec in Arusha, so 20 Dec. A
+    sale's business date and its drawer's day are both asked here (CASH-1), so they never disagree: a sale of one day
+    whose cash sat in another's drawer would leave both counts wrong."""
+    # A moment with no time zone would be read in the server's own zone, hours off: a bug in the calling code.
+    if moment.tzinfo is None:
+        raise ValueError("shop_day needs a moment with a time zone.")
+    return moment.astimezone(ZoneInfo(shop.timezone)).date()
 
 
 @dataclass(frozen=True)

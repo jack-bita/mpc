@@ -687,6 +687,15 @@
       ]
     },
     {
+      "note": "A drawer's day (CASH-1, apps/money/services.py and models.py): open_drawer's own refusals, an opening that isn't whole shillings, 0 or more, or past what the column holds; what it refuses beside the account is a payment's (below); and the table's rules behind them, a second day of one drawer and date (M9) and a status we don't know. The laptop's sheet checks the amount before it saves, so only a bug in the app's own code can send one the server refuses.",
+      "codes": [
+        "drawer.amount_invalid",
+        "drawer.amount_too_big",
+        "drawer.day_taken",
+        "drawer.status_unknown"
+      ]
+    },
+    {
       "note": "Payments (MONEY-1, apps/money/services.py and models.py): take_cash_payment's own refusals, an amount that isn't whole shillings above 0 or past what the column holds, an account that isn't a cash drawer, is archived or doesn't serve the side; and the table's rules behind them, an amount and a method we don't know. No screen sends them yet: a sale's post_sale says them beside its cash (cash.amount, cash.account, SALE-2), and SALE-15 moves to sentences the ones a pushed sale's answer can carry.",
       "codes": [
         "payment.account_archived",
