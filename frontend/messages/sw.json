@@ -1604,6 +1604,7 @@
       "save": "Fungua",
       "empty": "Andika kiasi cha pesa. Kama droo haina kitu, andika 0.",
       "notWhole": "Andika shilingi nzima kwa tarakimu, mfano 20,000.",
+      "tooBig": "Kiasi hiki ni kikubwa mno. Hesabu tena.",
       "firstSync": "Subiri kidogo: kompyuta hii bado inaleta data za duka kwa mara ya kwanza. Jaribu tena baada ya muda mfupi.",
       "failed": "Droo haikufunguliwa. Jaribu tena; ikishindikana tena, mwambie meneja."
     }

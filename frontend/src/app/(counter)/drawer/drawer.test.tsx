@@ -1,7 +1,13 @@
 // drawer.test.tsx — the Droo page (CASH-1): closed, with Fungua droo and its sheet, or open, with when, who and how
 // much; an amount typed is seen again in large print; 0 is taken, an empty box isn't; nothing is asked of the server,
 // so it works the same with no internet; and only for whoever may count this side's drawer.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { saveDevice } from "@/features/devices/this-device";
@@ -187,6 +193,50 @@ describe("opening the drawer in the morning", () => {
     // Typed again, the complaint goes.
     type("20000");
     expect(within(sheet).queryByText(why)).toBeNull();
+  });
+
+  it.each([
+    // A packet scanned while the sheet is open: the scanner types its code in the box and presses Enter.
+    ["62012345"],
+    ["620123450001"],
+    ["6201234500012"],
+    // A zero or two too many.
+    ["10,000,000"],
+  ])(
+    "never opens the drawer with %s: too much for any morning",
+    async (typed) => {
+      await thePage();
+      const { type, box, sheet } = await theSheet();
+      type(typed);
+      const form = box().closest("form");
+      if (form === null) throw new Error("the box is in no form");
+      fireEvent.submit(form);
+
+      expect(
+        within(sheet).getByText("Kiasi hiki ni kikubwa mno. Hesabu tena."),
+      ).toBeDefined();
+      expect(box().getAttribute("aria-invalid")).toBe("true");
+      // Never shown again in large print, as if it were an amount to agree to.
+      expect(words(sheet)).not.toContain("TSh");
+      // Time for a save to land, were there one.
+      await act(() => new Promise((done) => setTimeout(done, 50)));
+      expect(await db().documents.count()).toBe(0);
+
+      // Put right, it opens.
+      type("20000");
+      expect(within(sheet).queryByText(/^Kiasi hiki/)).toBeNull();
+      fireEvent.submit(form);
+      await screen.findByText("Droo ya Dawa imefunguliwa.");
+    },
+  );
+
+  it("takes the most a morning may hold, 9,999,999", async () => {
+    const page = await thePage();
+    const { type, open } = await theSheet();
+    type("9,999,999");
+    open();
+
+    await says(page, "Asha · TSh 9,999,999");
   });
 
   it("saves one opening for two quick taps", async () => {

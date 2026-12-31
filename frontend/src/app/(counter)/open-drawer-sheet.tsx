@@ -10,7 +10,9 @@
 // The amount again in large print, as money (Jack, 30 Dec 2026): 200,000 typed for 20,000 is easy to miss in a box, and
 // only a manager can put a wrong opening right, with a reason (CASH-4).
 //
-// 0 is an amount, a drawer counted and found empty; an empty box never is, as nobody counted.
+// 0 is an amount, a drawer counted and found empty; an empty box never is, as nobody counted. 10,000,000 or more is
+// refused (Jack, 31 Dec 2026): no morning starts with it, but a scanner types a packet's code in this box and presses
+// Enter, and 62012345 would open the drawer with 62 million.
 //
 // After a save it stays, held, for the moment the laptop takes to read its own opening back: the screen under it then
 // turns to "open" and takes the button and this sheet away together (open-drawer.tsx). Closing it itself, first, would
@@ -36,7 +38,11 @@ import { openDrawer } from "@/offline/drawer";
 import { NeverFilled } from "@/offline/outbox";
 import { useShopDatabase } from "@/offline/this-shop";
 
-/** What is wrong with the box: nobody typed in it, or it is no whole amount. */
+/** This much and more is no morning's cash: a scanned code, or a zero too many (the top). This screen's rule alone: the
+ * server keeps an opening of any size its column holds. As big.js, whose strict mode refuses a plain number. */
+const TOO_BIG = new Decimal("10000000");
+
+/** What is wrong with the box as it was sent: nobody typed in it, or it is no whole amount. */
 type BoxProblem = "empty" | "notWhole";
 /** Why a save failed: no first sync yet, so the laptop can't number a record; or anything else, a full disk. */
 type SaveProblem = "firstSync" | "failed";
@@ -66,6 +72,8 @@ export default function OpenDrawerSheet({
   useCounterBusy(true);
 
   const cash = typedCash(typed);
+  // Said as it is typed, not only at *Fungua*: more digits only make it bigger, so it is never an amount half typed.
+  const tooBig = cash !== null && new Decimal(cash).gte(TOO_BIG);
 
   async function save() {
     if (running.current || db === null || timezone === undefined) return;
@@ -74,6 +82,8 @@ export default function OpenDrawerSheet({
       setWrong(typed.trim() === "" ? "empty" : "notWhole");
       return;
     }
+    // The box says why already.
+    if (tooBig) return;
     running.current = true;
     setSaving(true);
     try {
@@ -115,11 +125,11 @@ export default function OpenDrawerSheet({
           // The complaint was about what the box held then.
           setWrong(null);
         }}
-        error={wrong === null ? undefined : t(wrong)}
+        error={tooBig ? t("tooBig") : wrong === null ? undefined : t(wrong)}
       />
       {/* On the page from the start, only its words change, so a screen reader says the amount as it is typed. */}
       <p role="status" className="text-3xl font-semibold tabular-nums">
-        {cash === null ? null : formatMoney(new Decimal(cash))}
+        {cash === null || tooBig ? null : formatMoney(new Decimal(cash))}
       </p>
       {problem === null ? null : (
         <Alert kind="danger">

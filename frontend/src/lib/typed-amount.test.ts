@@ -41,8 +41,8 @@ describe("cash counted, as it is typed", () => {
     ["0", "0"],
     ["000", "0"],
     ["007", "7"],
-    // The most a money column holds: twelve digits.
-    ["999,999,999,999", "999999999999"],
+    // How much is too much is each box's own to say, so it can say so: a scanned code is read as the number it is.
+    ["6201234500012", "6201234500012"],
   ])("takes %s", (typed, digits) => {
     expect(typedCash(typed)).toBe(digits);
   });
@@ -55,7 +55,6 @@ describe("cash counted, as it is typed", () => {
     ["20000.50"],
     ["20,00"],
     ["elfu ishirini"],
-    ["1000000000000"],
   ])("refuses %s", (typed) => {
     expect(typedCash(typed)).toBeNull();
   });

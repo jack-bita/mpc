@@ -1604,6 +1604,7 @@
       "save": "Open",
       "empty": "Type the amount. If there is nothing in the drawer, type 0.",
       "notWhole": "Type whole shillings in digits, for example 20,000.",
+      "tooBig": "This amount is too big. Count again.",
       "firstSync": "Wait a moment: this laptop is still getting the shop's data for the first time. Try again shortly.",
       "failed": "The drawer was not opened. Try again; if it fails again, tell the manager."
     }

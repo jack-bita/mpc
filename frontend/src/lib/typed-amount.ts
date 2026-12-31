@@ -28,10 +28,9 @@ export function typedAmount(typed: string): string | null {
 }
 
 /** Cash counted: its digits, "20000", or null for anything else. 0 is an amount here, a drawer counted and found empty
- * (CASH-1); an empty box isn't, as nobody counted. With no zeros in front, as the screen that saves it shows it too. */
+ * (CASH-1); an empty box isn't, as nobody counted. With no zeros in front, as the screen that saves it shows it too.
+ * However long: a box says itself how much is too much, as a code scanned into it isn't badly typed but far too big. */
 export function typedCash(typed: string): string | null {
   const digits = wholeDigits(typed);
-  if (digits === null) return null;
-  const plain = new Decimal(digits).toFixed(0);
-  return plain.length > CASH_DIGITS ? null : plain;
+  return digits === null ? null : new Decimal(digits).toFixed(0);
 }
