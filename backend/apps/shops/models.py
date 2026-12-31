@@ -317,7 +317,7 @@ class PaymentAccountStatus(models.TextChoices):
 
 class PaymentAccount(ShopScoped):
     # Where money lands (02 §4): a side's cash drawer, a Lipa Namba, a bank account. Every payment and
-    # money movement will name one (MONEY-1, CASH-1), so what each account holds is a sum over its rows.
+    # money movement will name one (MONEY-1, CASH-2), so what each account holds is a sum over its rows.
 
     kind = models.CharField(max_length=12, choices=PaymentAccountKind)
     # The shop's own name for it. create_shop names a drawer after its side ("Dawa"), and the screens add
