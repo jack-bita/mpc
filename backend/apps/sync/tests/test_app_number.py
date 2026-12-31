@@ -7,10 +7,10 @@ raised the minimum and forgot the app's own number would send every laptop round
 every shop's pulls. Two numbers in two languages, kept in step by this test, which reads the app's from its file.
 
 The lists a laptop keeps a copy of are kept in step with both numbers too. A release that adds a list to the registry
-(CAT-6's products, STK-2's stock, DEBT-3's customers) must raise both, as an older app has no drawer for it: the app's,
-so the app that ships has the drawer, and the server's minimum, so an older app's pull or bootstrap stops (AppTooOld),
-and the older app sends what it holds and updates, never moving its cursor past the new list's lines. Forgetting either
-is a test that fails here, not a note someone has to find.
+(CAT-6's products, STK-2's stock, CASH-1's open drawers) must raise both, as an older app has no drawer for it: the
+app's, so the app that ships has the drawer, and the server's minimum, so an older app's pull or bootstrap stops
+(AppTooOld), and the older app sends what it holds and updates, never moving its cursor past the new list's lines.
+Forgetting either is a test that fails here, not a note someone has to find.
 """
 
 import re
@@ -58,6 +58,22 @@ LISTS_BY_APP_NUMBER = {
         "price",
         "batch",
         "stock_balance",
+    ],
+    # CASH-1: the drawers' days that are open.
+    5: [
+        "side",
+        "payment_account",
+        "staff",
+        "setting",
+        "tag",
+        "product",
+        "product_side",
+        "product_tag",
+        "selling_unit",
+        "price",
+        "batch",
+        "stock_balance",
+        "drawer_session",
     ],
 }
 

@@ -18,11 +18,13 @@ import json
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.renderers import JSONRenderer
 
 from apps.core.changes import record_change, recording_changes
@@ -30,7 +32,8 @@ from apps.core.links import table_of
 from apps.core.permissions import ROLE_TEMPLATES, Permission, RoleTemplate
 from apps.core.settings_registry import CASH_TOLERANCE, IDLE_MINUTES, LATE_FINE, SettingKey
 from apps.core.tenancy import ShopMismatch, shop_context, system_context
-from apps.people.models import StaffMember, User
+from apps.money.services import open_drawer
+from apps.people.models import Device, StaffMember, User
 from apps.people.services import (
     FIELDS_ON_STAFF_ROWS,
     add_staff,
@@ -41,6 +44,7 @@ from apps.people.services import (
     set_worker_photo,
     suspend,
 )
+from apps.sales.tests.helpers import drawer_of
 from apps.shops.models import (
     PaymentAccount,
     PaymentAccountKind,
@@ -119,6 +123,7 @@ def test_registry_names_each_table_by_its_link_type_code(shop_a: Shop) -> None:
         "price",
         "batch",
         "stock_balance",
+        "drawer_session",
     ]
     for code, entry in REGISTRY.items():
         assert entry.code == code
@@ -146,6 +151,18 @@ def test_each_list_keeps_to_its_own_shop_with_every_shop_open(
         sold_product(shop, side, product)
         # A drug's lot and its stock, for the stock's two lists (STK-2).
         drug_in_stock(shop, side, f"Dawa ya {product}")
+    # Each shop's drawer opened this morning, for the list of open drawers (CASH-1).
+    for side, opener, key_hash in ((dawa, staff_a, "a" * 64), (side_b, staff_b, "b" * 64)):
+        with shop_context(side.shop_id):
+            laptop = Device.objects.create(shop=side.shop, home_side=side, name="Laptop", code=1, key_hash=key_hash)
+            open_drawer(
+                side=side,
+                account=drawer_of(side),
+                opening_cash=Decimal("20000"),
+                opened_by=opener,
+                opened_at=timezone.now(),
+                device=laptop,
+            )
     # Setting the shops up wrote lines too (SYNC-15), so shop A's cursor is counted from where this test starts.
     start_a = last_line(shop_a)
     with shop_context(shop_a), recording_changes(shop_a):

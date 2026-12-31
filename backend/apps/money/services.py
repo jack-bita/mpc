@@ -17,8 +17,10 @@ across shops.
 The drawer's row is the one lock both an opening and a payment take first, so the drawer's day is found or made by one
 of them at a time: two laptops at the same moment make one day, never two (M9).
 
-No line in the change log for a payment: it is made on the laptop inside its sale and never pulled back (03 §6.1). Each
-service's transaction.atomic() joins the document's own block (a sale's recording_changes), as a savepoint.
+An opening writes its day's line in the shop's change log, so every laptop knows the drawer is open at its next sync
+(record_change, 03 §6.4). No line for a payment, nor for the day it may make: a payment is made on the laptop inside its
+sale and never pulled back (03 §6.1), and a day nobody has opened is on no laptop's list (drawer_session_rows,
+apps/sync/selectors.py). Each service's block joins the document's own (a sale's recording_changes), as a savepoint.
 """
 
 import datetime as dt
@@ -30,6 +32,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.catalog.models import MONEY_TOP
+from apps.core.changes import record_change, recording_changes
 from apps.core.editing import editing
 from apps.core.tenancy import ShopMismatch, current_shop
 from apps.money.models import DrawerSession, Payment, PaymentMethod
@@ -66,7 +69,9 @@ def open_drawer(
     if device.shop_id != side.shop_id:
         raise ShopMismatch("open_drawer was given a laptop of another shop.")
     business_date = shop_day(side.shop, opened_at)  # a moment with no time zone raises here
-    with transaction.atomic():
+    # Joins the pushed document's own block, so the change number comes last, after the drawer and its day are locked
+    # (03 §5.5).
+    with recording_changes(side.shop_id):
         drawer = _locked_drawer(account)
         errors: dict[str, list[ValidationError]] = {}
         # 0 is a count, not a mistake: the owner took everything last evening.
@@ -92,10 +97,13 @@ def open_drawer(
         }
         day = _locked_day(drawer, business_date)
         if day is None:
-            return _new_day(side, drawer, business_date, by=opened_by, **opening), True
+            day = _new_day(side, drawer, business_date, by=opened_by, **opening)
+            record_change(day)
+            return day, True
         if day.opened_at is not None:
             # The first to reach the server counts (02 §10): which of the two is right, nobody here can know, so both
-            # numbers go to the manager, never one written over the other.
+            # numbers go to the manager, never one written over the other. No line: the day the laptops hold is still
+            # the day as it is.
             return day, False
         # A payment made this day before its opening arrived, as each laptop sends when it has internet. Filled through
         # editing(), so the day's version moves on and the edit history says who filled it (ADR-0036). The version is
@@ -103,6 +111,8 @@ def open_drawer(
         with editing(day, version=day.version, by=opened_by) as fresh:
             for box, value in opening.items():
                 setattr(fresh, box, value)
+        # After editing()'s own part, never inside it, as that part could roll back alone (apps/core/changes.py).
+        record_change(fresh)
         return fresh, True
 
 

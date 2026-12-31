@@ -2117,6 +2117,7 @@ export interface components {
             price: components["schemas"]["PriceRecord"][];
             batch: components["schemas"]["BatchRecord"][];
             stock_balance: components["schemas"]["StockBalanceRecord"][];
+            drawer_session: components["schemas"]["DrawerSessionRecord"][];
             setting_keys: components["schemas"]["SettingKeyRecord"][];
         };
         Buying: {
@@ -2142,7 +2143,7 @@ export interface components {
              */
             loaded_by: string;
         };
-        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"] | components["schemas"]["TagChange"] | components["schemas"]["ProductChange"] | components["schemas"]["ProductSideChange"] | components["schemas"]["ProductTagChange"] | components["schemas"]["SellingUnitChange"] | components["schemas"]["PriceChange"] | components["schemas"]["BatchChange"] | components["schemas"]["StockBalanceChange"];
+        Change: components["schemas"]["SideChange"] | components["schemas"]["PaymentAccountChange"] | components["schemas"]["StaffChange"] | components["schemas"]["SettingChange"] | components["schemas"]["TagChange"] | components["schemas"]["ProductChange"] | components["schemas"]["ProductSideChange"] | components["schemas"]["ProductTagChange"] | components["schemas"]["SellingUnitChange"] | components["schemas"]["PriceChange"] | components["schemas"]["BatchChange"] | components["schemas"]["StockBalanceChange"] | components["schemas"]["DrawerSessionChange"];
         /**
          * @description * `upsert` - Added or changed
          *     * `archive` - Archived
@@ -2499,6 +2500,32 @@ export interface components {
          * @enum {string}
          */
         DeviceStatusEnum: "active" | "blocked";
+        DrawerSessionChange: {
+            seq: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "drawer_session";
+            /** Format: uuid */
+            id: string;
+            op: components["schemas"]["ChangeOpEnum"];
+            data: components["schemas"]["DrawerSessionRecord"] | null;
+        };
+        DrawerSessionRecord: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly account: string;
+            /** Format: date */
+            readonly business_date: string;
+            /** Format: decimal */
+            readonly opening_cash: string;
+            /** Format: uuid */
+            readonly opened_by: string;
+            /** Format: date-time */
+            readonly opened_at: string;
+        };
         EndKeyRequest: {
             reason: string;
             /** Format: uuid */

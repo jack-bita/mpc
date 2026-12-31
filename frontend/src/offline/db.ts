@@ -6,7 +6,8 @@
 // and its outbox row (SYNC-8), the offline PIN check keeps its values here (SYNC-10), the laptop its
 // offline periods until a push takes them (SYNC-14), and its photos until each goes up after its record
 // (CTRL-6); and the workers' photos come down to it, for their tiles (PPL-14); and the shop's product list,
-// which the counter sells from (CAT-6), and its stock, the drugs' batches and every total (STK-2).
+// which the counter sells from (CAT-6), and its stock, the drugs' batches and every total (STK-2); and the
+// shop's cash drawers that are open, the real ones with money in them (CASH-1).
 //
 // One database per shop, named after the shop's id, so the practice shop or the demo never mixes with
 // the live shop on one laptop. Which shop this device belongs to lives outside, in mpc.device
@@ -343,6 +344,22 @@ export const VERSIONS: readonly Version[] = [
       pending_effects: "id, document_id, posted_seq, [product+side]",
     },
   },
+  {
+    // CASH-1: the shop's cash drawers that are open, one row per cash drawer and date, so one opened on a laptop is open
+    // on the side's others too. A new list of the server's, so the same upgrade as CAT-6's and STK-2's: a note to fill
+    // again at the next sync, the cursor and the unsent work kept, so the PIN tiles stay meanwhile (SYNC-13, CAT-6's
+    // review).
+    //
+    // Searched by the drawer and the date together, as *Uza* asks "is Dawa's drawer open today?": yesterday's row,
+    // which nobody counted, may still be here, and must never answer for today.
+    version: 8,
+    stores: {
+      drawer_session: "id, [account+business_date]",
+    },
+    upgrade: async (tx: Transaction) => {
+      await tx.table("meta").put({ key: REFILL_NEEDED, value: 8 });
+    },
+  },
 ];
 
 /** Every drawer, typed: TypeScript knows the staff drawer holds staff rows, keyed by id. */
@@ -361,6 +378,7 @@ export type ShopDatabase = Dexie & {
   price: EntityTable<Schemas["PriceRecord"], "id">;
   batch: EntityTable<Schemas["BatchRecord"], "id">;
   stock_balance: EntityTable<Schemas["StockBalanceRecord"], "id">;
+  drawer_session: EntityTable<Schemas["DrawerSessionRecord"], "id">;
   pin_checks: EntityTable<PinCheckRow, "staff_id">;
   documents: EntityTable<DocumentRow, "id">;
   outbox: EntityTable<OutboxRow, "id">;

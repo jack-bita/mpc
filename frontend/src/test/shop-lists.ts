@@ -135,6 +135,16 @@ export const DIP_LOT: Schemas["BatchRecord"] = {
   expiry_date: "2027-06-30",
 };
 
+/** Dawa's drawer, opened by Asha at 07:12 on 19 December with 20,000 (CASH-1). */
+export const DAWA_OPENED: Schemas["DrawerSessionRecord"] = {
+  id: "019a5e00-0000-7000-8000-00000000020b",
+  account: DAWA_DRAWER.id,
+  business_date: "2026-12-19",
+  opening_cash: "20000.00",
+  opened_by: ASHA.id,
+  opened_at: "2026-12-19T04:12:00Z",
+};
+
 /** What GET /api/sync/v1/bootstrap/ answers for that shop, the Dawa laptop's, valid at change 120, to a
  * laptop whose last record was #57. */
 export const BOOTSTRAP: Schemas["BootstrapAnswer"] = {
@@ -155,5 +165,6 @@ export const BOOTSTRAP: Schemas["BootstrapAnswer"] = {
   price: [KILO_1400],
   batch: [DIP_LOT],
   stock_balance: [PUMBA_STOCK],
+  drawer_session: [DAWA_OPENED],
   setting_keys: [IDLE_RULE],
 };

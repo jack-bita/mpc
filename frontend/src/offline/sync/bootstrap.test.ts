@@ -13,7 +13,14 @@ import {
 import { APP_NUMBER } from "@/lib/version";
 import { DAWA_LAPTOP } from "@/test/devices";
 import { answer, refusal, sent } from "@/test/fake-server";
-import { ASHA, BAG_SOLD, BOOTSTRAP, DAWA_SIDE, PUMBA } from "@/test/shop-lists";
+import {
+  ASHA,
+  BAG_SOLD,
+  BOOTSTRAP,
+  DAWA_OPENED,
+  DAWA_SIDE,
+  PUMBA,
+} from "@/test/shop-lists";
 
 import { openShopDatabase, type ShopDatabase } from "../db";
 import { bootstrap, needsBootstrap, WrongShop } from "./bootstrap";
@@ -105,6 +112,8 @@ describe("the bootstrap", () => {
     // The stock (STK-2): a lot, and Pumba's total on Dawa's shelf.
     expect(await db.batch.toArray()).toEqual(BOOTSTRAP.batch);
     expect(await db.stock_balance.toArray()).toEqual(BOOTSTRAP.stock_balance);
+    // The open drawers (CASH-1): Dawa's, opened by Asha this morning on another laptop.
+    expect(await db.drawer_session.toArray()).toEqual(BOOTSTRAP.drawer_session);
     expect(await readCursor(db)).toBe(120);
     // Filled now: the next sync pulls instead.
     expect(await needsBootstrap(db)).toBe(false);
@@ -261,6 +270,22 @@ describe("the bootstrap", () => {
     await bootstrap(db);
 
     expect(await db.product.toArray()).toEqual([PUMBA]);
+  });
+
+  it("keeps no open drawer the server no longer sends, when filled again", async () => {
+    // Counted since on another laptop (CASH-3): no longer open, so it goes from this one.
+    freshDatabase();
+    const counted = {
+      ...DAWA_OPENED,
+      id: "019a5e00-0000-7000-8000-0000000002f2",
+      business_date: "2026-12-18",
+    };
+    await db.drawer_session.put(counted);
+    answer("GET", BOOTSTRAP_ROUTE, { status: 200, body: BOOTSTRAP });
+
+    await bootstrap(db);
+
+    expect(await db.drawer_session.toArray()).toEqual([DAWA_OPENED]);
   });
 
   it("saves nothing when it fails halfway", async () => {

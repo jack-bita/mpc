@@ -108,6 +108,7 @@ describe("the device database", () => {
         "price",
         "batch",
         "stock_balance",
+        "drawer_session",
         "pin_checks",
         "documents",
         "outbox",
@@ -121,10 +122,10 @@ describe("the device database", () => {
     );
   });
 
-  it("starts at its newest version, 7", async () => {
+  it("starts at its newest version, 8", async () => {
     const db = open(MPC);
     await db.open();
-    expect(db.verno).toBe(7);
+    expect(db.verno).toBe(8);
   });
 
   it("refuses two outbox rows on one device_seq", async () => {

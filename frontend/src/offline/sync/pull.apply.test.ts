@@ -18,6 +18,7 @@ import {
   ASHA,
   BAG_SOLD,
   CHAKULA,
+  DAWA_OPENED,
   DAWA_SIDE,
   DIP_LOT,
   IDLE_15,
@@ -316,6 +317,43 @@ describe("a pull", () => {
 
     expect(await db.stock_balance.toArray()).toEqual([afterTheSale]);
     expect(await db.batch.toArray()).toEqual([DIP_LOT]);
+  });
+
+  it("brings a drawer opened on the side's other laptop, and takes one off that is no longer open", async () => {
+    // CASH-1. Asha opened Dawa's drawer on the other laptop; and yesterday's day, still here, was counted since
+    // (CASH-3), so it leaves this one.
+    const yesterday = {
+      ...DAWA_OPENED,
+      id: "019a5e00-0000-7000-8000-00000000020c",
+      business_date: "2026-12-18",
+    };
+    await db.drawer_session.put(yesterday);
+    serverGives(
+      page(
+        [
+          {
+            seq: 121,
+            entity: "drawer_session",
+            id: DAWA_OPENED.id,
+            op: "upsert",
+            data: DAWA_OPENED,
+          },
+          {
+            seq: 122,
+            entity: "drawer_session",
+            id: yesterday.id,
+            op: "archive",
+            data: null,
+          },
+        ],
+        122,
+      ),
+    );
+
+    await pull(db);
+
+    expect(await db.drawer_session.toArray()).toEqual([DAWA_OPENED]);
+    expect(await readCursor(db)).toBe(122);
   });
 
   it("keeps a price's same-day fix, given last, and the kipimo's other days beside it", async () => {

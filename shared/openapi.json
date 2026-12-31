@@ -6260,6 +6260,12 @@
                             "$ref": "#/components/schemas/StockBalanceRecord"
                         }
                     },
+                    "drawer_session": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerSessionRecord"
+                        }
+                    },
                     "setting_keys": {
                         "type": "array",
                         "items": {
@@ -6270,6 +6276,7 @@
                 "required": [
                     "batch",
                     "cursor",
+                    "drawer_session",
                     "last_device_seq",
                     "last_receipt_number",
                     "min_app_version",
@@ -6377,6 +6384,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/StockBalanceChange"
+                    },
+                    {
+                        "$ref": "#/components/schemas/DrawerSessionChange"
                     }
                 ],
                 "discriminator": {
@@ -6393,7 +6403,8 @@
                         "selling_unit": "#/components/schemas/SellingUnitChange",
                         "price": "#/components/schemas/PriceChange",
                         "batch": "#/components/schemas/BatchChange",
-                        "stock_balance": "#/components/schemas/StockBalanceChange"
+                        "stock_balance": "#/components/schemas/StockBalanceChange",
+                        "drawer_session": "#/components/schemas/DrawerSessionChange"
                     }
                 }
             },
@@ -7372,6 +7383,84 @@
                 ],
                 "type": "string",
                 "description": "* `active` - Active\n* `blocked` - Blocked"
+            },
+            "DrawerSessionChange": {
+                "type": "object",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "entity": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "op": {
+                        "$ref": "#/components/schemas/ChangeOpEnum"
+                    },
+                    "data": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DrawerSessionRecord"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data",
+                    "entity",
+                    "id",
+                    "op",
+                    "seq"
+                ]
+            },
+            "DrawerSessionRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "account": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "business_date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "opening_cash": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "opened_by": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "opened_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "account",
+                    "business_date",
+                    "id",
+                    "opened_at",
+                    "opened_by",
+                    "opening_cash"
+                ]
             },
             "EndKeyRequest": {
                 "type": "object",
